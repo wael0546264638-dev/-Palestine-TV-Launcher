@@ -781,6 +781,11 @@ val mediaPlayer = remember { MediaPlayer() }
                 if (config.showBottomBar && config.tickerBarPosition == 0) {
                     BottomTickerBar(config = config, prayerInfo = prayerInfo, liveFeed = liveFeed)
                 }
+
+                if (config.bottomBarEnabled) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    BottomEventsBar(config = config, prayerInfo = prayerInfo)
+                }
             }
         }
 
