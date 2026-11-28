@@ -13,6 +13,7 @@ import android.util.Log
 import com.google.android.exoplayer2.ExoPlayer
 import com.google.android.exoplayer2.MediaItem
 import com.google.android.exoplayer2.audio.AudioAttributes as ExoAudioAttributes
+import com.palestine.tvlauncher.network.LiveRepository
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -59,13 +60,35 @@ object AdhanManager {
     private var wakeLock: PowerManager.WakeLock? = null
     private var adhanCoroutine: kotlinx.coroutines.Job? = null
 
+    private var appContext: Context? = null
+    private var preloadedMuadhinId: String = "makkah_alimla"
+
     fun init(context: Context) {
+        appContext = context.applicationContext
+        try {
+            LiveRepository.init(context)
+        } catch (e: Exception) {
+            Log.e(TAG, "LiveRepository init failed", e)
+        }
         if (wakeLock == null) {
             try {
                 val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
                 wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "AdhanManagerWakeLock")
             } catch (e: Exception) {
                 Log.e(TAG, "init failed", e)
+            }
+        }
+        preloadAdhan(context, preloadedMuadhinId)
+    }
+
+    fun preloadAdhan(context: Context, muadhinId: String) {
+        preloadedMuadhinId = muadhinId
+        val url = getMuadhinUrl(muadhinId)
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                downloadToCache(context, url) ?: downloadToCache(context, FALLBACK_ADHAN_URL)
+            } catch (e: Exception) {
+                Log.e(TAG, "preloadAdhan failed", e)
             }
         }
     }
@@ -97,6 +120,7 @@ object AdhanManager {
         }
         prayerTimes.clear()
         prayerTimes.addAll(list.sortedBy { it.minutes })
+        appContext?.let { preloadAdhan(it, preloadedMuadhinId) }
     }
 
     fun getNextPrayer(): PrayerTime? {
@@ -245,10 +269,10 @@ object AdhanManager {
         }
     }
 
-fun scheduleAdhanAlarms(context: Context, prayers: Map<String, String>) {
+fun scheduleAdhanAlarms(context: Context, prayers: Map<String, String>, timeZoneId: String = "Asia/Hebron") {
         try {
             val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-            val tz = TimeZone.getDefault()
+            val tz = TimeZone.getTimeZone(timeZoneId)
             for ((name, timeStr) in prayers) {
                 val parts = timeStr.split(":")
                 if (parts.size < 2) continue

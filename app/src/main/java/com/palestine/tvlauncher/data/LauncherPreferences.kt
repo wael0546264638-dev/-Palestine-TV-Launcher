@@ -75,8 +75,8 @@ private fun birthdaysFromRaw(raw: String?): List<Birthday> {
 data class LauncherConfig(
     val customCardAllTabs: Boolean = false,
     val cityName: String = "أريحا (الزبيدات)",
-    val cityLat: Double = 32.0450,
-    val cityLon: Double = 35.4580,
+    val cityLat: Double = 32.1642,
+    val cityLon: Double = 35.5397,
     val cityTimeZone: String = "Asia/Hebron",
     val clockStyle: Int = 0,
     val dateDisplayMode: Int = 0,
@@ -363,8 +363,8 @@ class LauncherPreferences(private val context: Context) {
 
         LauncherConfig(
             cityName = p[CITY_NAME] ?: "أريحا (الزبيدات)",
-            cityLat = p[CITY_LAT] ?: 32.0450,
-            cityLon = p[CITY_LON] ?: 35.4580,
+            cityLat = p[CITY_LAT] ?: 32.1642,
+            cityLon = p[CITY_LON] ?: 35.5397,
             cityTimeZone = p[CITY_TZ] ?: "Asia/Hebron",
             clockStyle = p[CLOCK_STYLE] ?: 0,
             dateDisplayMode = p[DATE_MODE] ?: 0,

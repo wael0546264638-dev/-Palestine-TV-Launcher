@@ -44,10 +44,10 @@ data class EspnStanding(val position: Int, val team: String, val played: Int, va
 data class EspnMatch(val league: String, val homeTeam: String, val awayTeam: String, val homeScore: String?, val awayScore: String?, val status: String, val utcDate: String?)
 
 data class LiveFeedState(
-    val currentTemp: String = "26",
-    val dailyMax: String = "28",
-    val dailyMin: String = "17",
-    val forecastDays: List<Pair<String, String>> = listOf("27" to "16", "28" to "17", "26" to "15"),
+    val currentTemp: String = "",
+    val dailyMax: String = "",
+    val dailyMin: String = "",
+    val forecastDays: List<Pair<String, String>> = emptyList(),
     val news: List<String> = listOf("أهلاً بكم في لانشر فلسطين TV المحدّث"),
     val matches: List<MatchItem> = listOf(MatchItem("دوري أبطال أوروبا - الليلة", "٢٢:٠٠")),
     val prices: Map<String, Pair<String, Boolean>> = mapOf(
@@ -200,6 +200,14 @@ private object TrustAllManager : X509TrustManager {
 
 object LiveRepository {
 
+    private var appContext: Context? = null
+
+    fun init(context: Context) {
+        appContext = context.applicationContext
+    }
+
+    private fun context0LiveDataStore(): DataStore<Preferences>? = appContext?.liveDataStore
+
     val countryNewsSources: Map<String, List<NewsSource>> = mapOf(
         "Palestine" to listOf(
             NewsSource("pal_wafa", "وفا", "https://www.wafa.ps/rss", "Palestine"),
@@ -263,6 +271,10 @@ object LiveRepository {
     private const val CACHED_HADITH_ID_KEY = "cached_hadith_id_v3"
     private const val CACHED_HADITH_TIMESTAMP_KEY = "cached_hadith_timestamp_v3"
     private const val HADITH_CACHE_HOURS = 24
+
+    private const val WEATHER_CACHE_KEY = "weather_cache_v5"
+    private const val WEATHER_CACHE_TS_KEY = "weather_cache_ts_v5"
+    private const val WEATHER_CACHE_VALIDITY_MINUTES = 30
 
     private val embeddedHadiths = listOf(
         HadithItem(1, "قال رسول الله ﷺ: «خَيْرُكُمْ مَنْ تَعَلَّمَ الْقُرْآنَ وَعَلَّمَهُ»", "فضل تعليم القرآن وتعلمه.", "أفضل الأعمال تعليم كتاب الله وتعليمه للناس.", "صحيح البخاري"),
@@ -608,8 +620,8 @@ try {
             val json = JSONObject(raw)
             val city = json.optString("city").ifBlank { "موقعي الحالي" }
             val country = json.optString("country_name")
-            val lat = json.optDouble("latitude", 32.0450)
-            val lon = json.optDouble("longitude", 35.4580)
+            val lat = json.optDouble("latitude", 32.1642)
+            val lon = json.optDouble("longitude", 35.5397)
             val tz = json.optString("timezone").ifBlank { "Asia/Hebron" }
             PalestinianCity(city, country, lat, lon, tz)
         } catch (_: Exception) {
@@ -703,32 +715,69 @@ try {
     }
 
     suspend fun fetchCityWeather(lat: Double, lon: Double, timeZoneId: String): Triple<String, String, String>? = withContext(Dispatchers.IO) {
+        getCachedWeather(lat, lon, timeZoneId)?.let { return@withContext it }
         try {
             val encodedTz = URLEncoder.encode(timeZoneId, "UTF-8")
-            val url = "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current_weather=true&daily=temperature_2m_max,temperature_2m_min&timezone=$encodedTz"
+            val url = "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=temperature_2m&daily=temperature_2m_max,temperature_2m_min&timezone=$encodedTz"
             val raw = httpGet(url)
                 ?: return@withContext null
             val json = JSONObject(raw)
-            val current = json.optJSONObject("current_weather")
-            val currentTemp = current?.optDouble("temperature", 0.0)?.toInt()?.toString() ?: "0"
+            val current = json.optJSONObject("current")
+            val currentTemp = current?.optDouble("temperature_2m", 0.0)?.toInt()?.toString() ?: "0"
             val daily = json.optJSONObject("daily") ?: JSONObject()
             val max = daily.optJSONArray("temperature_2m_max")?.optDouble(0, 0.0)?.toInt()?.toString() ?: "0"
             val min = daily.optJSONArray("temperature_2m_min")?.optDouble(0, 0.0)?.toInt()?.toString() ?: "0"
-            Triple(currentTemp, max, min)
+            val result = Triple(currentTemp, max, min)
+            cacheWeather(lat, lon, timeZoneId, result)
+            result
         } catch (_: Exception) {
             null
         }
     }
 
+    private fun weatherCacheSuffix(lat: Double, lon: Double, timeZoneId: String): String =
+        "$lat,$lon,$timeZoneId"
+
+    private suspend fun getCachedWeather(lat: Double, lon: Double, timeZoneId: String): Triple<String, String, String>? = withContext(Dispatchers.IO) {
+        try {
+            val suffix = weatherCacheSuffix(lat, lon, timeZoneId)
+            val prefs = context0LiveDataStore() ?: return@withContext null
+            val cached = prefs.data.first()[stringPreferencesKey("$WEATHER_CACHE_KEY:$suffix")] ?: ""
+            val ts = prefs.data.first()[longPreferencesKey("$WEATHER_CACHE_TS_KEY:$suffix")] ?: 0L
+            if (cached.isBlank() || ts <= 0L) return@withContext null
+            if (System.currentTimeMillis() - ts > WEATHER_CACHE_VALIDITY_MINUTES * 60 * 1000L) return@withContext null
+            val obj = JSONObject(cached)
+            Triple(obj.optString("current"), obj.optString("max"), obj.optString("min"))
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private suspend fun cacheWeather(lat: Double, lon: Double, timeZoneId: String, value: Triple<String, String, String>) = withContext(Dispatchers.IO) {
+        try {
+            val suffix = weatherCacheSuffix(lat, lon, timeZoneId)
+            val prefs = context0LiveDataStore() ?: return@withContext
+            val json = JSONObject().apply {
+                put("current", value.first)
+                put("max", value.second)
+                put("min", value.third)
+            }.toString()
+            prefs.edit { p ->
+                p[stringPreferencesKey("$WEATHER_CACHE_KEY:$suffix")] = json
+                p[longPreferencesKey("$WEATHER_CACHE_TS_KEY:$suffix")] = System.currentTimeMillis()
+            }
+        } catch (_: Exception) { }
+    }
+
     suspend fun fetchCityWeatherDetailed(lat: Double, lon: Double, timeZoneId: String): WeatherDetail? = withContext(Dispatchers.IO) {
         try {
-            val url = "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current_weather=true&hourly=temperature_2m,precipitation_probability&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto"
+            val url = "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=temperature_2m&hourly=temperature_2m,precipitation_probability&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto"
             val raw = httpGet(url)
                 ?: return@withContext null
             val json = JSONObject(raw)
 
-            val current = json.optJSONObject("current_weather")
-            val currentTemp = current?.optDouble("temperature", 0.0)?.toInt()?.toString() ?: "0"
+            val current = json.optJSONObject("current")
+            val currentTemp = current?.optDouble("temperature_2m", 0.0)?.toInt()?.toString() ?: "0"
 
             val hourlyObj = json.optJSONObject("hourly") ?: JSONObject()
             val hourlyTimes = hourlyObj.optJSONArray("time") ?: JSONArray()
