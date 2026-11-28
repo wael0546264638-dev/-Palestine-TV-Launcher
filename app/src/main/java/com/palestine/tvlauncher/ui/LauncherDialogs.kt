@@ -67,8 +67,10 @@ import com.palestine.tvlauncher.network.LiveRepository
 import com.palestine.tvlauncher.network.SurahHeader
 import com.palestine.tvlauncher.network.Verse
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.*
 import java.util.UUID
 
@@ -762,9 +764,69 @@ fun InteractiveTabsCard(
         }
     }
 }
+private suspend fun fetchSurahUthmaniImmediate(surahNumber: Int): List<Verse>? = withContext(Dispatchers.IO) {
+    fun httpGet(urlStr: String): String? = try {
+        val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 8000
+            readTimeout = 8000
+            setRequestProperty("User-Agent", "Mozilla/5.0")
+            setRequestProperty("Accept", "application/json")
+        }
+        if (conn.responseCode in 200..299) conn.inputStream.bufferedReader().use { it.readText() } else null
+    } catch (_: Exception) {
+        null
+    }
+
+    val raw = httpGet("https://api.alquran.cloud/v1/surah/$surahNumber/quran-uthmani")
+        ?: httpGet("https://cdn.jsdelivr.net/gh/fawazahmed0/quran-api@1/editions/ar/quran-uthmani/$surahNumber.json")
+        ?: return@withContext null
+
+    val json = try { JSONObject(raw) } catch (_: Exception) { return@withContext null }
+    val data = json.optJSONObject("data")
+    val ayahs = data?.optJSONArray("ayahs") ?: json.optJSONArray("ayahs") ?: return@withContext null
+
+    val surah3 = "%03d".format(surahNumber)
+    val verses = mutableListOf<Verse>()
+    for (i in 0 until ayahs.length()) {
+        val a = ayahs.getJSONObject(i)
+        val num = a.optInt("numberInSurah", i + 1)
+        var txt = a.optString("text")
+        if (i == 0 && surahNumber != 1 && txt.startsWith("بِسْمِ ٱللَّهِ ٱالرَّحْمَٰنِ ٱالرَّحِيمِ")) {
+            txt = txt.removePrefix("بِسْمِ ٱللَّهِ ٱالرَّحْمَٰنِ ٱالرَّحِيمِ").trim()
+        }
+        val ayah3 = "%03d".format(num)
+        val audioUrl = "https://everyayah.com/data/Al_Afasy_128kbps/$surah3$ayah3.mp3"
+        verses.add(Verse(num, txt, audioUrl, ""))
+    }
+    verses
+}
+
+private suspend fun fetchSurahTafsir(surahNumber: Int): Map<Int, String> = withContext(Dispatchers.IO) {
+    fun httpGet(urlStr: String): String? = try {
+        val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 8000
+            readTimeout = 8000
+            setRequestProperty("User-Agent", "Mozilla/5.0")
+        }
+        if (conn.responseCode in 200..299) conn.inputStream.bufferedReader().use { it.readText() } else null
+    } catch (_: Exception) {
+        null
+    }
+
+    val raw = httpGet("https://api.alquran.cloud/v1/surah/$surahNumber/ar.muyassar") ?: return@withContext emptyMap()
+    val json = try { JSONObject(raw) } catch (_: Exception) { return@withContext emptyMap() }
+    val ayahs = json.optJSONObject("data")?.optJSONArray("ayahs") ?: return@withContext emptyMap()
+    val map = mutableMapOf<Int, String>()
+    for (i in 0 until ayahs.length()) {
+        val a = ayahs.getJSONObject(i)
+        val num = a.optInt("numberInSurah", i + 1)
+        map[num] = a.optString("text")
+    }
+    map
+}
+
 @Composable
 fun FullQuranDialog(onDismiss: () -> Unit) {
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var surahs by remember { mutableStateOf<List<SurahHeader>>(staticSurahList) }
     var selectedSurahNum by remember { mutableIntStateOf(1) }
@@ -824,26 +886,36 @@ fun FullQuranDialog(onDismiss: () -> Unit) {
         lastPlayedVerseIndex = -1
     }
 
+    suspend fun loadSurah(num: Int) {
+        isLoading = true
+        focusedVerseIndex = -1
+        stopAudio()
+        val result = fetchSurahUthmaniImmediate(num)
+        verses = result ?: emptyList()
+        isLoading = false
+        if (!result.isNullOrEmpty()) {
+            scope.launch {
+                delay(300)
+                try {
+                    versesFocus.requestFocus()
+                } catch (_: Exception) {
+                }
+            }
+            scope.launch {
+                val tafsirMap = fetchSurahTafsir(num)
+                if (tafsirMap.isNotEmpty() && selectedSurahNum == num) {
+                    verses = verses.map { v -> v.copy(tafsir = tafsirMap[v.number] ?: v.tafsir) }
+                }
+            }
+        }
+    }
+
     LaunchedEffect(Unit) {
         surahListFocus.requestFocus()
     }
 
     LaunchedEffect(selectedSurahNum) {
-        isLoading = true
-        focusedVerseIndex = -1
-        stopAudio()
-                                             val result = LiveRepository.fetchSurahWithAudio(context, selectedSurahNum)
-        verses = result ?: emptyList()
-        isLoading = false
-        if (result != null && result.isNotEmpty()) {
-            scope.launch {
-                delay(300)
-                try {
-                    versesFocus.requestFocus()
-                } catch (e: Exception) {
-                }
-            }
-        }
+        loadSurah(selectedSurahNum)
     }
 
     Dialog(
@@ -951,7 +1023,7 @@ fun FullQuranDialog(onDismiss: () -> Unit) {
                     ) {
                         if (isLoading) {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                Text("جاري تحميل السورة بالرسم العثماني مع الصوت...", color = Color(0xFFFBBF24), fontSize = 18.sp)
+                                Text("جاري تحميل السورة بالرسم العثماني...", color = Color(0xFFFBBF24), fontSize = 18.sp)
                             }
                         } else if (verses.isNotEmpty()) {
                             val scrollState = rememberScrollState()
@@ -1086,10 +1158,7 @@ fun FullQuranDialog(onDismiss: () -> Unit) {
                                     Text("تعذر جلب السورة، تأكد من اتصال الإنترنت", color = Color(0xFFF87171), fontSize = 16.sp)
                                     SettingOptionPill("إعادة المحاولة", false) {
                                         scope.launch {
-                                            isLoading = true
-                val result = LiveRepository.fetchSurahWithAudio(context, selectedSurahNum)
-                                            verses = result ?: emptyList()
-                                            isLoading = false
+                                            loadSurah(selectedSurahNum)
                                         }
                                     }
                                 }
