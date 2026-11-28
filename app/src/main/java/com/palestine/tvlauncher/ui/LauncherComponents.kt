@@ -3,8 +3,6 @@ package com.palestine.tvlauncher.ui
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.enterExit.slideInVertically
-import androidx.compose.animation.enterExit.slideOutVertically
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -86,7 +84,7 @@ fun TopControlBar(
         ) {
             // القائمة المنبثقة الأفقية للأدوات في رأس الصفحة
             var toolsExpanded by remember { mutableStateOf(false) }
-            AnimatedVisibility(visible = toolsExpanded, enter = slideInVertically(initialOffsetY = { -it }), exit = slideOutVertically(targetOffsetY = { -it })) {
+            AnimatedVisibility(visible = toolsExpanded) {
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
