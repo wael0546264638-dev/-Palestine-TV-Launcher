@@ -1,5 +1,6 @@
 package com.palestine.tvlauncher.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.enterExit.slideInVertically
@@ -93,7 +94,7 @@ fun TopControlBar(
                     shape = RoundedCornerShape(16.dp),
                     color = Color.Black.copy(alpha = 0.75f),
                     border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
-                    elevation = 8.dp
+                    shadowElevation = 8.dp
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -460,7 +461,7 @@ fun DeviceAppsGrid(
         modifier = Modifier
             .fillMaxWidth()
             .height(500.dp)
-            .focusRequester(focusRequester)
+            .focusRequester(focusRequester ?: remember { FocusRequester() })
             .focusable(),
         verticalArrangement = Arrangement.spacedBy(14.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp)
@@ -542,7 +543,7 @@ fun AppLongPressMenu(
                                     label = { Text("الاسم المخصص") },
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .focusRequester(focusRequester)
+.focusRequester(focusRequester ?: remember { FocusRequester() })
                                         .onFocusChanged { focusState -> renameFocus = focusState.isFocused },
                                     singleLine = true
                                 )
