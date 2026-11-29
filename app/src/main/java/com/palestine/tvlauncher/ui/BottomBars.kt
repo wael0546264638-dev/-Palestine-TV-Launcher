@@ -3,10 +3,10 @@ package com.palestine.tvlauncher.ui
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.*
 import androidx.compose.animation.core.*
-import androidx.compose.ui.graphics.layer.graphicsLayer
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.measure.rememberTextMeasurer
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,6 +23,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.Constraints
 import com.palestine.tvlauncher.data.LauncherConfig
 import com.palestine.tvlauncher.data.PalestineData
 import com.palestine.tvlauncher.data.CustomEvent
