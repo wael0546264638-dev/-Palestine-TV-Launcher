@@ -2,7 +2,11 @@ package com.palestine.tvlauncher.ui
 
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.basicMarquee
+import androidx.compose.animation.core.*
+import androidx.compose.ui.graphics.layer.graphicsLayer
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.measure.rememberTextMeasurer
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -113,14 +117,35 @@ fun BottomTickerBar(
             color = Color.Black.copy(alpha = barOpacity)
         ) {
             Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 5.dp)) {
+                val tickerText = "$tickerLine      $tickerLine"
+                val textMeasurer = rememberTextMeasurer()
+                val segmentWidth = remember(textMeasurer, tickerLine) {
+                    textMeasurer.measure(
+                        text = AnnotatedString(tickerLine + "      "),
+                        style = TextStyle(
+                            fontSize = barFontSize,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        constraints = Constraints.fixedWidth(Int.MAX_VALUE)
+                    ).size.width
+                }
+                val infiniteTransition = rememberInfiniteTransition()
+                val scrollX by infiniteTransition.animateFloat(
+                    initialValue = -segmentWidth,
+                    targetValue = 0f,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(durationMillis = 8000, easing = LinearEasing),
+                        repeatMode = RepeatMode.Restart
+                    )
+                )
                 Text(
-                    text = "$tickerLine      $tickerLine",
+                    text = tickerText,
                     color = Color(0xFF34D399),
                     fontSize = barFontSize,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Clip,
-                    modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE)
+                    modifier = Modifier.graphicsLayer { translationX = scrollX }
                 )
             }
         }
