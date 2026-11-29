@@ -62,7 +62,6 @@ import com.palestine.tvlauncher.network.LiveFeedState
 import com.palestine.tvlauncher.network.LiveRepository
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlin.Result.runCatching
 import java.text.SimpleDateFormat
 import java.util.*
 import kotlin.math.cos

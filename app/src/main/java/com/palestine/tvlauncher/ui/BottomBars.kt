@@ -1,7 +1,6 @@
 package com.palestine.tvlauncher.ui
 
 import kotlinx.coroutines.delay
-import kotlin.Result.runCatching
 import androidx.compose.foundation.layout.*
 import androidx.compose.animation.core.*
 import androidx.compose.ui.graphics.graphicsLayer
