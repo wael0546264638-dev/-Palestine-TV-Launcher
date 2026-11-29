@@ -40,7 +40,7 @@ fun BottomTickerBar(
     val prayerText = prayer?.let { (name, minutes) ->
         val h = minutes / 60
         val m = minutes % 60
-        PalestineData.toArabicDigits("$name • $hس و $mد")
+        PalestineData.toArabicDigits("$name • ${h}س و ${m}د")
     } ?: ""
 
     val nearestIslamic = remember(config.customEvents) {
@@ -182,11 +182,12 @@ private fun prayerMinutes(time: String): Int? {
 private fun arabicDigitsToInt(s: String): Int {
     var value = 0
     var found = false
-    for (c in s) {
-        val d = when (c) {
-            '0'..'9' -> c.code - '0'.code
-            '٠'..'٩' -> c.code - '٠'.code
-            'ا'..'ي' -> -1
+    for (ch in s) {
+        val d = when {
+            ch in '0'..'9' -> ch.code - '0'.code
+            ch in '٠'..'٩' -> ch.code - '٠'.code
+            ch in 'ا'..'ي' -> -1
+            else -> -1
         }
         if (d >= 0) {
             found = true
@@ -332,7 +333,7 @@ fun BottomEventsBar(
         next?.let { (name, minutes) ->
             val h = minutes / 60
             val m = minutes % 60
-            PalestineData.toArabicDigits("$name • $hس و $mد")
+            PalestineData.toArabicDigits("$name • ${h}س و ${m}د")
         } ?: ""
     } else ""
 

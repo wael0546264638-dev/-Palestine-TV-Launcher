@@ -92,6 +92,7 @@ fun InteractiveTabsCard(
     expanded: Boolean = false
 ) {
     val context = LocalContext.current
+    val density = LocalDensity.current
     val tabs = cardTabs
     var selectedTab by remember { mutableIntStateOf(0) }
 
@@ -375,7 +376,7 @@ fun InteractiveTabsCard(
                                     scaleX = focusScale
                                     scaleY = focusScale
                                     if (glow) {
-                                        shadowElevation = with(LocalDensity.current) { 16.dp.toPx() }
+                                        shadowElevation = with(density) { 16.dp.toPx() }
                                         spotShadowColor = Color(config.focusGlowColor).copy(alpha = 0.6f)
                                     }
                                 },
@@ -430,8 +431,8 @@ fun InteractiveTabsCard(
                                                    )
                                                )
                                                .border(2.5.dp, Color(0xFFFBBF24), RoundedCornerShape(12.dp))
-                                            .graphicsLayer {
-                                                shadowElevation = with(LocalDensity.current) { 8.dp.toPx() }
+                                             .graphicsLayer {
+                                                 shadowElevation = with(density) { 8.dp.toPx() }
                                                 spotShadowColor = Color(0xFFFBBF24).copy(alpha = 0.4f)
                                             }
                                            else Modifier
@@ -452,8 +453,8 @@ fun InteractiveTabsCard(
                                                    tint = Color(0xFFFBBF24),
                                                    modifier = Modifier
                                                        .size(18.dp)
-                                                        .graphicsLayer {
-                                                            shadowElevation = with(LocalDensity.current) { 4.dp.toPx() }
+                                                         .graphicsLayer {
+                                                             shadowElevation = with(density) { 4.dp.toPx() }
                                                             spotShadowColor = Color(0xFFFBBF24).copy(alpha = 0.6f)
                                                         }
                                                )
@@ -479,8 +480,8 @@ fun InteractiveTabsCard(
                                                        )
                                                    )
                                                    .padding(horizontal = 10.dp, vertical = 2.dp)
-                                                    .graphicsLayer {
-                                                        shadowElevation = with(LocalDensity.current) { 3.dp.toPx() }
+                                                     .graphicsLayer {
+                                                         shadowElevation = with(density) { 3.dp.toPx() }
                                                         spotShadowColor = Color(0xFFF59E0B).copy(alpha = 0.5f)
                                                     }
                                            )
