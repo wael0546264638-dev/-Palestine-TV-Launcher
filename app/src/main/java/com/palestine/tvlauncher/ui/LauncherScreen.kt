@@ -655,11 +655,6 @@ val mediaPlayer = remember { MediaPlayer() }
                     onTriggerUpdate = { showUpdateDialog = true }
                 )
 
-                if (config.showBottomBar && config.tickerBarPosition == 1) {
-                    BottomTickerBar(config = config, prayerInfo = prayerInfo, liveFeed = liveFeed)
-                    Spacer(modifier = Modifier.height(8.dp))
-                }
-
                 Row(
                     modifier = Modifier
                         .weight(1f)
