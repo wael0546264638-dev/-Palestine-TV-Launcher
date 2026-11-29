@@ -33,6 +33,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -202,15 +205,15 @@ fun LauncherScreen() {
     var tabCardExpanded by remember { mutableStateOf(false) }
     var showAppMenu by remember { mutableStateOf(false) }
     var menuApp by remember { mutableStateOf<TvAppInfo?>(null) }
+    var showAllAppsGrid by remember { mutableStateOf(false) }
 
     // FocusRequesters للواجهة الرئيسية
     val mainFocusRequester = remember { FocusRequester() }
-    val dockFocusRequester = remember { FocusRequester() }
+    val favoritesFocusRequester = remember { FocusRequester() }
     val gridFocusRequester = remember { FocusRequester() }
 
-    // طلب التركيز على الواجهة الرئيسية عند فتح اللانشر
     LaunchedEffect(Unit) {
-        mainFocusRequester.requestFocus()
+        favoritesFocusRequester.requestFocus()
     }
 
     // تذكير الأذان المرئي قبل الوقت
@@ -656,6 +659,27 @@ val mediaPlayer = remember { MediaPlayer() }
                 )
 
                 Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TopPillButton(
+                        icon = Icons.Default.Apps,
+                        label = if (showAllAppsGrid) "إخفاء التطبيقات" else "التطبيقات",
+                        activeColor = Color(0xFF38BDF8),
+                        onClick = {
+                            if (config.showDeviceGrid) {
+                                showAllAppsGrid = !showAllAppsGrid
+                                if (showAllAppsGrid) {
+                                    gridFocusRequester.requestFocus()
+                                } else {
+                                    favoritesFocusRequester.requestFocus()
+                                }
+                            }
+                        }
+                    )
+                }
+
+                Row(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
@@ -754,13 +778,24 @@ val mediaPlayer = remember { MediaPlayer() }
                             translationX = config.dockOffsetX
                             translationY = config.dockOffsetY
                         }
-                        .focusRequester(dockFocusRequester)
-                        .focusable(),
+                        .focusRequester(favoritesFocusRequester)
+                        .focusable()
+                        .onKeyEvent { event ->
+                            if (event.type == KeyEventType.KeyDown && event.key == Key.DpadDown) {
+                                if (config.showDeviceGrid) {
+                                    showAllAppsGrid = true
+                                    gridFocusRequester.requestFocus()
+                                }
+                                true
+                            } else {
+                                false
+                            }
+                        },
                     onLaunchApp = { app -> try { AppManager.launchApp(context, app.packageName) } catch (_: Exception) {} },
                     onLongPress = { app -> menuApp = app; showAppMenu = true }
                 )
 
-                if (config.showDeviceGrid && installedApps.isNotEmpty()) {
+                if (showAllAppsGrid && installedApps.isNotEmpty()) {
                     DeviceAppsGrid(
                         apps = orderedApps,
                         config = config,
@@ -769,6 +804,12 @@ val mediaPlayer = remember { MediaPlayer() }
                         focusRequester = gridFocusRequester
                     )
                     Spacer(modifier = Modifier.height(8.dp))
+                }
+
+                LaunchedEffect(showAllAppsGrid) {
+                    if (showAllAppsGrid) {
+                        gridFocusRequester.requestFocus()
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(8.dp))
