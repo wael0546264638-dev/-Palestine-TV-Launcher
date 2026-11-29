@@ -127,7 +127,8 @@ fun BottomTickerBar(
                             fontSize = barFontSize,
                             fontWeight = FontWeight.Bold
                         ),
-                        constraints = Constraints.fixedWidth(Int.MAX_VALUE)
+                        maxLines = 1,
+                        softWrap = false
                     ).size.width
                 }
                 val infiniteTransition = rememberInfiniteTransition()
