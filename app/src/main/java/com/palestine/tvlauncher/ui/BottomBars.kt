@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.animation.core.*
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.material3.Surface
@@ -42,16 +44,23 @@ fun BottomTickerBar(
     startMinuteTicker(nowMillis)
 
     val tickerLine = remember(config.activeTickerPairs, liveFeed.prices) {
-        buildString {
+        val built = buildAnnotatedString {
             config.activeTickerPairs.forEach { pair ->
                 val info = liveFeed.prices[pair]
                 if (info != null) {
                     val arrow = if (info.second) "▲" else "▼"
-                    append("   |   $pair: ${info.first} $arrow")
+                    val arrowColor = if (info.second) Color(0xFF34D399) else Color(0xFFEF4444)
+                    withStyle(SpanStyle(color = Color.White, fontWeight = FontWeight.Bold)) {
+                        append("   |   $pair: ${info.first} ")
+                    }
+                    withStyle(SpanStyle(color = arrowColor, fontWeight = FontWeight.Bold)) {
+                        append(arrow)
+                    }
                 }
             }
         }
-    }.ifBlank { " " }
+        if (built.toString().isBlank()) buildAnnotatedString { append(" ") } else built
+    }
 
     val barHeight = config.tickerBarHeight.dp
     val barFontSize = config.tickerBarFontSize.sp
@@ -61,14 +70,14 @@ fun BottomTickerBar(
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = androidx.compose.foundation.shape.CircleShape,
-            color = Color.Black.copy(alpha = barOpacity)
+            color = Color(0xCC0B1120)
         ) {
             Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 5.dp)) {
-                val tickerText = "$tickerLine      $tickerLine"
+                val tickerText = buildAnnotatedString { append(tickerLine); append("      "); append(tickerLine) }
                 val textMeasurer = rememberTextMeasurer()
                 val segmentWidth = remember(textMeasurer, tickerLine) {
                     textMeasurer.measure(
-                        text = AnnotatedString(tickerLine + "      "),
+                        text = buildAnnotatedString { append(tickerLine); append("      ") },
                         style = TextStyle(
                             fontSize = barFontSize,
                             fontWeight = FontWeight.Bold
@@ -82,13 +91,13 @@ fun BottomTickerBar(
                     initialValue = -segmentWidth.toFloat(),
                     targetValue = 0f,
                     animationSpec = infiniteRepeatable(
-                        animation = tween(durationMillis = (8000).coerceAtLeast(2000), easing = LinearEasing),
+                        animation = tween(durationMillis = 35000.coerceAtLeast(2000), easing = LinearEasing),
                         repeatMode = RepeatMode.Restart
                     )
                 )
                 Text(
                     text = tickerText,
-                    color = Color(0xFF34D399),
+                    color = Color.White,
                     fontSize = barFontSize,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
@@ -217,7 +226,7 @@ private fun hijriDaysUntil(month: Int, day: Int, now: IslamicCalendar): Int {
         set(IslamicCalendar.DAY_OF_MONTH, day)
     }
     var diff = calculateHijriDaysDiff(now, build(year))
-    if (diff < 0) diff = calculateHijriDaysDiff(now, build(year + 1))
+    if (diff <= 0) diff = calculateHijriDaysDiff(now, build(year + 1))
     return diff.coerceAtLeast(0)
 }
 
