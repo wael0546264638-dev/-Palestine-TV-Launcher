@@ -220,6 +220,8 @@ fun InteractiveTabsCard(
                     Key.DirectionCenter, Key.Enter -> {
                         if (!isCardEntered && !expanded && effectiveTabs.isNotEmpty()) {
                             isCardEntered = true
+                            val idx = selectedTab.coerceIn(0, effectiveTabs.lastIndex)
+                            tabFocusRequesters[idx]?.requestFocus()
                             true
                         } else false
                     }
@@ -236,7 +238,7 @@ fun InteractiveTabsCard(
                             tabFocusRequesters[selectedTab]?.requestFocus()
                             true
                         } else if (expanded && effectiveTabs.isNotEmpty()) {
-                            selectedTab = (selectedTab + 1) % effectiveTabs.size
+                            selectedTab = (selectedTab - 1 + effectiveTabs.size) % effectiveTabs.size
                             true
                         } else false
                     }
@@ -246,7 +248,7 @@ fun InteractiveTabsCard(
                             tabFocusRequesters[selectedTab]?.requestFocus()
                             true
                         } else if (expanded && effectiveTabs.isNotEmpty()) {
-                            selectedTab = (selectedTab - 1 + effectiveTabs.size) % effectiveTabs.size
+                            selectedTab = (selectedTab + 1) % effectiveTabs.size
                             true
                         } else false
                     }
