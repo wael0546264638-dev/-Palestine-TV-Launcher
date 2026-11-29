@@ -67,9 +67,9 @@ import java.util.*
 import java.util.UUID
 
 private val settingsMainBg = Color(0xFF0B1120)
-private val settingsCardBg = Color(0xFF0B1120)
+private val settingsCardBg = Color(0xFF1E293B)
 private val focusBorderWhite = Color(0xFFFFFFFF)
-val focusBorderGold = Color(0xFFFBBF24)
+val focusBorderGold = Color(0xFFFACC15)
 
 @Composable
 fun SettingsCategoryBox(title: String, content: @Composable () -> Unit) {
@@ -77,7 +77,7 @@ fun SettingsCategoryBox(title: String, content: @Composable () -> Unit) {
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         color = settingsCardBg,
-        border = BorderStroke(1.dp, focusBorderWhite.copy(alpha = 0.15f))
+        border = BorderStroke(1.dp, focusBorderWhite.copy(alpha = 0.1f))
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
@@ -100,7 +100,6 @@ fun SettingOptionPill(
         Surface(
             modifier = Modifier
                 .focusable()
-                .border(3.dp, Color(0xFFFACC15), RoundedCornerShape(12.dp))
                 .onFocusChanged { pillFocused = it.isFocused }
                 .clickable(interactionSource = interaction, indication = null) { onClick() }
                 .padding(horizontal = 12.dp, vertical = 8.dp)
@@ -117,11 +116,11 @@ fun SettingOptionPill(
                 else -> settingsCardBg
             },
             border = BorderStroke(
-                width = if (isFocused) 3.dp else if (selected) 1.5.dp else 1.dp,
+                width = if (isFocused) 2.5.dp else if (selected) 1.5.dp else 1.dp,
                 color = when {
-                    isFocused -> Color(0xFFFACC15)
+                    isFocused -> focusBorderGold
                     selected -> Color(0xFF2563EB)
-                    else -> Color(0xFFFACC15).copy(alpha = 0.12f)
+                    else -> focusBorderWhite.copy(alpha = 0.1f)
                 }
             )
         ) {
@@ -194,15 +193,15 @@ fun SettingsModalDrawer(
         properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = true, dismissOnClickOutside = true)
     ) {
         BackHandler(onBack = { if (selectedSection != null) selectedSection = null else onDismiss() })
-            Box(
-                modifier = Modifier.fillMaxSize().background(settingsMainBg),
-                contentAlignment = Alignment.CenterEnd
-            ) {
+        Box(
+            modifier = Modifier.fillMaxSize().background(settingsMainBg),
+            contentAlignment = Alignment.CenterEnd
+        ) {
             Surface(
                 modifier = Modifier.fillMaxHeight().fillMaxWidth(0.56f),
                 shape = RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp),
                 color = settingsCardBg,
-                border = BorderStroke(1.5.dp, focusBorderWhite.copy(alpha = 0.3f))
+                border = BorderStroke(1.5.dp, focusBorderWhite.copy(alpha = 0.2f))
             ) {
                 Column(modifier = Modifier.fillMaxSize().padding(20.dp)) {
                     Row(
@@ -211,8 +210,13 @@ fun SettingsModalDrawer(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text("إعدادات اللانشر", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                        Box(modifier = Modifier.focusRequester(closeFocus)) {
-                            SettingOptionPill("إغلاق", false, onClick = onDismiss)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SettingOptionPill("حفظ التغييرات", false) {
+                                onDismiss()
+                            }
+                            Box(modifier = Modifier.focusRequester(closeFocus)) {
+                                SettingOptionPill("إغلاق", false, onClick = onDismiss)
+                            }
                         }
                     }
 
@@ -285,7 +289,7 @@ fun MainSectionsView(onSectionClick: (String) -> Unit, modifier: Modifier = Modi
                     color = settingsCardBg,
                     border = BorderStroke(
                         width = if (isSectionFocused) 2.dp else 1.dp,
-                        color = if (isSectionFocused) focusBorderGold else Color.White.copy(alpha = 0.1f)
+                        color = if (isSectionFocused) focusBorderGold else focusBorderWhite.copy(alpha = 0.1f)
                     )
                 ) {
                     Row(
@@ -333,7 +337,7 @@ fun SectionContentView(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(12.dp),
             color = settingsCardBg,
-            border = BorderStroke(1.dp, focusBorderWhite.copy(alpha = 0.2f))
+            border = BorderStroke(1.dp, focusBorderWhite.copy(alpha = 0.1f))
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
@@ -418,51 +422,60 @@ fun GeneralLocationSection(
             var searchFieldFocused by remember { mutableStateOf(false) }
             var isEditing by remember { mutableStateOf(false) }
             val searchFocusRequester = remember { FocusRequester() }
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = onSearchQueryChange,
-                placeholder = { Text("ابحث عن مدينة أو قرية...", color = Color.Gray) },
+            Box(
                 modifier = Modifier
                     .weight(1f)
-                    .focusRequester(searchFocusRequester)
+                    .focusable()
                     .onFocusChanged { searchFieldFocused = it.isFocused }
-                    .onPreviewKeyEvent { event ->
-                        if (event.type == KeyEventType.KeyDown) {
-                            when (event.key) {
-                                Key.DirectionCenter, Key.Enter -> {
-                                    if (searchFieldFocused && !isEditing) {
-                                        isEditing = true
-                                        true
-                                    } else if (!searchFieldFocused) {
-                                        searchFocusRequester.requestFocus()
-                                        searchFieldFocused = true
-                                        true
-                                    } else {
-                                        false
+            ) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = onSearchQueryChange,
+                    placeholder = { Text("ابحث عن مدينة أو قرية...", color = Color.Gray) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(searchFocusRequester)
+                        .onFocusChanged { searchFieldFocused = it.isFocused }
+                        .onPreviewKeyEvent { event ->
+                            if (event.type == KeyEventType.KeyDown) {
+                                when (event.key) {
+                                    Key.DirectionCenter, Key.Enter -> {
+                                        if (searchFieldFocused && !isEditing) {
+                                            isEditing = true
+                                            true
+                                        } else if (!searchFieldFocused) {
+                                            searchFocusRequester.requestFocus()
+                                            searchFieldFocused = true
+                                            true
+                                        } else {
+                                            false
+                                        }
                                     }
-                                }
-                                Key.Back -> {
-                                    if (isEditing) {
-                                        isEditing = false
-                                        true
-                                    } else if (searchFieldFocused) {
-                                        searchFieldFocused = false
-                                        true
-                                    } else {
-                                        false
+                                    Key.Back -> {
+                                        if (isEditing) {
+                                            isEditing = false
+                                            true
+                                        } else if (searchFieldFocused) {
+                                            searchFieldFocused = false
+                                            true
+                                        } else {
+                                            false
+                                        }
                                     }
+                                    else -> false
                                 }
-                                else -> false
-                            }
-                        } else false
-                    },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(
-                    imeAction = if (isEditing) ImeAction.Search else ImeAction.None,
-                    keyboardType = KeyboardType.Text
-                ),
-                visualTransformation = VisualTransformation { TransformedText(it, OffsetMapping.Identity) }
-            )
+                            } else false
+                        },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(
+                        imeAction = if (isEditing) ImeAction.Search else ImeAction.None,
+                        keyboardType = KeyboardType.Text
+                    ),
+                    visualTransformation = VisualTransformation { TransformedText(it, OffsetMapping.Identity) },
+                    enabled = isEditing,
+                    readOnly = !isEditing
+                )
+            }
             SettingOptionPill("بحث", false) {
                 if (searchQuery.isNotBlank()) {
                     scope.launch { onSearchResultsChange(LiveRepository.searchLocationByName(searchQuery)) }
@@ -1225,75 +1238,102 @@ fun BottomBarSection(
             var eventNameFocused by remember { mutableStateOf(false) }
             var eventNameEditing by remember { mutableStateOf(false) }
             val eventNameFocusRequester = remember { FocusRequester() }
-            OutlinedTextField(
-                value = eventName,
-                onValueChange = { eventName = it },
-                placeholder = { Text("اسم المناسبة", color = Color.Gray) },
+            Box(
                 modifier = Modifier
                     .weight(1.5f)
-                    .focusRequester(eventNameFocusRequester)
+                    .focusable()
                     .onFocusChanged { eventNameFocused = it.isFocused }
-                    .onPreviewKeyEvent { event ->
-                        if (event.type == KeyEventType.KeyDown) {
-                            when (event.key) {
-                                Key.DirectionCenter, Key.Enter -> { if (!eventNameEditing) { eventNameEditing = true; true } else false }
-                                Key.Back -> { if (eventNameEditing) { eventNameEditing = false; true } else false }
-                                else -> false
-                            }
-                        } else false
-                    },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = if (eventNameEditing) ImeAction.Next else ImeAction.None, keyboardType = KeyboardType.Text),
-                visualTransformation = VisualTransformation { TransformedText(it, OffsetMapping.Identity) }
-            )
+            ) {
+                OutlinedTextField(
+                    value = eventName,
+                    onValueChange = { eventName = it },
+                    placeholder = { Text("اسم المناسبة", color = Color.Gray) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(eventNameFocusRequester)
+                        .onFocusChanged { eventNameFocused = it.isFocused }
+                        .onPreviewKeyEvent { event ->
+                            if (event.type == KeyEventType.KeyDown) {
+                                when (event.key) {
+                                    Key.DirectionCenter, Key.Enter -> { if (eventNameFocused && !eventNameEditing) { eventNameEditing = true; true } else false }
+                                    Key.Back -> { if (eventNameEditing) { eventNameEditing = false; true } else false }
+                                    else -> false
+                                }
+                            } else false
+                        },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = if (eventNameEditing) ImeAction.Next else ImeAction.None, keyboardType = KeyboardType.Text),
+                    visualTransformation = VisualTransformation { TransformedText(it, OffsetMapping.Identity) },
+                    enabled = eventNameEditing,
+                    readOnly = !eventNameEditing
+                )
+            }
             var eventMonthFocused by remember { mutableStateOf(false) }
             var eventMonthEditing by remember { mutableStateOf(false) }
             val eventMonthFocusRequester = remember { FocusRequester() }
-            OutlinedTextField(
-                value = eventMonth,
-                onValueChange = { eventMonth = it.filter { it.isDigit() } },
-                placeholder = { Text("الشهر (1-12)", color = Color.Gray) },
+            Box(
                 modifier = Modifier
                     .width(80.dp)
-                    .focusRequester(eventMonthFocusRequester)
+                    .focusable()
                     .onFocusChanged { eventMonthFocused = it.isFocused }
-                    .onPreviewKeyEvent { event ->
-                        if (event.type == KeyEventType.KeyDown) {
-                            when (event.key) {
-                                Key.DirectionCenter, Key.Enter -> { if (!eventMonthEditing) { eventMonthEditing = true; true } else false }
-                                Key.Back -> { if (eventMonthEditing) { eventMonthEditing = false; true } else false }
-                                else -> false
-                            }
-                        } else false
-                    },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = if (eventMonthEditing) ImeAction.Next else ImeAction.None, keyboardType = KeyboardType.Number),
-                visualTransformation = VisualTransformation { TransformedText(it, OffsetMapping.Identity) }
-            )
+            ) {
+                OutlinedTextField(
+                    value = eventMonth,
+                    onValueChange = { eventMonth = it.filter { it.isDigit() } },
+                    placeholder = { Text("الشهر (1-12)", color = Color.Gray) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(eventMonthFocusRequester)
+                        .onFocusChanged { eventMonthFocused = it.isFocused }
+                        .onPreviewKeyEvent { event ->
+                            if (event.type == KeyEventType.KeyDown) {
+                                when (event.key) {
+                                    Key.DirectionCenter, Key.Enter -> { if (eventMonthFocused && !eventMonthEditing) { eventMonthEditing = true; true } else false }
+                                    Key.Back -> { if (eventMonthEditing) { eventMonthEditing = false; true } else false }
+                                    else -> false
+                                }
+                            } else false
+                        },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = if (eventMonthEditing) ImeAction.Next else ImeAction.None, keyboardType = KeyboardType.Number),
+                    visualTransformation = VisualTransformation { TransformedText(it, OffsetMapping.Identity) },
+                    enabled = eventMonthEditing,
+                    readOnly = !eventMonthEditing
+                )
+            }
             var eventDayFocused by remember { mutableStateOf(false) }
             var eventDayEditing by remember { mutableStateOf(false) }
             val eventDayFocusRequester = remember { FocusRequester() }
-            OutlinedTextField(
-                value = eventDay,
-                onValueChange = { eventDay = it.filter { it.isDigit() } },
-                placeholder = { Text("اليوم (1-30)", color = Color.Gray) },
+            Box(
                 modifier = Modifier
                     .width(80.dp)
-                    .focusRequester(eventDayFocusRequester)
+                    .focusable()
                     .onFocusChanged { eventDayFocused = it.isFocused }
-                    .onPreviewKeyEvent { event ->
-                        if (event.type == KeyEventType.KeyDown) {
-                            when (event.key) {
-                                Key.DirectionCenter, Key.Enter -> { if (!eventDayEditing) { eventDayEditing = true; true } else false }
-                                Key.Back -> { if (eventDayEditing) { eventDayEditing = false; true } else false }
-                                else -> false
-                            }
-                        } else false
-                    },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = if (eventDayEditing) ImeAction.Done else ImeAction.None, keyboardType = KeyboardType.Number),
-                visualTransformation = VisualTransformation { TransformedText(it, OffsetMapping.Identity) }
-            )
+            ) {
+                OutlinedTextField(
+                    value = eventDay,
+                    onValueChange = { eventDay = it.filter { it.isDigit() } },
+                    placeholder = { Text("اليوم (1-30)", color = Color.Gray) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(eventDayFocusRequester)
+                        .onFocusChanged { eventDayFocused = it.isFocused }
+                        .onPreviewKeyEvent { event ->
+                            if (event.type == KeyEventType.KeyDown) {
+                                when (event.key) {
+                                    Key.DirectionCenter, Key.Enter -> { if (eventDayFocused && !eventDayEditing) { eventDayEditing = true; true } else false }
+                                    Key.Back -> { if (eventDayEditing) { eventDayEditing = false; true } else false }
+                                    else -> false
+                                }
+                            } else false
+                        },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = if (eventDayEditing) ImeAction.Done else ImeAction.None, keyboardType = KeyboardType.Number),
+                    visualTransformation = VisualTransformation { TransformedText(it, OffsetMapping.Identity) },
+                    enabled = eventDayEditing,
+                    readOnly = !eventDayEditing
+                )
+            }
             if (editingEventId != null) {
                 SettingOptionPill("تعديل", true) {
                     val month = eventMonth.toIntOrNull()
@@ -1382,66 +1422,90 @@ fun BottomBarSection(
             var birthNameFocused by remember { mutableStateOf(false) }
             var birthNameEditing by remember { mutableStateOf(false) }
             val birthNameFocusRequester = remember { FocusRequester() }
-            OutlinedTextField(
-                value = birthName,
-                onValueChange = { birthName = it },
-                placeholder = { Text("الاسم", color = Color.Gray) },
+            Box(
                 modifier = Modifier
                     .weight(1.5f)
-                    .focusRequester(birthNameFocusRequester)
+                    .focusable()
                     .onFocusChanged { birthNameFocused = it.isFocused }
-                    .onPreviewKeyEvent { event ->
-                        if (event.type == KeyEventType.KeyDown) {
-                            when (event.key) {
-                                Key.DirectionCenter, Key.Enter -> { if (!birthNameEditing) { birthNameEditing = true; true } else false }
-                                Key.Back -> { if (birthNameEditing) { birthNameEditing = false; true } else false }
-                                else -> false
-                            }
-                        } else false
-                    },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = if (birthNameEditing) ImeAction.Next else ImeAction.None, keyboardType = KeyboardType.Text),
-                visualTransformation = VisualTransformation { TransformedText(it, OffsetMapping.Identity) }
-            )
+            ) {
+                OutlinedTextField(
+                    value = birthName,
+                    onValueChange = { birthName = it },
+                    placeholder = { Text("الاسم", color = Color.Gray) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(birthNameFocusRequester)
+                        .onFocusChanged { birthNameFocused = it.isFocused }
+                        .onPreviewKeyEvent { event ->
+                            if (event.type == KeyEventType.KeyDown) {
+                                when (event.key) {
+                                    Key.DirectionCenter, Key.Enter -> { if (birthNameFocused && !birthNameEditing) { birthNameEditing = true; true } else false }
+                                    Key.Back -> { if (birthNameEditing) { birthNameEditing = false; true } else false }
+                                    else -> false
+                                }
+                            } else false
+                        },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = if (birthNameEditing) ImeAction.Next else ImeAction.None, keyboardType = KeyboardType.Text),
+                    visualTransformation = VisualTransformation { TransformedText(it, OffsetMapping.Identity) },
+                    enabled = birthNameEditing,
+                    readOnly = !birthNameEditing
+                )
+            }
             var birthMonthFocused by remember { mutableStateOf(false) }
             var birthMonthEditing by remember { mutableStateOf(false) }
             val birthMonthFocusRequester = remember { FocusRequester() }
-            OutlinedTextField(
-                value = birthMonth,
-                onValueChange = { birthMonth = it.filter { it.isDigit() } },
-                placeholder = { Text("الشهر (1-12)", color = Color.Gray) },
+            Box(
                 modifier = Modifier
                     .width(80.dp)
-                    .focusRequester(birthMonthFocusRequester)
+                    .focusable()
                     .onFocusChanged { birthMonthFocused = it.isFocused }
-                    .onPreviewKeyEvent { event ->
-                        if (event.type == KeyEventType.KeyDown) {
-                            when (event.key) {
-                                Key.DirectionCenter, Key.Enter -> { if (!birthMonthEditing) { birthMonthEditing = true; true } else false }
-                                Key.Back -> { if (birthMonthEditing) { birthMonthEditing = false; true } else false }
-                                else -> false
-                            }
-                        } else false
-                    },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = if (birthMonthEditing) ImeAction.Next else ImeAction.None, keyboardType = KeyboardType.Number),
-                visualTransformation = VisualTransformation { TransformedText(it, OffsetMapping.Identity) }
-            )
+            ) {
+                OutlinedTextField(
+                    value = birthMonth,
+                    onValueChange = { birthMonth = it.filter { it.isDigit() } },
+                    placeholder = { Text("الشهر (1-12)", color = Color.Gray) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(birthMonthFocusRequester)
+                        .onFocusChanged { birthMonthFocused = it.isFocused }
+                        .onPreviewKeyEvent { event ->
+                            if (event.type == KeyEventType.KeyDown) {
+                                when (event.key) {
+                                    Key.DirectionCenter, Key.Enter -> { if (birthMonthFocused && !birthMonthEditing) { birthMonthEditing = true; true } else false }
+                                    Key.Back -> { if (birthMonthEditing) { birthMonthEditing = false; true } else false }
+                                    else -> false
+                                }
+                            } else false
+                        },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = if (birthMonthEditing) ImeAction.Next else ImeAction.None, keyboardType = KeyboardType.Number),
+                    visualTransformation = VisualTransformation { TransformedText(it, OffsetMapping.Identity) },
+                    enabled = birthMonthEditing,
+                    readOnly = !birthMonthEditing
+                )
+            }
             var birthDayFocused by remember { mutableStateOf(false) }
             var birthDayEditing by remember { mutableStateOf(false) }
             val birthDayFocusRequester = remember { FocusRequester() }
-            OutlinedTextField(
-                value = birthDay,
-                onValueChange = { birthDay = it.filter { it.isDigit() } },
-                placeholder = { Text("اليوم (1-31)", color = Color.Gray) },
+            Box(
                 modifier = Modifier
                     .width(80.dp)
-                    .focusRequester(birthDayFocusRequester)
+                    .focusable()
                     .onFocusChanged { birthDayFocused = it.isFocused }
-                    .onPreviewKeyEvent { event ->
-                        if (event.type == KeyEventType.KeyDown) {
-                            when (event.key) {
-                                Key.DirectionCenter, Key.Enter -> { if (!birthDayEditing) { birthDayEditing = true; true } else false }
+            ) {
+                OutlinedTextField(
+                    value = birthDay,
+                    onValueChange = { birthDay = it.filter { it.isDigit() } },
+                    placeholder = { Text("اليوم (1-31)", color = Color.Gray) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(birthDayFocusRequester)
+                        .onFocusChanged { birthDayFocused = it.isFocused }
+                        .onPreviewKeyEvent { event ->
+                            if (event.type == KeyEventType.KeyDown) {
+                                when (event.key) {
+                                    Key.DirectionCenter, Key.Enter -> { if (birthDayFocused && !birthDayEditing) { birthDayEditing = true; true } else false }
                                 Key.Back -> { if (birthDayEditing) { birthDayEditing = false; true } else false }
                                 else -> false
                             }
@@ -1449,7 +1513,9 @@ fun BottomBarSection(
                     },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = if (birthDayEditing) ImeAction.Done else ImeAction.None, keyboardType = KeyboardType.Number),
-                visualTransformation = VisualTransformation { TransformedText(it, OffsetMapping.Identity) }
+                visualTransformation = VisualTransformation { TransformedText(it, OffsetMapping.Identity) },
+                enabled = birthDayEditing,
+                readOnly = !birthDayEditing
             )
             if (editingBirthId != null) {
                 SettingOptionPill("تعديل", true) {
