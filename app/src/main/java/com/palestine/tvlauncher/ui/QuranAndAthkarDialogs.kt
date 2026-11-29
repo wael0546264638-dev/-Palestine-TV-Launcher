@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.platform.LocalDensity
 import com.palestine.tvlauncher.data.PalestineData
 import com.palestine.tvlauncher.network.SurahHeader
 import com.palestine.tvlauncher.network.Verse
@@ -302,12 +303,12 @@ fun FullQuranDialog(onDismiss: () -> Unit) {
                                     .focusable()
                                     .onFocusChanged { surahItemFocused = it.isFocused }
                                     .clip(RoundedCornerShape(12.dp))
-                                    .graphicsLayer {
-                                        if (surahIsFocused) {
-                                            shadowElevation = 6.dp.toPx()
-                                            spotShadowColor = quranFocusBorder.copy(alpha = 0.4f)
-                                        }
-                                    }
+                                            .graphicsLayer {
+                                                if (surahIsFocused) {
+                                                    shadowElevation = with(LocalDensity.current) { 6.dp.toPx() }
+                                                    spotShadowColor = quranFocusBorder.copy(alpha = 0.4f)
+                                                }
+                                            }
                                     .clickable(interactionSource = interaction, indication = null) { selectedSurahNum = s.number },
                                 shape = RoundedCornerShape(12.dp),
                                 color = when {
@@ -398,7 +399,7 @@ fun FullQuranDialog(onDismiss: () -> Unit) {
                                             }
                                             .graphicsLayer {
                                                 if (isFocused || isPlaying) {
-                                                    shadowElevation = 8.dp.toPx()
+                                                    shadowElevation = with(LocalDensity.current) { 8.dp.toPx() }
                                                     spotShadowColor = Color(0xFFFBBF24).copy(alpha = 0.4f)
                                                 }
                                             },

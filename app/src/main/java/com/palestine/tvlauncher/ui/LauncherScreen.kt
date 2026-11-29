@@ -33,9 +33,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.*
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -814,11 +812,19 @@ val mediaPlayer = remember { MediaPlayer() }
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                if (config.showBottomBar && config.tickerBarPosition == 0) {
+                if (config.showBottomTicker && config.showBottomEvents) {
+                    if (config.bottomBarsSwapped) {
+                        BottomEventsBar(config = config, prayerInfo = prayerInfo)
+                        Spacer(modifier = Modifier.height(8.dp))
+                        BottomTickerBar(config = config, prayerInfo = prayerInfo, liveFeed = liveFeed)
+                    } else {
+                        BottomTickerBar(config = config, prayerInfo = prayerInfo, liveFeed = liveFeed)
+                        Spacer(modifier = Modifier.height(8.dp))
+                        BottomEventsBar(config = config, prayerInfo = prayerInfo)
+                    }
+                } else if (config.showBottomTicker) {
                     BottomTickerBar(config = config, prayerInfo = prayerInfo, liveFeed = liveFeed)
-                }
-
-                if (config.bottomBarEnabled) {
+                } else if (config.showBottomEvents) {
                     Spacer(modifier = Modifier.height(8.dp))
                     BottomEventsBar(config = config, prayerInfo = prayerInfo)
                 }

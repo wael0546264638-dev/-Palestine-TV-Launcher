@@ -79,7 +79,7 @@ fun BottomTickerBar(
 
     val barHeight = config.tickerBarHeight.dp
     val barFontSize = config.tickerBarFontSize.sp
-    val barOpacity = config.tickerBgOpacity
+    val barOpacity = config.tickerBarOpacity
 
     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Surface(

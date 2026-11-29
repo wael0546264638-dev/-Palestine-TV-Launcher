@@ -180,6 +180,12 @@ data class LauncherConfig(
     val bottomBarShowNationalEvents: Boolean = true,
     val bottomBarShowNextPrayer: Boolean = true,
     val bottomBarElementOrder: List<String> = listOf("prayer", "religious", "national", "birthday"),
+
+    // الشريطين السفليين المستقلين (الأخبار والمناسبات)
+    val showBottomTicker: Boolean = true,
+    val showBottomEvents: Boolean = true,
+    val bottomBarsSwapped: Boolean = false,
+
     val customEvents: List<CustomEvent> = emptyList(),
     val birthdays: List<Birthday> = emptyList(),
 
@@ -335,6 +341,9 @@ class LauncherPreferences(private val context: Context) {
         val BOTTOM_BAR_SHOW_NATIONAL_EVENTS = booleanPreferencesKey("bottom_bar_show_national_events")
         val BOTTOM_BAR_SHOW_NEXT_PRAYER = booleanPreferencesKey("bottom_bar_show_next_prayer")
         val BOTTOM_BAR_ELEMENT_ORDER = stringPreferencesKey("bottom_bar_element_order")
+        val SHOW_BOTTOM_TICKER = booleanPreferencesKey("show_bottom_ticker")
+        val SHOW_BOTTOM_EVENTS = booleanPreferencesKey("show_bottom_events")
+        val BOTTOM_BARS_SWAPPED = booleanPreferencesKey("bottom_bars_swapped")
         val CUSTOM_EVENTS_RAW = stringPreferencesKey("custom_events_raw")
         val BIRTHDAYS_RAW = stringPreferencesKey("birthdays_raw")
 
@@ -462,6 +471,9 @@ class LauncherPreferences(private val context: Context) {
             bottomBarShowNationalEvents = p[BOTTOM_BAR_SHOW_NATIONAL_EVENTS] ?: true,
             bottomBarShowNextPrayer = p[BOTTOM_BAR_SHOW_NEXT_PRAYER] ?: true,
             bottomBarElementOrder = if (p[BOTTOM_BAR_ELEMENT_ORDER]?.isBlank() == true) listOf("prayer", "religious", "national", "birthday") else p[BOTTOM_BAR_ELEMENT_ORDER]?.split("::")?.filter { it.isNotBlank() } ?: listOf("prayer", "religious", "national", "birthday"),
+            showBottomTicker = p[SHOW_BOTTOM_TICKER] ?: true,
+            showBottomEvents = p[SHOW_BOTTOM_EVENTS] ?: true,
+            bottomBarsSwapped = p[BOTTOM_BARS_SWAPPED] ?: false,
             customEvents = customEventsFromRaw(p[CUSTOM_EVENTS_RAW]),
             birthdays = birthdaysFromRaw(p[BIRTHDAYS_RAW]),
 

@@ -1184,26 +1184,45 @@ fun BottomBarSection(
     prefs: LauncherPreferences,
     scope: kotlinx.coroutines.CoroutineScope
 ) {
-    SettingsCategoryBox("إعدادات الشريط السفلي") {
+    SettingsCategoryBox("شريط الأخبار السفلي (الأخبار والمواعيد)") {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SettingOptionPill("تفعيل الشريط السفلي", config.bottomBarEnabled) {
-                scope.launch { prefs.updateConfig { it[LauncherPreferences.BOTTOM_BAR_ENABLED] = !config.bottomBarEnabled } }
+            SettingOptionPill("إظهار شريط الأخبار", config.showBottomTicker) {
+                scope.launch { prefs.updateConfig { it[LauncherPreferences.SHOW_BOTTOM_TICKER] = !config.showBottomTicker } }
             }
         }
         StepAdjustRow(
-            title = "ارتفاع الشريط",
-            valueLabel = PalestineData.toArabicDigits("${config.bottomBarHeight} dp"),
+            title = "ارتفاع شريط الأخبار",
+            valueLabel = PalestineData.toArabicDigits("${config.tickerBarHeight} بكسل"),
+            onDecrease = { scope.launch { prefs.updateConfig { it[LauncherPreferences.TICKER_BAR_HEIGHT] = (config.tickerBarHeight - 4).coerceAtLeast(24) } } },
+            onIncrease = { scope.launch { prefs.updateConfig { it[LauncherPreferences.TICKER_BAR_HEIGHT] = (config.tickerBarHeight + 4).coerceAtMost(120) } } }
+        )
+        StepAdjustRow(
+            title = "شفافية شريط الأخبار",
+            valueLabel = PalestineData.toArabicDigits("${(config.tickerBarOpacity * 100).toInt()}%"),
+            onDecrease = { scope.launch { prefs.updateConfig { it[LauncherPreferences.TICKER_BAR_OPACITY] = (config.tickerBarOpacity - 0.1f).coerceIn(0.1f, 1f) } } },
+            onIncrease = { scope.launch { prefs.updateConfig { it[LauncherPreferences.TICKER_BAR_OPACITY] = (config.tickerBarOpacity + 0.1f).coerceIn(0.1f, 1f) } } }
+        )
+    }
+    SettingsCategoryBox("شريط المناسبات السفلي (المناسبات والأعياد)") {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SettingOptionPill("إظهار شريط المناسبات", config.showBottomEvents) {
+                scope.launch { prefs.updateConfig { it[LauncherPreferences.SHOW_BOTTOM_EVENTS] = !config.showBottomEvents } }
+            }
+        }
+        StepAdjustRow(
+            title = "ارتفاع شريط المناسبات",
+            valueLabel = PalestineData.toArabicDigits("${config.bottomBarHeight} بكسل"),
             onDecrease = { scope.launch { prefs.updateConfig { it[LauncherPreferences.BOTTOM_BAR_HEIGHT] = (config.bottomBarHeight - 4).coerceAtLeast(24) } } },
             onIncrease = { scope.launch { prefs.updateConfig { it[LauncherPreferences.BOTTOM_BAR_HEIGHT] = (config.bottomBarHeight + 4).coerceAtMost(120) } } }
         )
         StepAdjustRow(
-            title = "حجم الخط",
+            title = "حجم خط شريط المناسبات",
             valueLabel = PalestineData.toArabicDigits("${config.bottomBarFontSize} sp"),
             onDecrease = { scope.launch { prefs.updateConfig { it[LauncherPreferences.BOTTOM_BAR_FONT_SIZE] = (config.bottomBarFontSize - 2).coerceAtLeast(10) } } },
             onIncrease = { scope.launch { prefs.updateConfig { it[LauncherPreferences.BOTTOM_BAR_FONT_SIZE] = (config.bottomBarFontSize + 2).coerceAtMost(22) } } }
         )
         StepAdjustRow(
-            title = "شفافية الشريط",
+            title = "شفافية شريط المناسبات",
             valueLabel = PalestineData.toArabicDigits("${(config.bottomBarOpacity * 100).toInt()}%"),
             onDecrease = { scope.launch { prefs.updateConfig { it[LauncherPreferences.BOTTOM_BAR_OPACITY] = (config.bottomBarOpacity - 0.1f).coerceIn(0.1f, 1f) } } },
             onIncrease = { scope.launch { prefs.updateConfig { it[LauncherPreferences.BOTTOM_BAR_OPACITY] = (config.bottomBarOpacity + 0.1f).coerceIn(0.1f, 1f) } } }
@@ -1222,6 +1241,18 @@ fun BottomBarSection(
             SettingOptionPill("أعياد الميلاد", config.bottomBarShowBirthdayCounter) {
                 scope.launch { prefs.updateConfig { it[LauncherPreferences.BOTTOM_BAR_SHOW_BIRTHDAY_COUNTER] = !config.bottomBarShowBirthdayCounter } }
             }
+        }
+    }
+    SettingsCategoryBox("ترتيب الشريطين السفليين") {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            SettingOptionPill("تبديل مكان الشريطين", config.bottomBarsSwapped) {
+                scope.launch { prefs.updateConfig { it[LauncherPreferences.BOTTOM_BARS_SWAPPED] = !config.bottomBarsSwapped } }
+            }
+            Text(
+                text = if (config.bottomBarsSwapped) "المناسبات أعلاه والأخبار أدناه" else "الأخبار أعلاه والمناسبات أدناه",
+                color = Color(0xFF38BDF8),
+                fontSize = 13.sp
+            )
         }
     }
     SettingsCategoryBox("ترتيب عناصر الشريط السفلي") {

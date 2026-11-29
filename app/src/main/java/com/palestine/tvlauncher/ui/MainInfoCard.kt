@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -204,7 +205,7 @@ fun InteractiveTabsCard(
         cardHasFocus && isCardEntered -> Color(config.focusGlowColor)
         else -> Color.White.copy(alpha = 0.16f)
     }
-    val cardShadowElevation = if (cardHasFocus && config.focusGlowEnabled) 12.dp.toPx() else 0f
+    val cardShadowElevation = if (cardHasFocus && config.focusGlowEnabled) with(LocalDensity.current) { 12.dp.toPx() } else 0f
     val cardSpotShadowColor = if (cardHasFocus && config.focusGlowEnabled) Color(config.focusGlowColor).copy(alpha = 0.5f) else Color.Transparent
 
     Surface(
@@ -374,7 +375,7 @@ fun InteractiveTabsCard(
                                     scaleX = focusScale
                                     scaleY = focusScale
                                     if (glow) {
-                                        shadowElevation = 16.dp.toPx()
+                                        shadowElevation = with(LocalDensity.current) { 16.dp.toPx() }
                                         spotShadowColor = Color(config.focusGlowColor).copy(alpha = 0.6f)
                                     }
                                 },
@@ -429,10 +430,10 @@ fun InteractiveTabsCard(
                                                    )
                                                )
                                                .border(2.5.dp, Color(0xFFFBBF24), RoundedCornerShape(12.dp))
-                                               .graphicsLayer {
-                                                   shadowElevation = 8.dp.toPx()
-                                                   spotShadowColor = Color(0xFFFBBF24).copy(alpha = 0.4f)
-                                               }
+                                            .graphicsLayer {
+                                                shadowElevation = with(LocalDensity.current) { 8.dp.toPx() }
+                                                spotShadowColor = Color(0xFFFBBF24).copy(alpha = 0.4f)
+                                            }
                                            else Modifier
                                        )
                                        .padding(horizontal = 12.dp, vertical = if (isNext) 8.dp else 5.dp),
@@ -451,10 +452,10 @@ fun InteractiveTabsCard(
                                                    tint = Color(0xFFFBBF24),
                                                    modifier = Modifier
                                                        .size(18.dp)
-                                                       .graphicsLayer {
-                                                           shadowElevation = 4.dp.toPx()
-                                                           spotShadowColor = Color(0xFFFBBF24).copy(alpha = 0.6f)
-                                                       }
+                                                        .graphicsLayer {
+                                                            shadowElevation = with(LocalDensity.current) { 4.dp.toPx() }
+                                                            spotShadowColor = Color(0xFFFBBF24).copy(alpha = 0.6f)
+                                                        }
                                                )
                                            }
                                        }
@@ -478,10 +479,10 @@ fun InteractiveTabsCard(
                                                        )
                                                    )
                                                    .padding(horizontal = 10.dp, vertical = 2.dp)
-                                                   .graphicsLayer {
-                                                       shadowElevation = 3.dp.toPx()
-                                                       spotShadowColor = Color(0xFFF59E0B).copy(alpha = 0.5f)
-                                                   }
+                                                    .graphicsLayer {
+                                                        shadowElevation = with(LocalDensity.current) { 3.dp.toPx() }
+                                                        spotShadowColor = Color(0xFFF59E0B).copy(alpha = 0.5f)
+                                                    }
                                            )
                                        }
                                    }
