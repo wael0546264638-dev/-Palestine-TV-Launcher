@@ -62,6 +62,7 @@ import com.palestine.tvlauncher.network.LiveFeedState
 import com.palestine.tvlauncher.network.LiveRepository
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.Result.runCatching
 import java.text.SimpleDateFormat
 import java.util.*
 import kotlin.math.cos
@@ -212,7 +213,8 @@ fun LauncherScreen() {
     val gridFocusRequester = remember { FocusRequester() }
 
     LaunchedEffect(Unit) {
-        favoritesFocusRequester.requestFocus()
+        delay(150)
+        runCatching { favoritesFocusRequester.requestFocus() }
     }
 
     // تذكير الأذان المرئي قبل الوقت

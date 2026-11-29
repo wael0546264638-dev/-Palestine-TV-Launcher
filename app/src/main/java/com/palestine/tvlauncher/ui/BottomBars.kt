@@ -1,6 +1,7 @@
 package com.palestine.tvlauncher.ui
 
 import kotlinx.coroutines.delay
+import kotlin.Result.runCatching
 import androidx.compose.foundation.layout.*
 import androidx.compose.animation.core.*
 import androidx.compose.ui.graphics.graphicsLayer
@@ -82,7 +83,7 @@ fun BottomTickerBar(
                 }
             }
         }
-    }
+    }.ifBlank { " " }
 
     val barHeight = config.tickerBarHeight.dp
     val barFontSize = config.tickerBarFontSize.sp
@@ -135,7 +136,7 @@ fun BottomTickerBar(
                     initialValue = -segmentWidth.toFloat(),
                     targetValue = 0f,
                     animationSpec = infiniteRepeatable(
-                        animation = tween(durationMillis = 8000, easing = LinearEasing),
+                        animation = tween(durationMillis = (8000).coerceAtLeast(2000), easing = LinearEasing),
                         repeatMode = RepeatMode.Restart
                     )
                 )
@@ -154,14 +155,16 @@ fun BottomTickerBar(
 }
 
 fun calculateDaysUntilDate(month: Int, day: Int): Int {
-    val today = Calendar.getInstance()
-    val target = Calendar.getInstance().apply {
-        set(Calendar.MONTH, (month - 1).coerceIn(0, 11))
-        set(Calendar.DAY_OF_MONTH, day.coerceIn(1, 31))
-        if (before(today)) add(Calendar.YEAR, 1)
-    }
-    val diff = target.timeInMillis - today.timeInMillis
-    return (diff / (1000 * 60 * 60 * 24)).toInt().coerceAtLeast(0)
+    return runCatching {
+        val today = Calendar.getInstance()
+        val target = Calendar.getInstance().apply {
+            set(Calendar.MONTH, (month - 1).coerceIn(0, 11))
+            set(Calendar.DAY_OF_MONTH, day.coerceIn(1, 31))
+            if (before(today)) add(Calendar.YEAR, 1)
+        }
+        val diff = target.timeInMillis - today.timeInMillis
+        (diff / (1000 * 60 * 60 * 24)).toInt().coerceAtLeast(0)
+    }.getOrElse { 0 }
 }
 
 @Composable
@@ -178,25 +181,27 @@ private fun startMinuteTicker(nowMillis: MutableState<Long>) {
 }
 
 fun computeNextPrayerRemaining(prayerInfo: PalestineData.PrayerDisplay, nowMillis: Long): Pair<String, Int>? {
-    val cal = Calendar.getInstance()
-    cal.timeInMillis = nowMillis
-    val nowMins = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+    return runCatching {
+        val cal = Calendar.getInstance()
+        cal.timeInMillis = nowMillis
+        val nowMins = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
 
-    val times = listOf(
-        prayerInfo.fajr to "الفجر",
-        prayerInfo.dhuhr to "الظهر",
-        prayerInfo.asr to "العصر",
-        prayerInfo.maghrib to "المغرب",
-        prayerInfo.isha to "العشاء"
-    )
-    val minutes = times.mapNotNull { (time, name) ->
-        prayerMinutes(time)?.let { it to name }
-    }
-    if (minutes.isEmpty()) return null
+        val times = listOf(
+            prayerInfo.fajr to "الفجر",
+            prayerInfo.dhuhr to "الظهر",
+            prayerInfo.asr to "العصر",
+            prayerInfo.maghrib to "المغرب",
+            prayerInfo.isha to "العشاء"
+        )
+        val minutes = times.mapNotNull { (time, name) ->
+            prayerMinutes(time)?.let { it to name }
+        }
+        if (minutes.isEmpty()) return@runCatching null
 
-    val next = minutes.firstOrNull { it.first > nowMins } ?: minutes.first()
-    val diff = if (next.first > nowMins) next.first - nowMins else (next.first + 1440) - nowMins
-    return next.second to diff
+        val next = minutes.firstOrNull { it.first > nowMins } ?: minutes.first()
+        val diff = if (next.first > nowMins) next.first - nowMins else (next.first + 1440) - nowMins
+        next.second to diff
+    }.getOrNull()
 }
 
 private fun prayerMinutes(time: String): Int? {
@@ -271,20 +276,24 @@ private fun hijriDaysUntil(month: Int, day: Int, now: IslamicCalendar): Int {
 }
 
 fun getBuiltInIslamicEvents(): List<IslamicEvent> {
-    val now = currentHijriCalendar()
-    return builtInHijriOccasions.map { occ ->
-        IslamicEvent(occ.name, occ.month, occ.day, hijriDaysUntil(occ.month, occ.day, now))
-    }.sortedBy { it.daysUntil }
+    return runCatching {
+        val now = currentHijriCalendar()
+        builtInHijriOccasions.map { occ ->
+            IslamicEvent(occ.name, occ.month, occ.day, hijriDaysUntil(occ.month, occ.day, now))
+        }.sortedBy { it.daysUntil }
+    }.getOrElse { emptyList() }
 }
 
 fun getUpcomingIslamicEvents(customEvents: List<CustomEvent>): List<NextEventInfo> {
-    val now = currentHijriCalendar()
-    val custom = customEvents.filter { it.isRecurring }.mapNotNull { ev ->
-        val d = hijriDaysUntil(ev.hijriMonth, ev.hijriDay, now)
-        IslamicEvent(ev.name, ev.hijriMonth, ev.hijriDay, d) to true
-    }
-    val all = getBuiltInIslamicEvents().map { it to false } + custom
-    return all.sortedBy { it.first.daysUntil }.map { NextEventInfo(it.first, it.second) }
+    return runCatching {
+        val now = currentHijriCalendar()
+        val custom = customEvents.filter { it.isRecurring }.mapNotNull { ev ->
+            val d = hijriDaysUntil(ev.hijriMonth, ev.hijriDay, now)
+            IslamicEvent(ev.name, ev.hijriMonth, ev.hijriDay, d) to true
+        }
+        val all = getBuiltInIslamicEvents().map { it to false } + custom
+        all.sortedBy { it.first.daysUntil }.map { NextEventInfo(it.first, it.second) }
+    }.getOrElse { emptyList() }
 }
 
 fun getNextIslamicEvent(customEvents: List<CustomEvent>): NextEventInfo? =
@@ -325,23 +334,30 @@ private val builtInNationalOccasions: List<Triple<String, Int, Int>> = listOf(
 )
 
 fun getBuiltInNationalEvents(): List<NationalEvent> {
-    return builtInNationalOccasions.map { (name, m, d) ->
-        NationalEvent(name, m, d, calculateDaysUntilDate(m, d))
-    }.sortedBy { it.daysUntil }
+    return runCatching {
+        builtInNationalOccasions.map { (name, m, d) ->
+            NationalEvent(name, m, d, calculateDaysUntilDate(m, d))
+        }.sortedBy { it.daysUntil }
+    }.getOrElse { emptyList() }
 }
 
 fun getUpcomingNationalEvents(): List<NationalEvent> = getBuiltInNationalEvents()
 
-fun getNextNationalEvent(): Pair<NationalEvent, Int>? =
-    getBuiltInNationalEvents().firstOrNull { it.daysUntil >= 0 }?.let { it to it.daysUntil }
+fun getNextNationalEvent(): Pair<NationalEvent, Int>? {
+    return runCatching {
+        getBuiltInNationalEvents().firstOrNull { it.daysUntil >= 0 }?.let { it to it.daysUntil }
+    }.getOrNull()
+}
 
 fun getNextBirthday(birthdays: List<Birthday>): Pair<Birthday, Int>? {
-    return birthdays
-        .mapNotNull { b ->
-            val days = calculateDaysUntilDate(b.month, b.day)
-            if (days >= 0) b to days else null
-        }
-        .minByOrNull { it.second }
+    return runCatching {
+        birthdays
+            .mapNotNull { b ->
+                val days = calculateDaysUntilDate(b.month, b.day)
+                if (days >= 0) b to days else null
+            }
+            .minByOrNull { it.second }
+    }.getOrNull()
 }
 
 @Composable
