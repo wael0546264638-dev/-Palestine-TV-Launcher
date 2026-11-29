@@ -66,32 +66,31 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
+private val quranFocusBorder = Color(0xFFFACC15)
+
 private suspend fun fetchSurahUthmaniImmediate(surahNumber: Int): List<Verse>? = withContext(Dispatchers.IO) {
     fun httpGet(urlStr: String): String? = try {
         val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
             connectTimeout = 8000
             readTimeout = 8000
+            instanceFollowRedirects = true
             setRequestProperty("User-Agent", "Mozilla/5.0")
-            setRequestProperty("Accept", "application/json")
         }
         if (conn.responseCode in 200..299) conn.inputStream.bufferedReader().use { it.readText() } else null
     } catch (_: Exception) {
         null
     }
 
-    val raw = httpGet("https://api.alquran.cloud/v1/surah/$surahNumber/quran-uthmani")
-        ?: httpGet("https://cdn.jsdelivr.net/gh/fawazahmed0/quran-api@1/editions/ar/quran-uthmani/$surahNumber.json")
-        ?: return@withContext null
+    val raw = httpGet("https://cdn.jsdelivr.net/gh/fawazahmed0/quran-api@1/editions/ar/quran-uthmani/$surahNumber.json") ?: return@withContext null
 
     val json = try { JSONObject(raw) } catch (_: Exception) { return@withContext null }
-    val data = json.optJSONObject("data")
-    val ayahs = data?.optJSONArray("ayahs") ?: json.optJSONArray("ayahs") ?: return@withContext null
+    val ayahs = json.optJSONArray("verses") ?: return@withContext null
 
     val surah3 = "%03d".format(surahNumber)
     val verses = mutableListOf<Verse>()
     for (i in 0 until ayahs.length()) {
         val a = ayahs.getJSONObject(i)
-        val num = a.optInt("numberInSurah", i + 1)
+        val num = a.optInt("id", i + 1)
         var txt = a.optString("text")
         if (i == 0 && surahNumber != 1 && txt.startsWith("بِسْمِ ٱللَّهِ ٱالرَّحْمَٰنِ ٱالرَّحِيمِ")) {
             txt = txt.removePrefix("بِسْمِ ٱللَّهِ ٱالرَّحْمَٰنِ ٱالرَّحِيمِ").trim()
@@ -125,6 +124,28 @@ private suspend fun fetchSurahTafsir(surahNumber: Int): Map<Int, String> = withC
         map[num] = a.optString("text")
     }
     map
+}
+
+@Composable
+private fun QuranControlPill(text: String, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    Surface(
+        modifier = Modifier
+            .focusable()
+            .onFocusChanged { focused = it.isFocused }
+            .clickable { onClick() }
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        shape = RoundedCornerShape(12.dp),
+        color = if (focused) Color(0xFF2563EB) else Color.Transparent,
+        border = BorderStroke(if (focused) 2.5.dp else 0.dp, quranFocusBorder)
+    ) {
+        Text(
+            text = text,
+            color = if (focused) Color(0xFF0F172A) else Color.White,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold
+        )
+    }
 }
 
 @Composable
@@ -249,10 +270,10 @@ fun FullQuranDialog(onDismiss: () -> Unit) {
                         )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SettingOptionPill("تصغير الخط -", false) { fontSizeSp = (fontSizeSp - 2f).coerceAtLeast(18f) }
-                        SettingOptionPill("تكبير الخط +", false) { fontSizeSp = (fontSizeSp + 2f).coerceAtMost(36f) }
-                        SettingOptionPill(if (showTafsir) "إخفاء التفسير" else "إظهار التفسير", showTafsir) { showTafsir = !showTafsir }
-                        SettingOptionPill("إغلاق", false, onClick = { stopAudio(); onDismiss() })
+                        QuranControlPill("تصغير الخط -") { fontSizeSp = (fontSizeSp - 2f).coerceAtLeast(18f) }
+                        QuranControlPill("تكبير الخط +") { fontSizeSp = (fontSizeSp + 2f).coerceAtMost(36f) }
+                        QuranControlPill(if (showTafsir) "إخفاء التفسير" else "إظهار التفسير") { showTafsir = !showTafsir }
+                        QuranControlPill("إغلاق") { stopAudio(); onDismiss() }
                     }
                 }
 
@@ -281,6 +302,12 @@ fun FullQuranDialog(onDismiss: () -> Unit) {
                                     .focusable()
                                     .onFocusChanged { surahItemFocused = it.isFocused }
                                     .clip(RoundedCornerShape(12.dp))
+                                    .graphicsLayer {
+                                        if (surahIsFocused) {
+                                            shadowElevation = 6.dp.toPx()
+                                            spotShadowColor = quranFocusBorder.copy(alpha = 0.4f)
+                                        }
+                                    }
                                     .clickable(interactionSource = interaction, indication = null) { selectedSurahNum = s.number },
                                 shape = RoundedCornerShape(12.dp),
                                 color = when {
@@ -289,8 +316,8 @@ fun FullQuranDialog(onDismiss: () -> Unit) {
                                     else -> Color.Transparent
                                 },
                                 border = BorderStroke(
-                                    width = if (surahIsFocused) 2.dp else 0.dp,
-                                    color = if (surahIsFocused) focusBorderGold else Color.Transparent
+                                    width = if (surahIsFocused) 2.5.dp else 0.dp,
+                                    color = if (surahIsFocused) quranFocusBorder else Color.Transparent
                                 )
                             ) {
                                 Row(
@@ -477,7 +504,17 @@ fun FullQuranDialog(onDismiss: () -> Unit) {
 fun AthkarDialog(onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        confirmButton = { TextButton(onClick = onDismiss) { Text("إغلاق") } },
+        confirmButton = {
+            var athkarCloseFocused by remember { mutableStateOf(false) }
+            Surface(
+                modifier = Modifier.focusable().onFocusChanged { athkarCloseFocused = it.isFocused },
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(if (athkarCloseFocused) 2.5.dp else 0.dp, quranFocusBorder),
+                color = Color.Transparent
+            ) {
+                TextButton(onClick = onDismiss) { Text("إغلاق") }
+            }
+        },
         title = { Text("أذكار الصباح والمساء", fontWeight = FontWeight.Bold) },
         text = {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
