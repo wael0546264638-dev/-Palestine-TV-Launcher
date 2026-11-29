@@ -801,7 +801,6 @@ val mediaPlayer = remember { MediaPlayer() }
                             if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) {
                                 if (config.showDeviceGrid) {
                                     showAllAppsGrid = true
-                                    gridFocusRequester.requestFocus()
                                 }
                                 true
                             } else {
@@ -825,7 +824,8 @@ val mediaPlayer = remember { MediaPlayer() }
 
                 LaunchedEffect(showAllAppsGrid) {
                     if (showAllAppsGrid) {
-                        gridFocusRequester.requestFocus()
+                        delay(100)
+                        runCatching { gridFocusRequester.requestFocus() }
                     }
                 }
 
@@ -833,13 +833,13 @@ val mediaPlayer = remember { MediaPlayer() }
 
                 if (config.showBottomTicker && config.showBottomEvents) {
                     if (config.bottomBarsSwapped) {
-                        BottomEventsBar(config = config, prayerInfo = prayerInfo)
-                        Spacer(modifier = Modifier.height(8.dp))
                         BottomTickerBar(config = config, prayerInfo = prayerInfo, liveFeed = liveFeed)
+                        Spacer(modifier = Modifier.height(8.dp))
+                        BottomEventsBar(config = config, prayerInfo = prayerInfo)
                     } else {
-                        BottomTickerBar(config = config, prayerInfo = prayerInfo, liveFeed = liveFeed)
-                        Spacer(modifier = Modifier.height(8.dp))
                         BottomEventsBar(config = config, prayerInfo = prayerInfo)
+                        Spacer(modifier = Modifier.height(8.dp))
+                        BottomTickerBar(config = config, prayerInfo = prayerInfo, liveFeed = liveFeed)
                     }
                 } else if (config.showBottomTicker) {
                     BottomTickerBar(config = config, prayerInfo = prayerInfo, liveFeed = liveFeed)

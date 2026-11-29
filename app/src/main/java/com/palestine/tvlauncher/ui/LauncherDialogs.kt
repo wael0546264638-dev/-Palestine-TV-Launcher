@@ -1249,7 +1249,7 @@ fun BottomBarSection(
                 scope.launch { prefs.updateConfig { it[LauncherPreferences.BOTTOM_BARS_SWAPPED] = !config.bottomBarsSwapped } }
             }
             Text(
-                text = if (config.bottomBarsSwapped) "المناسبات أعلاه والأخبار أدناه" else "الأخبار أعلاه والمناسبات أدناه",
+                text = if (config.bottomBarsSwapped) "الأخبار أعلاه والمناسبات أدناه" else "المناسبات أعلاه والأخبار أدناه",
                 color = Color(0xFF38BDF8),
                 fontSize = 13.sp
             )

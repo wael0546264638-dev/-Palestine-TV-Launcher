@@ -41,37 +41,6 @@ fun BottomTickerBar(
     val nowMillis = remember { mutableStateOf(System.currentTimeMillis()) }
     startMinuteTicker(nowMillis)
 
-    val prayer = remember(prayerInfo, nowMillis.value) {
-        computeNextPrayerRemaining(prayerInfo, nowMillis.value)
-    }
-    val prayerText = prayer?.let { (name, minutes) ->
-        val h = minutes / 60
-        val m = minutes % 60
-        PalestineData.toArabicDigits("$name • ${h}س و ${m}د")
-    } ?: ""
-
-    val nearestIslamic = remember(config.customEvents) {
-        getUpcomingIslamicEvents(config.customEvents).firstOrNull()
-    }
-    val islamicText = nearestIslamic?.let {
-        "   •   مناسبة ${it.event.name} بعد ${it.event.daysUntil} يوم"
-    } ?: ""
-
-    val nearestFamily = remember(config.reminders) {
-        config.reminders.minByOrNull { calculateDaysUntilDate(it.month, it.day) }
-    }
-    val familyText = nearestFamily?.let {
-        val d = calculateDaysUntilDate(it.month, it.day)
-        "   •   مناسبة ${it.name} بعد $d يوم"
-    } ?: ""
-
-    val nearestBirthday = remember(config.birthdays) {
-        getNextBirthday(config.birthdays)
-    }
-    val birthdayText = nearestBirthday?.let { (b, d) ->
-        "   •   عيد ميلاد ${b.name} بعد $d يوم"
-    } ?: ""
-
     val tickerLine = remember(config.activeTickerPairs, liveFeed.prices) {
         buildString {
             config.activeTickerPairs.forEach { pair ->
@@ -89,29 +58,6 @@ fun BottomTickerBar(
     val barOpacity = config.tickerBarOpacity
 
     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = androidx.compose.foundation.shape.CircleShape,
-            color = Color.Black.copy(alpha = barOpacity)
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 5.dp),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = prayerText,
-                    color = Color(0xFF38BDF8),
-                    fontSize = barFontSize,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = PalestineData.toArabicDigits(islamicText + familyText + birthdayText),
-                    color = Color.White,
-                    fontSize = barFontSize
-                )
-                Text(liveFeed.matches.firstOrNull()?.name ?: "", color = Color(0xFFFBBF24), fontSize = barFontSize)
-            }
-        }
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = androidx.compose.foundation.shape.CircleShape,
