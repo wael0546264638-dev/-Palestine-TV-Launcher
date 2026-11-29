@@ -171,9 +171,7 @@ private fun calculateHijriDaysDiff(from: IslamicCalendar, to: IslamicCalendar): 
 }
 
 fun getNextIslamicEvent(customEvents: List<CustomEvent>): NextEventInfo? {
-    val builtIn = getBuiltInIslamicEvents()
     val allEvents = mutableListOf<Pair<IslamicEvent, Boolean>>()
-    allEvents.addAll(builtIn.map { it to false })
     allEvents.addAll(customEvents.filter { it.isRecurring }.map {
         val today = Calendar.getInstance()
         val hijri = IslamicCalendar().apply { timeZone = android.icu.util.TimeZone.getDefault() }
@@ -221,9 +219,7 @@ fun getBuiltInNationalEvents(): List<NationalEvent> {
 }
 
 fun getNextNationalEvent(): Pair<NationalEvent, Int>? {
-    return getBuiltInNationalEvents()
-        .mapNotNull { e -> if (e.daysUntil >= 0) e to e.daysUntil else null }
-        .minByOrNull { it.second }
+    return null
 }
 
 @Composable
@@ -289,7 +285,7 @@ fun BottomEventsBar(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                if (config.bottomBarShowReligiousEvents) {
+                if (config.bottomBarShowReligiousEvents && nextReligious != null) {
                     Text(
                         text = religiousText,
                         color = Color.White,
@@ -299,7 +295,7 @@ fun BottomEventsBar(
                         modifier = Modifier.weight(1f).padding(start = 16.dp)
                     )
                 }
-                if (config.bottomBarShowNationalEvents) {
+                if (config.bottomBarShowNationalEvents && nextNational != null) {
                     Text(
                         text = nationalText,
                         color = Color(0xFF34D399),
@@ -309,7 +305,7 @@ fun BottomEventsBar(
                         modifier = Modifier.weight(1f).padding(start = 16.dp)
                     )
                 }
-                if (config.bottomBarShowBirthdayCounter) {
+                if (config.bottomBarShowBirthdayCounter && nextBirthday != null) {
                     Text(
                         text = birthdayText,
                         color = Color(0xFFFBBF24),
