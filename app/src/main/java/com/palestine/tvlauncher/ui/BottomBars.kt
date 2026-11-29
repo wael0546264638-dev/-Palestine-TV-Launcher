@@ -442,7 +442,7 @@ fun BottomEventsBar(
                         text.contains("🎂") -> Color(0xFFFBBF24)
                         else -> Color.White
                     }
-                    val weight = if (index == orderedElements.lastIndex) 0f else 1f
+                    val weight = if (index == orderedElements.lastIndex) 0.1f else 1f
                     Text(
                         text = text,
                         color = color,
