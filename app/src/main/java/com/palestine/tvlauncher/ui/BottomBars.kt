@@ -143,8 +143,8 @@ private fun startMinuteTicker(nowMillis: MutableState<Long>) {
     LaunchedEffect(Unit) {
         while (isActive) {
             val now = System.currentTimeMillis()
-            val delay = (60_000 - (now % 60_000)).coerceAtLeast(1_000)
-            delay(delay)
+            val delayMillis = (60_000 - (now % 60_000)).coerceAtLeast(1_000)
+            delay(delayMillis)
             if (isActive) nowMillis.value = System.currentTimeMillis()
         }
     }

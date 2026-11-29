@@ -283,7 +283,7 @@ fun FullQuranDialog(onDismiss: () -> Unit) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     LazyColumn(
                         modifier = Modifier
-                            .weight(0.28f)
+                            .fillMaxWidth()
                             .fillMaxHeight()
                             .clip(RoundedCornerShape(16.dp))
                             .background(Color.White.copy(alpha = 0.05f))
