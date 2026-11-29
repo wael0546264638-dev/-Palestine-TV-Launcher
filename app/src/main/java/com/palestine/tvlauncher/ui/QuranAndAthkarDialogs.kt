@@ -346,7 +346,7 @@ fun FullQuranDialog(onDismiss: () -> Unit) {
                     }
 
                     Surface(
-                        modifier = Modifier.weight(0.72f).fillMaxHeight(),
+                        modifier = Modifier.fillMaxWidth().fillMaxHeight(),
                         shape = RoundedCornerShape(16.dp),
                         color = Color(0xFF111C33),
                         border = BorderStroke(width = 1.dp, color = Color.White.copy(alpha = 0.1f))

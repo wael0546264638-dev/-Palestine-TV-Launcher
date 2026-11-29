@@ -1,5 +1,6 @@
 package com.palestine.tvlauncher.ui
 
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.material3.Surface
