@@ -32,7 +32,7 @@ class MainActivity : ComponentActivity() {
             getSharedPreferences("crash_prefs", Context.MODE_PRIVATE)
                 .edit()
                 .putString("last_crash_log", throwable.stackTraceToString().take(1500))
-                .apply()
+                .commit()
             val intent = Intent(this@MainActivity, MainActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
             }
@@ -66,7 +66,7 @@ private fun CrashScreen(crashLog: String) {
     ) {
         Text(
             text = crashLog,
-            color = Color(0xFFFCA5A5),
+            color = Color.White,
             fontSize = 14.sp,
             fontFamily = FontFamily.Monospace,
             modifier = Modifier.padding(bottom = 24.dp)
