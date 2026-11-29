@@ -1,11 +1,11 @@
 package com.palestine.tvlauncher.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.basicMarquee
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -24,7 +24,6 @@ import com.palestine.tvlauncher.data.Birthday
 import com.palestine.tvlauncher.network.LiveFeedState
 import android.icu.util.IslamicCalendar
 import java.util.Calendar
-import java.util.TimeZone
 
 @Composable
 fun BottomTickerBar(
@@ -32,7 +31,25 @@ fun BottomTickerBar(
     prayerInfo: PalestineData.PrayerDisplay,
     liveFeed: LiveFeedState
 ) {
-    val daysToRamadan = remember { PalestineData.getDaysUntilRamadan() }
+    val nowMillis = remember { mutableStateOf(System.currentTimeMillis()) }
+    startMinuteTicker(nowMillis)
+
+    val prayer = remember(prayerInfo, nowMillis.value) {
+        computeNextPrayerRemaining(prayerInfo, nowMillis.value)
+    }
+    val prayerText = prayer?.let { (name, minutes) ->
+        val h = minutes / 60
+        val m = minutes % 60
+        PalestineData.toArabicDigits("$name • $hس و $mد")
+    } ?: ""
+
+    val nearestIslamic = remember(config.customEvents) {
+        getUpcomingIslamicEvents(config.customEvents).firstOrNull()
+    }
+    val islamicText = nearestIslamic?.let {
+        "   •   مناسبة ${it.event.name} بعد ${it.event.daysUntil} يوم"
+    } ?: ""
+
     val nearestFamily = remember(config.reminders) {
         config.reminders.minByOrNull { calculateDaysUntilDate(it.month, it.day) }
     }
@@ -40,12 +57,12 @@ fun BottomTickerBar(
         val d = calculateDaysUntilDate(it.month, it.day)
         "   •   مناسبة ${it.name} بعد $d يوم"
     } ?: ""
-    val nearestBirthday = remember(config.reminders) {
-        config.reminders.minByOrNull { calculateDaysUntilDate(it.month, it.day) }
+
+    val nearestBirthday = remember(config.birthdays) {
+        getNextBirthday(config.birthdays)
     }
-    val birthdayText = nearestBirthday?.let {
-        val d = calculateDaysUntilDate(it.month, it.day)
-        "   •   عيد ميلاد ${it.name} بعد $d يوم"
+    val birthdayText = nearestBirthday?.let { (b, d) ->
+        "   •   عيد ميلاد ${b.name} بعد $d يوم"
     } ?: ""
 
     val tickerLine = remember(config.activeTickerPairs, liveFeed.prices) {
@@ -74,9 +91,14 @@ fun BottomTickerBar(
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 5.dp),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text(prayerInfo.remainingText, color = Color(0xFF38BDF8), fontSize = barFontSize, fontWeight = FontWeight.Bold)
                 Text(
-                    PalestineData.toArabicDigits("رمضان بعد $daysToRamadan يوم$familyText$birthdayText"),
+                    text = prayerText,
+                    color = Color(0xFF38BDF8),
+                    fontSize = barFontSize,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = PalestineData.toArabicDigits(islamicText + familyText + birthdayText),
                     color = Color.White,
                     fontSize = barFontSize
                 )
@@ -114,6 +136,64 @@ fun calculateDaysUntilDate(month: Int, day: Int): Int {
     return (diff / (1000 * 60 * 60 * 24)).toInt().coerceAtLeast(0)
 }
 
+private fun startMinuteTicker(nowMillis: MutableState<Long>) {
+    LaunchedEffect(Unit) {
+        while (isActive) {
+            val now = System.currentTimeMillis()
+            val delay = (60_000 - (now % 60_000)).coerceAtLeast(1_000)
+            delay(delay)
+            if (isActive) nowMillis.value = System.currentTimeMillis()
+        }
+    }
+}
+
+fun computeNextPrayerRemaining(prayerInfo: PalestineData.PrayerDisplay, nowMillis: Long): Pair<String, Int>? {
+    val cal = Calendar.getInstance()
+    cal.timeInMillis = nowMillis
+    val nowMins = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+
+    val times = listOf(
+        prayerInfo.fajr to "الفجر",
+        prayerInfo.dhuhr to "الظهر",
+        prayerInfo.asr to "العصر",
+        prayerInfo.maghrib to "المغرب",
+        prayerInfo.isha to "العشاء"
+    )
+    val minutes = times.mapNotNull { (time, name) ->
+        prayerMinutes(time)?.let { it to name }
+    }
+    if (minutes.isEmpty()) return null
+
+    val next = minutes.firstOrNull { it.first > nowMins } ?: minutes.first()
+    val diff = if (next.first > nowMins) next.first - nowMins else (next.first + 1440) - nowMins
+    return next.second to diff
+}
+
+private fun prayerMinutes(time: String): Int? {
+    val parts = time.split(":").map { it.trim() }
+    if (parts.size != 2) return null
+    val h = arabicDigitsToInt(parts[0])
+    val m = arabicDigitsToInt(parts[1])
+    return if (h in 0..23 && m in 0..59) h * 60 + m else null
+}
+
+private fun arabicDigitsToInt(s: String): Int {
+    var value = 0
+    var found = false
+    for (c in s) {
+        val d = when (c) {
+            '0'..'9' -> c.code - '0'.code
+            '٠'..'٩' -> c.code - '٠'.code
+            else -> -1
+        }
+        if (d >= 0) {
+            found = true
+            value = value * 10 + d
+        }
+    }
+    return if (found) value else -1
+}
+
 data class IslamicEvent(
     val name: String,
     val hijriMonth: Int,
@@ -126,36 +206,58 @@ data class NextEventInfo(
     val isCustom: Boolean
 )
 
-fun getBuiltInIslamicEvents(): List<IslamicEvent> {
-    val today = Calendar.getInstance()
-    val hijri = IslamicCalendar().apply { timeZone = android.icu.util.TimeZone.getDefault() }
-    val currentHijriYear = hijri.get(IslamicCalendar.YEAR)
-    val currentHijriMonth = hijri.get(IslamicCalendar.MONTH)
-    val currentHijriDay = hijri.get(IslamicCalendar.DAY_OF_MONTH)
+private data class HijriOccasion(val month: Int, val day: Int, val name: String)
 
-    val builtInEvents = listOf(
-        "رأس السنة الهجرية" to Pair(IslamicCalendar.MUHARRAM, 1),
-        "المولد النبوي" to Pair(IslamicCalendar.RABI_AL_AWWAL, 12),
-        "الإسراء والمعراج" to Pair(IslamicCalendar.RAJAB, 27),
-        "رمضان المبارك" to Pair(IslamicCalendar.RAMADAN, 1),
-        "عيد الفطر" to Pair(IslamicCalendar.SHAWWAL, 1),
-        "وقفة عرفة" to Pair(IslamicCalendar.DHU_AL_HIJJAH, 9),
-        "عيد الأضحى" to Pair(IslamicCalendar.DHU_AL_HIJJAH, 10)
-    )
+private val builtInHijriOccasions: List<HijriOccasion> = listOf(
+    HijriOccasion(IslamicCalendar.MUHARRAM, 1, "رأس السنة الهجرية"),
+    HijriOccasion(IslamicCalendar.MUHARRAM, 10, "يوم عاشوراء"),
+    HijriOccasion(IslamicCalendar.RABI_AL_AWWAL, 12, "المولد النبوي الشريف"),
+    HijriOccasion(IslamicCalendar.RAJAB, 27, "الإسراء والمعراج"),
+    HijriOccasion(IslamicCalendar.SHA_BAN, 15, "ليلة النصف من شعبان"),
+    HijriOccasion(IslamicCalendar.RAMADAN, 1, "أول أيام شهر رمضان المبارك"),
+    HijriOccasion(IslamicCalendar.RAMADAN, 17, "ذكرى غزوة بدر الكبرى"),
+    HijriOccasion(IslamicCalendar.RAMADAN, 27, "ليلة القدر"),
+    HijriOccasion(IslamicCalendar.SHAWWAL, 1, "عيد الفطر المبارك"),
+    HijriOccasion(IslamicCalendar.DHU_AL_HIJJAH, 9, "وقفة عرفة"),
+    HijriOccasion(IslamicCalendar.DHU_AL_HIJJAH, 10, "عيد الأضحى المبارك"),
+    HijriOccasion(IslamicCalendar.DHU_AL_HIJJAH, 12, "أيام التشريق")
+)
 
-    return builtInEvents.map { (name, monthDay) ->
-        val (month, day) = monthDay
-        val eventCal = IslamicCalendar().apply {
-            set(IslamicCalendar.YEAR, currentHijriYear)
-            set(IslamicCalendar.MONTH, month)
-            set(IslamicCalendar.DAY_OF_MONTH, day)
-        }
-        val currentCal = IslamicCalendar().apply { timeZone = android.icu.util.TimeZone.getDefault() }
-        var daysDiff = calculateHijriDaysDiff(currentCal, eventCal)
-        if (daysDiff < 0) daysDiff += 354
-        IslamicEvent(name, month, day, daysDiff)
+private fun currentHijriCalendar(): IslamicCalendar =
+    IslamicCalendar().apply { timeZone = android.icu.util.TimeZone.getDefault() }
+
+private fun hijriDaysUntil(month: Int, day: Int, now: IslamicCalendar): Int {
+    val year = now.get(IslamicCalendar.YEAR)
+    fun build(targetYear: Int) = IslamicCalendar().apply {
+        timeZone = android.icu.util.TimeZone.getDefault()
+        set(IslamicCalendar.YEAR, targetYear)
+        set(IslamicCalendar.MONTH, month)
+        set(IslamicCalendar.DAY_OF_MONTH, day)
     }
+    var diff = calculateHijriDaysDiff(now, build(year))
+    if (diff < 0) diff = calculateHijriDaysDiff(now, build(year + 1))
+    return diff.coerceAtLeast(0)
 }
+
+fun getBuiltInIslamicEvents(): List<IslamicEvent> {
+    val now = currentHijriCalendar()
+    return builtInHijriOccasions.map { occ ->
+        IslamicEvent(occ.name, occ.month, occ.day, hijriDaysUntil(occ.month, occ.day, now))
+    }.sortedBy { it.daysUntil }
+}
+
+fun getUpcomingIslamicEvents(customEvents: List<CustomEvent>): List<NextEventInfo> {
+    val now = currentHijriCalendar()
+    val custom = customEvents.filter { it.isRecurring }.mapNotNull { ev ->
+        val d = hijriDaysUntil(ev.hijriMonth, ev.hijriDay, now)
+        IslamicEvent(ev.name, ev.hijriMonth, ev.hijriDay, d) to true
+    }
+    val all = getBuiltInIslamicEvents().map { it to false } + custom
+    return all.sortedBy { it.first.daysUntil }.map { NextEventInfo(it.first, it.second) }
+}
+
+fun getNextIslamicEvent(customEvents: List<CustomEvent>): NextEventInfo? =
+    getUpcomingIslamicEvents(customEvents).firstOrNull()
 
 private fun calculateHijriDaysDiff(from: IslamicCalendar, to: IslamicCalendar): Int {
     val fromCopy = from.clone() as IslamicCalendar
@@ -174,39 +276,33 @@ private fun calculateHijriDaysDiff(from: IslamicCalendar, to: IslamicCalendar): 
     return days
 }
 
-fun getNextIslamicEvent(customEvents: List<CustomEvent>): NextEventInfo? {
-    val builtIn = getBuiltInIslamicEvents()
-    val custom = customEvents.filter { it.isRecurring }.mapNotNull { it ->
-        val today = Calendar.getInstance()
-        val hijri = IslamicCalendar().apply { timeZone = android.icu.util.TimeZone.getDefault() }
-        val currentHijriYear = hijri.get(IslamicCalendar.YEAR)
-        val eventCal = IslamicCalendar().apply {
-            set(IslamicCalendar.YEAR, currentHijriYear)
-            set(IslamicCalendar.MONTH, it.hijriMonth)
-            set(IslamicCalendar.DAY_OF_MONTH, it.hijriDay)
-        }
-        val currentCal = IslamicCalendar().apply { timeZone = android.icu.util.TimeZone.getDefault() }
-        val daysDiff = calculateHijriDaysDiff(currentCal, eventCal)
-        if (daysDiff >= 0) IslamicEvent(it.name, it.hijriMonth, it.hijriDay, if (daysDiff < 0) daysDiff + 354 else daysDiff) else null
-    }
+data class NationalEvent(val name: String, val month: Int, val day: Int, val daysUntil: Int)
 
-    val allEvents = mutableListOf<Pair<IslamicEvent, Boolean>>()
-    allEvents.addAll(builtIn.map { it to false })
-    allEvents.addAll(custom.map { it to true })
+private val builtInNationalOccasions: List<Triple<String, Int, Int>> = listOf(
+    "رأس السنة الميلادية" to 1 to 1,
+    "عيد الأم" to 3 to 21,
+    "يوم الشهيد الفلسطيني" to 3 to 7,
+    "يوم الأرض" to 3 to 30,
+    "يوم الطفل الفلسطيني" to 4 to 5,
+    "يوم الأسير الفلسطيني" to 4 to 17,
+    "عيد العمال" to 5 to 1,
+    "يوم النكبة" to 5 to 15,
+    "يوم النكسة" to 6 to 5,
+    "يوم العلم الفلسطيني" to 9 to 30,
+    "يوم الاستقلال (فلسطين)" to 11 to 15,
+    "عيد الميلاد المجيد" to 12 to 25
+)
 
-    return allEvents
-        .filter { it.first.daysUntil >= 0 }
-        .minByOrNull { it.first.daysUntil }
-        ?.let { NextEventInfo(it.first, it.second) }
+fun getBuiltInNationalEvents(): List<NationalEvent> {
+    return builtInNationalOccasions.map { (name, m, d) ->
+        NationalEvent(name, m, d, calculateDaysUntilDate(m, d))
+    }.sortedBy { it.daysUntil }
 }
 
-fun getNextNationalEvent(): Pair<NationalEvent, Int>? {
-    val events = getBuiltInNationalEvents()
-    return events
-        .filter { it.daysUntil >= 0 }
-        .minByOrNull { it.daysUntil }
-        ?.let { it to it.daysUntil }
-}
+fun getUpcomingNationalEvents(): List<NationalEvent> = getBuiltInNationalEvents()
+
+fun getNextNationalEvent(): Pair<NationalEvent, Int>? =
+    getBuiltInNationalEvents().firstOrNull { it.daysUntil >= 0 }?.let { it to it.daysUntil }
 
 fun getNextBirthday(birthdays: List<Birthday>): Pair<Birthday, Int>? {
     return birthdays
@@ -217,27 +313,6 @@ fun getNextBirthday(birthdays: List<Birthday>): Pair<Birthday, Int>? {
         .minByOrNull { it.second }
 }
 
-data class NationalEvent(val name: String, val month: Int, val day: Int, val daysUntil: Int)
-
-fun getBuiltInNationalEvents(): List<NationalEvent> {
-    val events = listOf(
-        "رأس السنة الميلادية" to Pair(1, 1),
-        "عيد العمال" to Pair(5, 1),
-        "يوم الأرض (فلسطين)" to Pair(3, 30),
-        "يوم النكبة" to Pair(5, 15),
-        "يوم الاستقلال (فلسطين)" to Pair(11, 15),
-        "عيد الميلاد" to Pair(12, 25)
-    )
-    return events.map { (name, monthDay) ->
-        val (m, d) = monthDay
-        NationalEvent(name, m, d, calculateDaysUntilDate(m, d))
-    }
-}
-
-fun getNextNationalEvent(): Pair<NationalEvent, Int>? {
-    return null
-}
-
 @Composable
 fun BottomEventsBar(
     config: LauncherConfig,
@@ -245,55 +320,43 @@ fun BottomEventsBar(
 ) {
     if (!config.bottomBarEnabled) return
 
-    val nextReligious = remember(config.customEvents) {
-        getNextIslamicEvent(config.customEvents)
-    }
-    val nextNational = remember {
-        getNextNationalEvent()
-    }
-    val nextBirthday = remember(config.birthdays) {
-        getNextBirthday(config.birthdays)
-    }
+    val nowMillis = remember { mutableStateOf(System.currentTimeMillis()) }
+    startMinuteTicker(nowMillis)
 
-    val barHeight = config.bottomBarHeight.dp
-    val barFontSize = config.bottomBarFontSize.sp
-    val barOpacity = config.bottomBarOpacity
-
-    // Prayer text with countdown: "العصر • باقي 01:24"
     val prayerText = if (config.bottomBarShowNextPrayer) {
-        val nextPrayer = prayerInfo.nextPrayerName
-        // remainingText format: "متبقي لصلاة العصر: 1س و 24د"
-        val remaining = prayerInfo.remainingText
-            .replace("مواقيت فلسطين الدقيقة", "")
-            .replace("متبقي لصلاة ", "")
-            .replace(":", " • ")
-            .replace("س و ", "س ")
-            .replace("د", "")
-            .trim()
-        if (nextPrayer.isNotBlank() && remaining.isNotBlank()) {
-            PalestineData.toArabicDigits("$nextPrayer • $remaining")
-        } else if (nextPrayer.isNotBlank()) {
-            PalestineData.toArabicDigits(nextPrayer)
-        } else {
-            PalestineData.toArabicDigits(remaining)
+        val next = remember(prayerInfo, nowMillis.value) {
+            computeNextPrayerRemaining(prayerInfo, nowMillis.value)
         }
+        next?.let { (name, minutes) ->
+            val h = minutes / 60
+            val m = minutes % 60
+            PalestineData.toArabicDigits("$name • $hس و $mد")
+        } ?: ""
     } else ""
 
+    val nextReligious = remember(config.customEvents) {
+        getUpcomingIslamicEvents(config.customEvents).firstOrNull()
+    }
     val religiousText = nextReligious?.let { info ->
         val event = info.event
         val label = if (info.isCustom) "📌 ${event.name}" else "🕌 ${event.name}"
         PalestineData.toArabicDigits("$label: بعد ${event.daysUntil} يوم")
     } ?: PalestineData.toArabicDigits("لا توجد مناسبات دينية قادمة")
 
+    val nextNational = remember {
+        getNextNationalEvent()
+    }
     val nationalText = nextNational?.let { (e, days) ->
         PalestineData.toArabicDigits("🇵🇸 ${e.name}: بعد $days يوم")
     } ?: PalestineData.toArabicDigits("لا توجد مناسبات وطنية قادمة")
 
+    val nextBirthday = remember(config.birthdays) {
+        getNextBirthday(config.birthdays)
+    }
     val birthdayText = nextBirthday?.let { (b, days) ->
         PalestineData.toArabicDigits("🎂 ${b.name}: بعد $days يوم")
     } ?: PalestineData.toArabicDigits("لا توجد أعياد ميلاد قادمة")
 
-    // Build elements map for ordering
     val elements = mapOf(
         "prayer" to Pair(config.bottomBarShowNextPrayer && prayerText.isNotBlank(), prayerText),
         "religious" to Pair(config.bottomBarShowReligiousEvents && nextReligious != null, religiousText),
@@ -301,9 +364,12 @@ fun BottomEventsBar(
         "birthday" to Pair(config.bottomBarShowBirthdayCounter && nextBirthday != null, birthdayText)
     )
 
-    // Get ordered elements based on config
     val orderedElements = config.bottomBarElementOrder
         .mapNotNull { key -> elements[key]?.let { if (it.first) it.second else null } }
+
+    val barHeight = config.bottomBarHeight.dp
+    val barFontSize = config.bottomBarFontSize.sp
+    val barOpacity = config.bottomBarOpacity
 
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Surface(
@@ -323,10 +389,10 @@ fun BottomEventsBar(
             ) {
                 orderedElements.forEachIndexed { index, text ->
                     val color = when {
-                        text.contains("باقي") || text.contains("•") -> Color(0xFF38BDF8) // Prayer
-                        text.contains("🕌") || text.contains("📌") -> Color.White // Religious
-                        text.contains("🇵🇸") -> Color(0xFF34D399) // National
-                        text.contains("🎂") -> Color(0xFFFBBF24) // Birthday
+                        text.contains("باقي") || text.contains("•") -> Color(0xFF38BDF8)
+                        text.contains("🕌") || text.contains("📌") -> Color.White
+                        text.contains("🇵🇸") -> Color(0xFF34D399)
+                        text.contains("🎂") -> Color(0xFFFBBF24)
                         else -> Color.White
                     }
                     val weight = if (index == orderedElements.lastIndex) 0f else 1f
