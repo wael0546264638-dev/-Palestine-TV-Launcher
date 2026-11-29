@@ -132,7 +132,7 @@ fun BottomTickerBar(
                 }
                 val infiniteTransition = rememberInfiniteTransition()
                 val scrollX by infiniteTransition.animateFloat(
-                    initialValue = -segmentWidth,
+                    initialValue = -segmentWidth.toFloat(),
                     targetValue = 0f,
                     animationSpec = infiniteRepeatable(
                         animation = tween(durationMillis = 8000, easing = LinearEasing),
