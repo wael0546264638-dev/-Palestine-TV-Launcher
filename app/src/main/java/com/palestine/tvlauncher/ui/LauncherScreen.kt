@@ -404,7 +404,7 @@ val mediaPlayer = remember { MediaPlayer() }
                 try { LiveRepository.fetchGitHubFeed() } catch (_: Exception) { LiveFeedState() }
             }
             val instantPrices = withContext(Dispatchers.IO) {
-                try { LiveRepository.fetchInstantPrices() } catch (_: Exception) { emptyList() }
+                try { LiveRepository.fetchInstantPrices() } catch (_: Exception) { emptyMap<String, Pair<String, Boolean>>() }
             }
             liveFeed = feed.copy(prices = feed.prices + instantPrices)
 
