@@ -860,16 +860,7 @@ val mediaPlayer = remember { MediaPlayer() }
         }
 
         if (showAdhkarDialog) {
-            AlertDialog(
-                onDismissRequest = { showAdhkarDialog = false },
-                confirmButton = { TextButton(onClick = { showAdhkarDialog = false }) { Text("إغلاق") } },
-                title = { Text("أذكار الصباح والمساء", fontWeight = FontWeight.Bold) },
-                text = {
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(PalestineData.adhkarList) { dhikr -> Text("• $dhikr", fontSize = 15.sp) }
-                    }
-                }
-            )
+            AthkarDialog(onDismiss = { showAdhkarDialog = false })
         }
 
         if (showQuranDialog) {
