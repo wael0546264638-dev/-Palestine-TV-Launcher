@@ -61,7 +61,7 @@ fun TopControlBar(
                     shape = RoundedCornerShape(16.dp),
                     color = Color.Transparent,
                     border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
-                    shadowElevation = 8f
+                    shadowElevation = 8.dp
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),

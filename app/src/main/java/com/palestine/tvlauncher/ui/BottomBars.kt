@@ -136,7 +136,9 @@ fun calculateDaysUntilDate(month: Int, day: Int): Int {
     return (diff / (1000 * 60 * 60 * 24)).toInt().coerceAtLeast(0)
 }
 
+@Composable
 private fun startMinuteTicker(nowMillis: MutableState<Long>) {
+    var isActive by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) {
         while (isActive) {
             val now = System.currentTimeMillis()
@@ -184,7 +186,7 @@ private fun arabicDigitsToInt(s: String): Int {
         val d = when (c) {
             '0'..'9' -> c.code - '0'.code
             '٠'..'٩' -> c.code - '٠'.code
-            else -> -1
+            'ا'..'ي' -> -1
         }
         if (d >= 0) {
             found = true
@@ -211,9 +213,9 @@ private data class HijriOccasion(val month: Int, val day: Int, val name: String)
 private val builtInHijriOccasions: List<HijriOccasion> = listOf(
     HijriOccasion(IslamicCalendar.MUHARRAM, 1, "رأس السنة الهجرية"),
     HijriOccasion(IslamicCalendar.MUHARRAM, 10, "يوم عاشوراء"),
-    HijriOccasion(IslamicCalendar.RABI_AL_AWWAL, 12, "المولد النبوي الشريف"),
+    HijriOccasion(3, 12, "المولد النبوي الشريف"),
     HijriOccasion(IslamicCalendar.RAJAB, 27, "الإسراء والمعراج"),
-    HijriOccasion(IslamicCalendar.SHA_BAN, 15, "ليلة النصف من شعبان"),
+    HijriOccasion(8, 15, "ليلة النصف من شعبان"),
     HijriOccasion(IslamicCalendar.RAMADAN, 1, "أول أيام شهر رمضان المبارك"),
     HijriOccasion(IslamicCalendar.RAMADAN, 17, "ذكرى غزوة بدر الكبرى"),
     HijriOccasion(IslamicCalendar.RAMADAN, 27, "ليلة القدر"),
@@ -279,18 +281,18 @@ private fun calculateHijriDaysDiff(from: IslamicCalendar, to: IslamicCalendar): 
 data class NationalEvent(val name: String, val month: Int, val day: Int, val daysUntil: Int)
 
 private val builtInNationalOccasions: List<Triple<String, Int, Int>> = listOf(
-    "رأس السنة الميلادية" to 1 to 1,
-    "عيد الأم" to 3 to 21,
-    "يوم الشهيد الفلسطيني" to 3 to 7,
-    "يوم الأرض" to 3 to 30,
-    "يوم الطفل الفلسطيني" to 4 to 5,
-    "يوم الأسير الفلسطيني" to 4 to 17,
-    "عيد العمال" to 5 to 1,
-    "يوم النكبة" to 5 to 15,
-    "يوم النكسة" to 6 to 5,
-    "يوم العلم الفلسطيني" to 9 to 30,
-    "يوم الاستقلال (فلسطين)" to 11 to 15,
-    "عيد الميلاد المجيد" to 12 to 25
+    Triple("رأس السنة الميلادية", 1, 1),
+    Triple("عيد الأم", 3, 21),
+    Triple("يوم الشهيد الفلسطيني", 3, 7),
+    Triple("يوم الأرض", 3, 30),
+    Triple("يوم الطفل الفلسطيني", 4, 5),
+    Triple("يوم الأسير الفلسطيني", 4, 17),
+    Triple("عيد العمال", 5, 1),
+    Triple("يوم النكبة", 5, 15),
+    Triple("يوم النكسة", 6, 5),
+    Triple("يوم العلم الفلسطيني", 9, 30),
+    Triple("يوم الاستقلال (فلسطين)", 11, 15),
+    Triple("عيد الميلاد المجيد", 12, 25)
 )
 
 fun getBuiltInNationalEvents(): List<NationalEvent> {
