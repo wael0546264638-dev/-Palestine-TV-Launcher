@@ -391,17 +391,31 @@ val mediaPlayer = remember { MediaPlayer() }
     }
 
     LaunchedEffect(Unit) {
-        installedApps = AppManager.loadInstalledApps(context)
-        val feed = LiveRepository.fetchGitHubFeed()
-        val instantPrices = LiveRepository.fetchInstantPrices()
-        liveFeed = feed.copy(prices = feed.prices + instantPrices)
-        updateInfo = LiveRepository.checkGitHubUpdate("1.2.0")
-        if (updateInfo?.hasUpdate == true) showUpdateDialog = true
+        coroutineScope {
+            val apps = withContext(Dispatchers.IO) {
+                try { AppManager.loadInstalledApps(context) } catch (_: Exception) { emptyList() }
+            }
+            installedApps = apps
 
-        val cm = context.getSystemService(ConnectivityManager::class.java)
-        val caps = cm?.getNetworkCapabilities(cm.activeNetwork)
-        isWifiConnected = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
-        isVpnActive = caps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
+            val feed = withContext(Dispatchers.IO) {
+                try { LiveRepository.fetchGitHubFeed() } catch (_: Exception) { LiveFeed() }
+            }
+            val instantPrices = withContext(Dispatchers.IO) {
+                try { LiveRepository.fetchInstantPrices() } catch (_: Exception) { emptyList() }
+            }
+            liveFeed = feed.copy(prices = feed.prices + instantPrices)
+
+            val update = withContext(Dispatchers.IO) {
+                try { LiveRepository.checkGitHubUpdate("1.2.0") } catch (_: Exception) { null }
+            }
+            updateInfo = update
+            if (updateInfo?.hasUpdate == true) showUpdateDialog = true
+
+            val cm = context.getSystemService(ConnectivityManager::class.java)
+            val caps = cm?.getNetworkCapabilities(cm.activeNetwork)
+            isWifiConnected = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+            isVpnActive = caps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
+        }
     }
 
     LaunchedEffect(config.cityLat, config.cityLon, config.cityTimeZone) {
