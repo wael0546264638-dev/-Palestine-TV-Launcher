@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -297,6 +296,7 @@ fun FullQuranDialog(onDismiss: () -> Unit) {
                             val focused by interaction.collectIsFocusedAsState()
                             var surahItemFocused by remember { mutableStateOf(false) }
                             val surahIsFocused = focused || surahItemFocused
+                            val density = LocalDensity.current
                             Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -305,7 +305,7 @@ fun FullQuranDialog(onDismiss: () -> Unit) {
                                     .clip(RoundedCornerShape(12.dp))
                                             .graphicsLayer {
                                                 if (surahIsFocused) {
-                                                    shadowElevation = with(LocalDensity.current) { 6.dp.toPx() }
+                                                    shadowElevation = with(density) { 6.dp.toPx() }
                                                     spotShadowColor = quranFocusBorder.copy(alpha = 0.4f)
                                                 }
                                             }
@@ -377,6 +377,7 @@ fun FullQuranDialog(onDismiss: () -> Unit) {
                                     val isPlaying = lastPlayedVerseIndex == verseIndex
                                     val interaction = remember { MutableInteractionSource() }
                                     val focused by interaction.collectIsFocusedAsState()
+                                    val density = LocalDensity.current
 
                                     LaunchedEffect(focused) {
                                         if (focused) {
@@ -399,7 +400,7 @@ fun FullQuranDialog(onDismiss: () -> Unit) {
                                             }
                                             .graphicsLayer {
                                                 if (isFocused || isPlaying) {
-                                                    shadowElevation = with(LocalDensity.current) { 8.dp.toPx() }
+                                                    shadowElevation = with(density) { 8.dp.toPx() }
                                                     spotShadowColor = Color(0xFFFBBF24).copy(alpha = 0.4f)
                                                 }
                                             },
