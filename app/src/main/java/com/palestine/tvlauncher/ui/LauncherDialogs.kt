@@ -1224,6 +1224,56 @@ fun BottomBarSection(
             }
         }
     }
+    SettingsCategoryBox("ترتيب عناصر الشريط السفلي") {
+        val labels = mapOf(
+            "prayer" to "الصلاة القادمة",
+            "religious" to "المناسبات الدينية",
+            "national" to "المناسبات الوطنية",
+            "birthday" to "أعياد الميلاد"
+        )
+        var currentOrder by remember { mutableStateOf(config.bottomBarElementOrder.toMutableList()) }
+        LaunchedEffect(config.bottomBarElementOrder) {
+            currentOrder = config.bottomBarElementOrder.toMutableList()
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            currentOrder.forEachIndexed { i, key ->
+                val label = labels[key] ?: key
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SettingOptionPill("${i + 1}. $label", true) { }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (i > 0) {
+                            SettingOptionPill("▲", false) {
+                                val n = currentOrder.toMutableList()
+                                val t = n.removeAt(i)
+                                n.add(i - 1, t)
+                                currentOrder = n
+                            }
+                        }
+                        if (i < currentOrder.size - 1) {
+                            SettingOptionPill("▼", false) {
+                                val n = currentOrder.toMutableList()
+                                val t = n.removeAt(i)
+                                n.add(i + 1, t)
+                                currentOrder = n
+                            }
+                        }
+                    }
+                }
+            }
+            Button(
+                onClick = {
+                    scope.launch { prefs.updateConfig { it[LauncherPreferences.BOTTOM_BAR_ELEMENT_ORDER] = currentOrder.joinToString("::") } }
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = settingsCardBg)
+            ) {
+                Text("حفظ الترتيب", color = Color(0xFF34D399))
+            }
+        }
+    }
 
     // Custom Events Management
     SettingsCategoryBox("المناسبات المخصصة (التاريخ الهجري)") {
@@ -1590,6 +1640,9 @@ fun BottomBarSection(
             Text("لا توجد أعياد ميلاد مضافة", color = Color(0xFF94A3B8), fontSize = 13.sp)
         }
     }
+}
+
+
 }
 
 @Composable

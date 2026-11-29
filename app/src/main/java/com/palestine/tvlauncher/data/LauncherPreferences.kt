@@ -179,6 +179,7 @@ data class LauncherConfig(
     val bottomBarShowReligiousEvents: Boolean = true,
     val bottomBarShowNationalEvents: Boolean = true,
     val bottomBarShowNextPrayer: Boolean = true,
+    val bottomBarElementOrder: List<String> = listOf("prayer", "religious", "national", "birthday"),
     val customEvents: List<CustomEvent> = emptyList(),
     val birthdays: List<Birthday> = emptyList(),
 
@@ -333,6 +334,7 @@ class LauncherPreferences(private val context: Context) {
         val BOTTOM_BAR_SHOW_RELIGIOUS_EVENTS = booleanPreferencesKey("bottom_bar_show_religious_events")
         val BOTTOM_BAR_SHOW_NATIONAL_EVENTS = booleanPreferencesKey("bottom_bar_show_national_events")
         val BOTTOM_BAR_SHOW_NEXT_PRAYER = booleanPreferencesKey("bottom_bar_show_next_prayer")
+        val BOTTOM_BAR_ELEMENT_ORDER = stringPreferencesKey("bottom_bar_element_order")
         val CUSTOM_EVENTS_RAW = stringPreferencesKey("custom_events_raw")
         val BIRTHDAYS_RAW = stringPreferencesKey("birthdays_raw")
 
@@ -459,6 +461,7 @@ class LauncherPreferences(private val context: Context) {
             bottomBarShowReligiousEvents = p[BOTTOM_BAR_SHOW_RELIGIOUS_EVENTS] ?: true,
             bottomBarShowNationalEvents = p[BOTTOM_BAR_SHOW_NATIONAL_EVENTS] ?: true,
             bottomBarShowNextPrayer = p[BOTTOM_BAR_SHOW_NEXT_PRAYER] ?: true,
+            bottomBarElementOrder = if (p[BOTTOM_BAR_ELEMENT_ORDER]?.isBlank() == true) listOf("prayer", "religious", "national", "birthday") else p[BOTTOM_BAR_ELEMENT_ORDER]?.split("::")?.filter { it.isNotBlank() } ?: listOf("prayer", "religious", "national", "birthday"),
             customEvents = customEventsFromRaw(p[CUSTOM_EVENTS_RAW]),
             birthdays = birthdaysFromRaw(p[BIRTHDAYS_RAW]),
 

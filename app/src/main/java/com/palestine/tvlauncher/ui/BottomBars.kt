@@ -24,6 +24,7 @@ import com.palestine.tvlauncher.data.Birthday
 import com.palestine.tvlauncher.network.LiveFeedState
 import android.icu.util.IslamicCalendar
 import java.util.Calendar
+import java.util.TimeZone
 
 @Composable
 fun BottomTickerBar(
@@ -134,9 +135,11 @@ fun getBuiltInIslamicEvents(): List<IslamicEvent> {
 
     val builtInEvents = listOf(
         "رأس السنة الهجرية" to Pair(IslamicCalendar.MUHARRAM, 1),
+        "المولد النبوي" to Pair(IslamicCalendar.RABI_AL_AWWAL, 12),
         "الإسراء والمعراج" to Pair(IslamicCalendar.RAJAB, 27),
         "رمضان المبارك" to Pair(IslamicCalendar.RAMADAN, 1),
         "عيد الفطر" to Pair(IslamicCalendar.SHAWWAL, 1),
+        "وقفة عرفة" to Pair(IslamicCalendar.DHU_AL_HIJJAH, 9),
         "عيد الأضحى" to Pair(IslamicCalendar.DHU_AL_HIJJAH, 10)
     )
 
@@ -148,8 +151,9 @@ fun getBuiltInIslamicEvents(): List<IslamicEvent> {
             set(IslamicCalendar.DAY_OF_MONTH, day)
         }
         val currentCal = IslamicCalendar().apply { timeZone = android.icu.util.TimeZone.getDefault() }
-        val daysDiff = calculateHijriDaysDiff(currentCal, eventCal)
-        IslamicEvent(name, month, day, if (daysDiff < 0) daysDiff + 354 else daysDiff)
+        var daysDiff = calculateHijriDaysDiff(currentCal, eventCal)
+        if (daysDiff < 0) daysDiff += 354
+        IslamicEvent(name, month, day, daysDiff)
     }
 }
 
@@ -171,8 +175,8 @@ private fun calculateHijriDaysDiff(from: IslamicCalendar, to: IslamicCalendar): 
 }
 
 fun getNextIslamicEvent(customEvents: List<CustomEvent>): NextEventInfo? {
-    val allEvents = mutableListOf<Pair<IslamicEvent, Boolean>>()
-    allEvents.addAll(customEvents.filter { it.isRecurring }.map {
+    val builtIn = getBuiltInIslamicEvents()
+    val custom = customEvents.filter { it.isRecurring }.mapNotNull { it ->
         val today = Calendar.getInstance()
         val hijri = IslamicCalendar().apply { timeZone = android.icu.util.TimeZone.getDefault() }
         val currentHijriYear = hijri.get(IslamicCalendar.YEAR)
@@ -183,13 +187,25 @@ fun getNextIslamicEvent(customEvents: List<CustomEvent>): NextEventInfo? {
         }
         val currentCal = IslamicCalendar().apply { timeZone = android.icu.util.TimeZone.getDefault() }
         val daysDiff = calculateHijriDaysDiff(currentCal, eventCal)
-        IslamicEvent(it.name, it.hijriMonth, it.hijriDay, if (daysDiff < 0) daysDiff + 354 else daysDiff) to true
-    })
+        if (daysDiff >= 0) IslamicEvent(it.name, it.hijriMonth, it.hijriDay, if (daysDiff < 0) daysDiff + 354 else daysDiff) else null
+    }
+
+    val allEvents = mutableListOf<Pair<IslamicEvent, Boolean>>()
+    allEvents.addAll(builtIn.map { it to false })
+    allEvents.addAll(custom.map { it to true })
 
     return allEvents
         .filter { it.first.daysUntil >= 0 }
         .minByOrNull { it.first.daysUntil }
         ?.let { NextEventInfo(it.first, it.second) }
+}
+
+fun getNextNationalEvent(): Pair<NationalEvent, Int>? {
+    val events = getBuiltInNationalEvents()
+    return events
+        .filter { it.daysUntil >= 0 }
+        .minByOrNull { it.daysUntil }
+        ?.let { it to it.daysUntil }
 }
 
 fun getNextBirthday(birthdays: List<Birthday>): Pair<Birthday, Int>? {
@@ -243,6 +259,26 @@ fun BottomEventsBar(
     val barFontSize = config.bottomBarFontSize.sp
     val barOpacity = config.bottomBarOpacity
 
+    // Prayer text with countdown: "العصر • باقي 01:24"
+    val prayerText = if (config.bottomBarShowNextPrayer) {
+        val nextPrayer = prayerInfo.nextPrayerName
+        // remainingText format: "متبقي لصلاة العصر: 1س و 24د"
+        val remaining = prayerInfo.remainingText
+            .replace("مواقيت فلسطين الدقيقة", "")
+            .replace("متبقي لصلاة ", "")
+            .replace(":", " • ")
+            .replace("س و ", "س ")
+            .replace("د", "")
+            .trim()
+        if (nextPrayer.isNotBlank() && remaining.isNotBlank()) {
+            PalestineData.toArabicDigits("$nextPrayer • $remaining")
+        } else if (nextPrayer.isNotBlank()) {
+            PalestineData.toArabicDigits(nextPrayer)
+        } else {
+            PalestineData.toArabicDigits(remaining)
+        }
+    } else ""
+
     val religiousText = nextReligious?.let { info ->
         val event = info.event
         val label = if (info.isCustom) "📌 ${event.name}" else "🕌 ${event.name}"
@@ -257,7 +293,17 @@ fun BottomEventsBar(
         PalestineData.toArabicDigits("🎂 ${b.name}: بعد $days يوم")
     } ?: PalestineData.toArabicDigits("لا توجد أعياد ميلاد قادمة")
 
-    val prayerText = if (config.bottomBarShowNextPrayer) prayerInfo.remainingText else ""
+    // Build elements map for ordering
+    val elements = mapOf(
+        "prayer" to Pair(config.bottomBarShowNextPrayer && prayerText.isNotBlank(), prayerText),
+        "religious" to Pair(config.bottomBarShowReligiousEvents && nextReligious != null, religiousText),
+        "national" to Pair(config.bottomBarShowNationalEvents && nextNational != null, nationalText),
+        "birthday" to Pair(config.bottomBarShowBirthdayCounter && nextBirthday != null, birthdayText)
+    )
+
+    // Get ordered elements based on config
+    val orderedElements = config.bottomBarElementOrder
+        .mapNotNull { key -> elements[key]?.let { if (it.first) it.second else null } }
 
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Surface(
@@ -272,48 +318,34 @@ fun BottomEventsBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (config.bottomBarShowNextPrayer && prayerText.isNotBlank()) {
+                orderedElements.forEachIndexed { index, text ->
+                    val color = when {
+                        text.contains("باقي") || text.contains("•") -> Color(0xFF38BDF8) // Prayer
+                        text.contains("🕌") || text.contains("📌") -> Color.White // Religious
+                        text.contains("🇵🇸") -> Color(0xFF34D399) // National
+                        text.contains("🎂") -> Color(0xFFFBBF24) // Birthday
+                        else -> Color.White
+                    }
+                    val weight = if (index == orderedElements.lastIndex) 0f else 1f
                     Text(
-                        text = prayerText,
-                        color = Color(0xFF38BDF8),
+                        text = text,
+                        color = color,
                         fontSize = barFontSize,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                if (config.bottomBarShowReligiousEvents && nextReligious != null) {
-                    Text(
-                        text = religiousText,
-                        color = Color.White,
-                        fontSize = barFontSize,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f).padding(start = 16.dp)
-                    )
-                }
-                if (config.bottomBarShowNationalEvents && nextNational != null) {
-                    Text(
-                        text = nationalText,
-                        color = Color(0xFF34D399),
-                        fontSize = barFontSize,
+                        fontWeight = if (text.contains("باقي") || text.contains("•") || text.contains("🎂")) FontWeight.Bold else FontWeight.Normal,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f).padding(start = 16.dp)
+                        modifier = Modifier.weight(weight, fill = false)
                     )
                 }
-                if (config.bottomBarShowBirthdayCounter && nextBirthday != null) {
+                if (orderedElements.isEmpty()) {
                     Text(
-                        text = birthdayText,
-                        color = Color(0xFFFBBF24),
+                        text = PalestineData.toArabicDigits("لا توجد عناصر للعرض"),
+                        color = Color(0xFF94A3B8),
                         fontSize = barFontSize,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(start = 16.dp)
+                        modifier = Modifier.weight(1f)
                     )
                 }
             }
