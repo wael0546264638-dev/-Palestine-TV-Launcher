@@ -94,7 +94,6 @@ fun InteractiveTabsCard(
     val tabs = cardTabs
     var selectedTab by remember { mutableIntStateOf(0) }
 
-    // التبويبات الفعالة حسب القسم: البطاقة الرئيسية أو نافذة التوسعة، مع الإظهار والإخفاء والترتيب المستقل لكل منهما
     val effectiveTabs = remember(
         config.cardTabOrder, config.cardTabVisible,
         config.expansionTabOrder, config.expansionTabVisible,
@@ -111,6 +110,9 @@ fun InteractiveTabsCard(
     var isCardEntered by remember { mutableStateOf(false) }
     var progress by remember { mutableFloatStateOf(1f) }
     val tabFocusRequesters = remember { mutableMapOf<Int, FocusRequester>() }
+
+    val focusBorderGold = Color(0xFFFACC15)
+    val focusBorderGoldLight = Color(0xFFFFEB3B)
 
     val scope = rememberCoroutineScope()
     var todaysHadith by remember { mutableStateOf<HadithItem?>(null) }
@@ -174,8 +176,6 @@ fun InteractiveTabsCard(
         }
     }
 
-    // التقليب التلقائي: الوضع 0 = تلقائي دائماً، الوضع 1 = يدوي فقط،
-    // الوضع 2 = تلقائي ويتوقف فوراً عند دخول التركيز للبطاقة ثم يعود عند الخروج.
     LaunchedEffect(config.cardFlipMode, config.tabAutoRotateIntervalMinutes, cardHasFocus, isCardEntered) {
         val autoEnabled = config.cardFlipMode == 0 || config.cardFlipMode == 2
         if (!autoEnabled) return@LaunchedEffect
@@ -197,6 +197,15 @@ fun InteractiveTabsCard(
             }
         }
     }
+
+    val cardBorderWidth = if (cardHasFocus && !isCardEntered) 3.dp else 1.dp
+    val cardBorderColor = when {
+        cardHasFocus && !isCardEntered -> focusBorderGold
+        cardHasFocus && isCardEntered -> Color(config.focusGlowColor)
+        else -> Color.White.copy(alpha = 0.16f)
+    }
+    val cardShadowElevation = if (cardHasFocus && config.focusGlowEnabled) 12.dp.toPx() else 0f
+    val cardSpotShadowColor = if (cardHasFocus && config.focusGlowEnabled) Color(config.focusGlowColor).copy(alpha = 0.5f) else Color.Transparent
 
     Surface(
         modifier = modifier
@@ -220,13 +229,21 @@ fun InteractiveTabsCard(
                         } else false
                     }
                     Key.DirectionLeft -> {
-                        if (expanded && effectiveTabs.isNotEmpty()) {
+                        if (isCardEntered && effectiveTabs.isNotEmpty()) {
+                            selectedTab = (selectedTab - 1 + effectiveTabs.size) % effectiveTabs.size
+                            tabFocusRequesters[selectedTab]?.requestFocus()
+                            true
+                        } else if (expanded && effectiveTabs.isNotEmpty()) {
                             selectedTab = (selectedTab + 1) % effectiveTabs.size
                             true
                         } else false
                     }
                     Key.DirectionRight -> {
-                        if (expanded && effectiveTabs.isNotEmpty()) {
+                        if (isCardEntered && effectiveTabs.isNotEmpty()) {
+                            selectedTab = (selectedTab + 1) % effectiveTabs.size
+                            tabFocusRequesters[selectedTab]?.requestFocus()
+                            true
+                        } else if (expanded && effectiveTabs.isNotEmpty()) {
                             selectedTab = (selectedTab - 1 + effectiveTabs.size) % effectiveTabs.size
                             true
                         } else false
@@ -235,22 +252,22 @@ fun InteractiveTabsCard(
                 }
             }
             .graphicsLayer {
-                if (cardHasFocus && config.focusGlowEnabled) {
-                    shadowElevation = 12.dp.toPx()
-                    spotShadowColor = Color(config.focusGlowColor).copy(alpha = 0.5f)
-                }
+                shadowElevation = cardShadowElevation
+                spotShadowColor = cardSpotShadowColor
             },
         shape = RoundedCornerShape(24.dp),
         color = Color.Black.copy(alpha = config.cardBgOpacity),
         border = BorderStroke(
-            width = if (cardHasFocus) 3.dp else 1.dp,
-            color = when {
-                cardHasFocus -> Color(config.focusGlowColor)
-                else -> Color.White.copy(alpha = 0.16f)
-            }
+            width = cardBorderWidth,
+            color = cardBorderColor
         )
     ) {
-        Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(16.dp)
+                .padding(bottom = 12.dp)
+        ) {
             if (expanded) {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
@@ -289,20 +306,20 @@ fun InteractiveTabsCard(
                             else -> 1f
                         }
                         val glow = config.focusGlowEnabled && focused
-                        // التبويب المحدد: خلفية مميزة (أزرق ساطع) + إطار بارز (3dp) + نص داكن عالي التباين
-                        // التبويب المركز: خلفية بيضاء + إطار توهج + نص داكن
-                        // التبويبات الأخرى: خلفية شفافة خفيفة
                         val tabBg = when {
                             focused -> Color.White
-                            active -> Color(0xFF0EA5E9)  // أزرق ساطع ومميز للتبويب المحدد
+                            active -> Color(0xFF0EA5E9)
                             else -> Color.White.copy(alpha = 0.10f)
                         }
                         val tabBorderColor = when {
-                            focused -> focusBorderGold
+                            focused && isCardEntered -> focusBorderGold
+                            focused -> focusBorderGoldLight
+                            active && isCardEntered -> focusBorderGold
                             active -> Color(config.focusBorderColor)
                             else -> Color.Transparent
                         }
                         val tabBorderWidth = when {
+                            focused && isCardEntered -> 2f
                             focused -> 2f
                             active && config.focusBorderEnabled -> maxOf(config.focusBorderWidth, 3f)
                             else -> 0f
@@ -329,6 +346,20 @@ fun InteractiveTabsCard(
                                                     if (isCardEntered) {
                                                         isCardEntered = false
                                                         cardFocusRequester.requestFocus()
+                                                        true
+                                                    } else false
+                                                }
+                                                Key.DirectionLeft -> {
+                                                    if (isCardEntered && effectiveTabs.isNotEmpty()) {
+                                                        selectedTab = (selectedTab - 1 + effectiveTabs.size) % effectiveTabs.size
+                                                        tabFocusRequesters[selectedTab]?.requestFocus()
+                                                        true
+                                                    } else false
+                                                }
+                                                Key.DirectionRight -> {
+                                                    if (isCardEntered && effectiveTabs.isNotEmpty()) {
+                                                        selectedTab = (selectedTab + 1) % effectiveTabs.size
+                                                        tabFocusRequesters[selectedTab]?.requestFocus()
                                                         true
                                                     } else false
                                                 }
@@ -380,7 +411,7 @@ fun InteractiveTabsCard(
                               "المغرب" to prayerInfo.maghrib,
                               "العشاء" to prayerInfo.isha
                           )
- rows.forEach { (name, time) ->
+                          rows.forEach { (name, time) ->
                                val isNext = prayerInfo.nextPrayerName == name
                                Row(
                                    modifier = Modifier
@@ -460,297 +491,297 @@ fun InteractiveTabsCard(
                                        fontWeight = FontWeight.Bold,
                                        fontSize = if (isNext) 15.sp else 14.sp
                                    )
- }
-                         }
-                     }
-                     "weather" -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                         val detail = weatherDetail
-                         if (detail != null) {
-                             Text(
-                                 PalestineData.toArabicDigits("الطقس في ${config.cityName}: ${detail.currentTemp}°"),
-                                 color = Color(0xFF38BDF8),
-                                 fontWeight = FontWeight.Bold,
-                                 fontSize = 16.sp
-                             )
-                             Text(
-                                 PalestineData.toArabicDigits("احتمالية المطر: ${detail.precipitationProbability}%"),
-                                 color = Color(0xFF90CAF9),
-                                 fontSize = 14.sp
-                             )
-                             Spacer(modifier = Modifier.height(8.dp))
-                             Text("توقعات الطقس على مدار الساعات", color = Color(0xFF38BDF8), fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                 items(detail.hourly.take(12)) { hour ->
-                                     Column(modifier = Modifier.width(70.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                         Text(PalestineData.toArabicDigits(hour.time.substringAfterLast("T").take(5)), color = Color.White, fontSize = 12.sp)
-                                         Text(PalestineData.toArabicDigits("${hour.temp}°"), color = Color(0xFF38BDF8), fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                         Text("${hour.precipProb}%", color = Color(0xFF64B5F6), fontSize = 11.sp)
-                                     }
-                                 }
-                             }
-                             Spacer(modifier = Modifier.height(10.dp))
-                             Text("توقعات الأيام القادمة", color = Color(0xFF38BDF8), fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                             LazyColumn {
-                                 items(detail.daily) { day ->
-                                     Row(
-                                         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                                         horizontalArrangement = Arrangement.SpaceBetween,
-                                         verticalAlignment = Alignment.CenterVertically
-                                     ) {
-                                         Text(day.date, color = Color.White, fontSize = 14.sp)
-                                         Text(
-                                             PalestineData.toArabicDigits("العظمى ${day.max}° / الصغرى ${day.min}°  •  مطر ${day.precipProb}%"),
-                                             color = Color(0xFFFBBF24),
-                                             fontSize = 14.sp
-                                         )
-                                     }
-                                 }
-                             }
-                         } else {
-                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                 Text("جاري تحميل تفاصيل الطقس من المصدر المباشر...", color = Color(0xFF38BDF8), fontSize = 16.sp)
-                             }
-                         }
-                     }
-                     "matches" -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                         Text("جدول ترتيب الدوري", color = Color(0xFF38BDF8), fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                         LazyColumn {
-                             items(espnStandings) { standing ->
-                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                     Text(PalestineData.toArabicDigits("${standing.position}. ${standing.team}"), color = Color.White)
-                                     Text(PalestineData.toArabicDigits("لعب ${standing.played} • رصيد ${standing.points} نقطة"), color = Color(0xFF34D399))
-                                 }
-                             }
-                         }
-                         Spacer(modifier = Modifier.height(12.dp))
-                         Text("مباريات ${config.favoriteTeamName.ifBlank { "الفريق المفضل" }}", color = Color(0xFF38BDF8), fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                         if (espnMatches.isNotEmpty()) {
-                             LazyColumn {
-                                 items(espnMatches) { match ->
-                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                         Column {
-                                             Text(match.homeTeam, color = Color.White, fontSize = 14.sp)
-                                             Text(match.awayTeam, color = Color(0xFF94A3B8), fontSize = 12.sp)
-                                         }
-                                         Column {
-                                             Text("${match.homeScore ?: "-"} - ${match.awayScore ?: "- "}", color = Color(0xFF38BDF8), fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                                             Text(match.status, color = Color(0xFF64B5F6), fontSize = 12.sp)
-                                         }
-                                     }
-                                 }
-                             }
-                         } else {
-                             Text("لا توجد مباريات متاحة للفريق في الوقت الحالي", color = Color(0xFF94A3B8), fontSize = 14.sp)
-                         }
-                     }
-                     "date" -> Column(
-                         modifier = Modifier.fillMaxSize(),
-                         verticalArrangement = Arrangement.Center,
-                         horizontalAlignment = Alignment.CenterHorizontally
-                     ) {
-                         Text("التقويم الهجري", color = Color(0xFF38BDF8), fontSize = 14.sp)
-                         Text(hijriDate, color = Color.White, fontSize = 22.sp)
-                         Spacer(modifier = Modifier.height(12.dp))
-                         Text("التقويم الميلادي", color = Color(0xFF38BDF8), fontSize = 14.sp)
-                         Text(gregorianDate, color = Color.White, fontSize = 20.sp)
-                     }
-                     "verse" -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                         Text(PalestineData.dailyVerses.first(), color = Color.White, fontSize = 18.sp, textAlign = TextAlign.Center)
-                     }
-                     "hadith" -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                         val hadith = todaysHadith
-                         if (hadith != null) {
-                             Text("حديث اليوم", color = Color(0xFF38BDF8), fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                             Text(hadith.text, color = Color.White, fontSize = 17.sp, textAlign = TextAlign.Center)
-                             Spacer(modifier = Modifier.height(10.dp))
-                             Text("الشرح: ${hadith.explanation.ifBlank { "غير متوفر" }}", color = Color(0xFFCBD5E1), fontSize = 14.sp)
-                             Text("الفوائد: ${hadith.benefits.ifBlank { "غير متوفرة" }}", color = Color(0xFFE1BEE7), fontSize = 14.sp)
-                             Spacer(modifier = Modifier.height(6.dp))
-                             Text("المصدر: ${hadith.source.ifBlank { "مستنبط" }}", color = Color(0xFF94A3B8), fontSize = 13.sp)
-                         } else {
-                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                 Text("جاري تحميل حديث اليوم...", color = Color(0xFF38BDF8), fontSize = 16.sp)
-                             }
-                         }
-                     }
-                     "adhkar" -> LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                         items(PalestineData.adhkarList) { item -> Text("• $item", color = Color.White, fontSize = 14.sp) }
-                     }
-                     "news" -> LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                         items(newsArticles) { article ->
-                             Surface(
-                                 modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)),
-                                 shape = RoundedCornerShape(12.dp),
-                                 color = Color.White.copy(alpha = 0.06f)
-                             ) {
-                                 Column(modifier = Modifier.padding(14.dp)) {
-                                     Text("${article.source} - ${article.title}", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                     if (article.description.isNotBlank()) {
-                                         Spacer(modifier = Modifier.height(8.dp))
-                                         Text(article.description, color = Color(0xFFCBD5E1), fontSize = 13.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                                     }
-                                     Spacer(modifier = Modifier.height(8.dp))
-                                     Row(horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                         Text("المصدر: ${article.source}", color = Color(0xFF38BDF8), fontSize = 11.sp)
-                                         Text(PalestineData.toArabicDigits(article.pubDate.takeIf { it.isNotBlank() } ?: "تاريخ النشر غير محدد"), color = Color(0xFF94A3B8), fontSize = 11.sp)
-                                     }
-                                 }
-                             }
-                         }
-                         if (newsArticles.isEmpty()) {
-                             item { Text("جاري تحميل الأخبار من مصادر الدولة...", color = Color(0xFF94A3B8), fontSize = 14.sp) }
-                         }
-                     }
-                     "prices" -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                         liveFeed.prices.forEach { (pair, info) ->
-                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                 Text(pair, color = Color.White)
-                                 Text("${info.first} ${if (info.second) "▲" else "▼"}", color = if (info.second) Color(0xFF34D399) else Color(0xFFF87171))
-                             }
-                         }
+                               }
+                          }
                       }
-                      "occasions" -> {
-                          val daysToRamadan = PalestineData.getDaysUntilRamadan()
-                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                             Text("المناسبات الإسلامية:", color = Color(0xFF38BDF8))
-                             Text(PalestineData.toArabicDigits("• رمضان المبارك: بعد $daysToRamadan يوم"), color = Color.White)
-                             Text(PalestineData.toArabicDigits("• عيد الفطر: بعد ${daysToRamadan + 30} يوم"), color = Color(0xFFCBD5E1))
-                         }
+                      "weather" -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                          val detail = weatherDetail
+                          if (detail != null) {
+                              Text(
+                                  PalestineData.toArabicDigits("الطقس في ${config.cityName}: ${detail.currentTemp}°"),
+                                  color = Color(0xFF38BDF8),
+                                  fontWeight = FontWeight.Bold,
+                                  fontSize = 16.sp
+                              )
+                              Text(
+                                  PalestineData.toArabicDigits("احتمالية المطر: ${detail.precipitationProbability}%"),
+                                  color = Color(0xFF90CAF9),
+                                  fontSize = 14.sp
+                              )
+                              Spacer(modifier = Modifier.height(8.dp))
+                              Text("توقعات الطقس على مدار الساعات", color = Color(0xFF38BDF8), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                              LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                  items(detail.hourly.take(12)) { hour ->
+                                      Column(modifier = Modifier.width(70.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                          Text(PalestineData.toArabicDigits(hour.time.substringAfterLast("T").take(5)), color = Color.White, fontSize = 12.sp)
+                                          Text(PalestineData.toArabicDigits("${hour.temp}°"), color = Color(0xFF38BDF8), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                          Text("${hour.precipProb}%", color = Color(0xFF64B5F6), fontSize = 11.sp)
+                                      }
+                                  }
+                              }
+                              Spacer(modifier = Modifier.height(10.dp))
+                              Text("توقعات الأيام القادمة", color = Color(0xFF38BDF8), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                              LazyColumn {
+                                  items(detail.daily) { day ->
+                                      Row(
+                                          modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                          horizontalArrangement = Arrangement.SpaceBetween,
+                                          verticalAlignment = Alignment.CenterVertically
+                                      ) {
+                                          Text(day.date, color = Color.White, fontSize = 14.sp)
+                                          Text(
+                                              PalestineData.toArabicDigits("العظمى ${day.max}° / الصغرى ${day.min}°  •  مطر ${day.precipProb}%"),
+                                              color = Color(0xFFFBBF24),
+                                              fontSize = 14.sp
+                                          )
+                                      }
+                                  }
+                              }
+                          } else {
+                              Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                  Text("جاري تحميل تفاصيل الطقس من المصدر المباشر...", color = Color(0xFF38BDF8), fontSize = 16.sp)
+                              }
+                          }
                       }
-                      "device" -> {
-                          var avail = 0L
-                         var total = 0L
-                         var gb = 0L
-                         try {
-                             val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-                             val mi = ActivityManager.MemoryInfo()
-                             am.getMemoryInfo(mi)
-                             avail = mi.availMem / (1024 * 1024)
-                             total = mi.totalMem / (1024 * 1024)
-                         } catch (e: Exception) {
-                         }
-                         try {
-                             val stat = StatFs(Environment.getDataDirectory().path)
-                             gb = (stat.availableBlocksLong * stat.blockSizeLong) / (1024 * 1024 * 1024)
-                         } catch (e: Exception) {
-                         }
-                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                             Text("حالة جهاز TV Box:", color = Color(0xFF38BDF8))
-                             Text(PalestineData.toArabicDigits("الذاكرة المتاحة: $avail MB / $total MB"), color = Color.White)
-                             Text(PalestineData.toArabicDigits("المساحة المتبقية: $gb GB"), color = Color.White)
-                         }
+                      "matches" -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                          Text("جدول ترتيب الدوري", color = Color(0xFF38BDF8), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                          LazyColumn {
+                              items(espnStandings) { standing ->
+                                  Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                      Text(PalestineData.toArabicDigits("${standing.position}. ${standing.team}"), color = Color.White)
+                                      Text(PalestineData.toArabicDigits("لعب ${standing.played} • رصيد ${standing.points} نقطة"), color = Color(0xFF34D399))
+                                  }
+                              }
+                          }
+                          Spacer(modifier = Modifier.height(12.dp))
+                          Text("مباريات ${config.favoriteTeamName.ifBlank { "الفريق المفضل" }}", color = Color(0xFF38BDF8), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                          if (espnMatches.isNotEmpty()) {
+                              LazyColumn {
+                                  items(espnMatches) { match ->
+                                      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                          Column {
+                                              Text(match.homeTeam, color = Color.White, fontSize = 14.sp)
+                                              Text(match.awayTeam, color = Color(0xFF94A3B8), fontSize = 12.sp)
+                                          }
+                                          Column {
+                                              Text("${match.homeScore ?: "-"} - ${match.awayScore ?: "- "}", color = Color(0xFF38BDF8), fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                              Text(match.status, color = Color(0xFF64B5F6), fontSize = 12.sp)
+                                          }
+                                      }
+                                  }
+                              }
+                          } else {
+                              Text("لا توجد مباريات متاحة للفريق في الوقت الحالي", color = Color(0xFF94A3B8), fontSize = 14.sp)
+                          }
                       }
-                      "tasks" -> {
-                          var taskInput by remember { mutableStateOf("") }
-                          var taskEditing by remember { mutableStateOf(false) }
-                          val taskFocusRequester = remember { FocusRequester() }
-                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                 OutlinedTextField(
-                                     value = taskInput,
-                                     onValueChange = { taskInput = it },
-                                     placeholder = { Text("أضف مهمة...", color = Color.Gray) },
-                                     modifier = Modifier
-                                         .weight(1f)
-                                         .focusRequester(taskFocusRequester)
-                                         .onFocusChanged { textFieldFocused = it.isFocused }
-                                         .onPreviewKeyEvent { event ->
-                                             if (event.type == KeyEventType.KeyDown) {
-                                                 when (event.key) {
-                                                     Key.DirectionCenter, Key.Enter -> {
-                                                         if (!taskEditing) {
-                                                             taskEditing = true
-                                                             true
-                                                         } else false
-                                                     }
-                                                     Key.Back -> {
-                                                         if (taskEditing) {
-                                                             taskEditing = false
-                                                             true
-                                                         } else false
-                                                     }
-                                                     else -> false
-                                                 }
-                                             } else false
-                                         },
-                                     singleLine = true,
-                                     keyboardOptions = KeyboardOptions(
-                                         imeAction = if (taskEditing) ImeAction.Done else ImeAction.None,
-                                         keyboardType = KeyboardType.Text
-                                     ),
-                                     visualTransformation = VisualTransformation { TransformedText(it, OffsetMapping.Identity) }
-                                 )
-                                 Button(onClick = {
-                                     if (taskInput.isNotBlank()) { onAddTask(taskInput.trim()); taskInput = "" }
-                                 }) { Text("إضافة") }
-                             }
-                             LazyColumn {
-                                 items(config.tasks) { t ->
-                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                         Text("✓ $t", color = Color.White)
-                                         TextButton(onClick = { onRemoveTask(t) }) { Text("حذف", color = Color(0xFFF87171)) }
-                                     }
-                                 }
-                             }
-                         }
+                      "date" -> Column(
+                          modifier = Modifier.fillMaxSize(),
+                          verticalArrangement = Arrangement.Center,
+                          horizontalAlignment = Alignment.CenterHorizontally
+                      ) {
+                          Text("التقويم الهجري", color = Color(0xFF38BDF8), fontSize = 14.sp)
+                          Text(hijriDate, color = Color.White, fontSize = 22.sp)
+                          Spacer(modifier = Modifier.height(12.dp))
+                          Text("التقويم الميلادي", color = Color(0xFF38BDF8), fontSize = 14.sp)
+                          Text(gregorianDate, color = Color.White, fontSize = 20.sp)
                       }
-"reminders" -> {
-                          var nameIn by remember { mutableStateOf("") }
-                          var dayIn by remember { mutableStateOf("") }
-                          var monthIn by remember { mutableStateOf("") }
-                          var nameEditing by remember { mutableStateOf(false) }
-                          var dayEditing by remember { mutableStateOf(false) }
-                          var monthEditing by remember { mutableStateOf(false) }
-                          val nameFocusRequester = remember { FocusRequester() }
-                          val dayFocusRequester = remember { FocusRequester() }
-                          val monthFocusRequester = remember { FocusRequester() }
-                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                 OutlinedTextField(value = nameIn, onValueChange = { nameIn = it }, placeholder = { Text("الاسم", color = Color.Gray) }, modifier = Modifier.weight(1.4f).focusRequester(nameFocusRequester).onFocusChanged { textFieldFocused = it.isFocused }.onPreviewKeyEvent { event ->
-                                     if (event.type == KeyEventType.KeyDown) {
-                                         when (event.key) {
-                                             Key.DirectionCenter, Key.Enter -> { if (!nameEditing) { nameEditing = true; true } else false }
-                                             Key.Back -> { if (nameEditing) { nameEditing = false; true } else false }
-                                             else -> false
-                                         }
-                                     } else false
-                                 }, singleLine = true, keyboardOptions = KeyboardOptions(imeAction = if (nameEditing) ImeAction.Next else ImeAction.None, keyboardType = KeyboardType.Text), visualTransformation = VisualTransformation { TransformedText(it, OffsetMapping.Identity) })
-                                 OutlinedTextField(value = dayIn, onValueChange = { dayIn = it }, placeholder = { Text("يوم", color = Color.Gray) }, modifier = Modifier.weight(0.6f).focusRequester(dayFocusRequester).onFocusChanged { textFieldFocused = it.isFocused }.onPreviewKeyEvent { event ->
-                                     if (event.type == KeyEventType.KeyDown) {
-                                         when (event.key) {
-                                             Key.DirectionCenter, Key.Enter -> { if (!dayEditing) { dayEditing = true; true } else false }
-                                             Key.Back -> { if (dayEditing) { dayEditing = false; true } else false }
-                                             else -> false
-                                         }
-                                     } else false
-                                 }, singleLine = true, keyboardOptions = KeyboardOptions(imeAction = if (dayEditing) ImeAction.Next else ImeAction.None, keyboardType = KeyboardType.Number), visualTransformation = VisualTransformation { TransformedText(it, OffsetMapping.Identity) })
-                                 OutlinedTextField(value = monthIn, onValueChange = { monthIn = it }, placeholder = { Text("شهر", color = Color.Gray) }, modifier = Modifier.weight(0.6f).focusRequester(monthFocusRequester).onFocusChanged { textFieldFocused = it.isFocused }.onPreviewKeyEvent { event ->
-                                     if (event.type == KeyEventType.KeyDown) {
-                                         when (event.key) {
-                                             Key.DirectionCenter, Key.Enter -> { if (!monthEditing) { monthEditing = true; true } else false }
-                                             Key.Back -> { if (monthEditing) { monthEditing = false; true } else false }
-                                             else -> false
-                                         }
-                                     } else false
-                                 }, singleLine = true, keyboardOptions = KeyboardOptions(imeAction = if (monthEditing) ImeAction.Done else ImeAction.None, keyboardType = KeyboardType.Number), visualTransformation = VisualTransformation { TransformedText(it, OffsetMapping.Identity) })
-                                 Button(onClick = {
-                                     val d = dayIn.toIntOrNull(); val m = monthIn.toIntOrNull()
-                                     if (nameIn.isNotBlank() && d != null && m != null) {
-                                         onAddReminder(FamilyReminder(UUID.randomUUID().toString(), nameIn.trim(), m, d))
-                                         nameIn = ""; dayIn = ""; monthIn = ""
-                                     }
-                                 }) { Text("حفظ") }
-                             }
-                             LazyColumn {
-                                 items(config.reminders) { r ->
-                                     val left = calculateDaysUntilDate(r.month, r.day)
-                                     Text(PalestineData.toArabicDigits("🎂 ${r.name} (${r.day}/${r.month}) - متبقي $left يوم"), color = Color.White, fontSize = 14.sp)
-                                 }
-                             }
-                         }
-                     }
-                 }
-             }
+                      "verse" -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                          Text(PalestineData.dailyVerses.first(), color = Color.White, fontSize = 18.sp, textAlign = TextAlign.Center)
+                      }
+                      "hadith" -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                          val hadith = todaysHadith
+                          if (hadith != null) {
+                              Text("حديث اليوم", color = Color(0xFF38BDF8), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                              Text(hadith.text, color = Color.White, fontSize = 17.sp, textAlign = TextAlign.Center)
+                              Spacer(modifier = Modifier.height(10.dp))
+                              Text("الشرح: ${hadith.explanation.ifBlank { "غير متوفر" }}", color = Color(0xFFCBD5E1), fontSize = 14.sp)
+                              Text("الفوائد: ${hadith.benefits.ifBlank { "غير متوفرة" }}", color = Color(0xFFE1BEE7), fontSize = 14.sp)
+                              Spacer(modifier = Modifier.height(6.dp))
+                              Text("المصدر: ${hadith.source.ifBlank { "مستنبط" }}", color = Color(0xFF94A3B8), fontSize = 13.sp)
+                          } else {
+                              Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                  Text("جاري تحميل حديث اليوم...", color = Color(0xFF38BDF8), fontSize = 16.sp)
+                              }
+                          }
+                      }
+                      "adhkar" -> LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                          items(PalestineData.adhkarList) { item -> Text("• $item", color = Color.White, fontSize = 14.sp) }
+                      }
+                      "news" -> LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                          items(newsArticles) { article ->
+                              Surface(
+                                  modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)),
+                                  shape = RoundedCornerShape(12.dp),
+                                  color = Color.White.copy(alpha = 0.06f)
+                              ) {
+                                  Column(modifier = Modifier.padding(14.dp)) {
+                                      Text("${article.source} - ${article.title}", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                      if (article.description.isNotBlank()) {
+                                          Spacer(modifier = Modifier.height(8.dp))
+                                          Text(article.description, color = Color(0xFFCBD5E1), fontSize = 13.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                                      }
+                                      Spacer(modifier = Modifier.height(8.dp))
+                                      Row(horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                          Text("المصدر: ${article.source}", color = Color(0xFF38BDF8), fontSize = 11.sp)
+                                          Text(PalestineData.toArabicDigits(article.pubDate.takeIf { it.isNotBlank() } ?: "تاريخ النشر غير محدد"), color = Color(0xFF94A3B8), fontSize = 11.sp)
+                                      }
+                                  }
+                              }
+                          }
+                          if (newsArticles.isEmpty()) {
+                              item { Text("جاري تحميل الأخبار من مصادر الدولة...", color = Color(0xFF94A3B8), fontSize = 14.sp) }
+                          }
+                      }
+                      "prices" -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                          liveFeed.prices.forEach { (pair, info) ->
+                              Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                  Text(pair, color = Color.White)
+                                  Text("${info.first} ${if (info.second) "▲" else "▼"}", color = if (info.second) Color(0xFF34D399) else Color(0xFFF87171))
+                              }
+                          }
+                       }
+                       "occasions" -> {
+                           val daysToRamadan = PalestineData.getDaysUntilRamadan()
+                          Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                              Text("المناسبات الإسلامية:", color = Color(0xFF38BDF8))
+                              Text(PalestineData.toArabicDigits("• رمضان المبارك: بعد $daysToRamadan يوم"), color = Color.White)
+                              Text(PalestineData.toArabicDigits("• عيد الفطر: بعد ${daysToRamadan + 30} يوم"), color = Color(0xFFCBD5E1))
+                          }
+                       }
+                       "device" -> {
+                           var avail = 0L
+                          var total = 0L
+                          var gb = 0L
+                          try {
+                              val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+                              val mi = ActivityManager.MemoryInfo()
+                              am.getMemoryInfo(mi)
+                              avail = mi.availMem / (1024 * 1024)
+                              total = mi.totalMem / (1024 * 1024)
+                          } catch (e: Exception) {
+                          }
+                          try {
+                              val stat = StatFs(Environment.getDataDirectory().path)
+                              gb = (stat.availableBlocksLong * stat.blockSizeLong) / (1024 * 1024 * 1024)
+                          } catch (e: Exception) {
+                          }
+                          Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                              Text("حالة جهاز TV Box:", color = Color(0xFF38BDF8))
+                              Text(PalestineData.toArabicDigits("الذاكرة المتاحة: $avail MB / $total MB"), color = Color.White)
+                              Text(PalestineData.toArabicDigits("المساحة المتبقية: $gb GB"), color = Color.White)
+                          }
+                       }
+                       "tasks" -> {
+                           var taskInput by remember { mutableStateOf("") }
+                           var taskEditing by remember { mutableStateOf(false) }
+                           val taskFocusRequester = remember { FocusRequester() }
+                          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                              Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                  OutlinedTextField(
+                                      value = taskInput,
+                                      onValueChange = { taskInput = it },
+                                      placeholder = { Text("أضف مهمة...", color = Color.Gray) },
+                                      modifier = Modifier
+                                          .weight(1f)
+                                          .focusRequester(taskFocusRequester)
+                                          .onFocusChanged { textFieldFocused = it.isFocused }
+                                          .onPreviewKeyEvent { event ->
+                                              if (event.type == KeyEventType.KeyDown) {
+                                                  when (event.key) {
+                                                      Key.DirectionCenter, Key.Enter -> {
+                                                          if (!taskEditing) {
+                                                              taskEditing = true
+                                                              true
+                                                          } else false
+                                                      }
+                                                      Key.Back -> {
+                                                          if (taskEditing) {
+                                                              taskEditing = false
+                                                              true
+                                                          } else false
+                                                      }
+                                                      else -> false
+                                                  }
+                                              } else false
+                                          },
+                                      singleLine = true,
+                                      keyboardOptions = KeyboardOptions(
+                                          imeAction = if (taskEditing) ImeAction.Done else ImeAction.None,
+                                          keyboardType = KeyboardType.Text
+                                      ),
+                                      visualTransformation = VisualTransformation { TransformedText(it, OffsetMapping.Identity) }
+                                  )
+                                  Button(onClick = {
+                                      if (taskInput.isNotBlank()) { onAddTask(taskInput.trim()); taskInput = "" }
+                                  }) { Text("إضافة") }
+                              }
+                              LazyColumn {
+                                  items(config.tasks) { t ->
+                                      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                          Text("✓ $t", color = Color.White)
+                                          TextButton(onClick = { onRemoveTask(t) }) { Text("حذف", color = Color(0xFFF87171)) }
+                                      }
+                                  }
+                              }
+                          }
+                       }
+                       "reminders" -> {
+                           var nameIn by remember { mutableStateOf("") }
+                           var dayIn by remember { mutableStateOf("") }
+                           var monthIn by remember { mutableStateOf("") }
+                           var nameEditing by remember { mutableStateOf(false) }
+                           var dayEditing by remember { mutableStateOf(false) }
+                           var monthEditing by remember { mutableStateOf(false) }
+                           val nameFocusRequester = remember { FocusRequester() }
+                           val dayFocusRequester = remember { FocusRequester() }
+                           val monthFocusRequester = remember { FocusRequester() }
+                          Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                              Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                  OutlinedTextField(value = nameIn, onValueChange = { nameIn = it }, placeholder = { Text("الاسم", color = Color.Gray) }, modifier = Modifier.weight(1.4f).focusRequester(nameFocusRequester).onFocusChanged { textFieldFocused = it.isFocused }.onPreviewKeyEvent { event ->
+                                      if (event.type == KeyEventType.KeyDown) {
+                                          when (event.key) {
+                                              Key.DirectionCenter, Key.Enter -> { if (!nameEditing) { nameEditing = true; true } else false }
+                                              Key.Back -> { if (nameEditing) { nameEditing = false; true } else false }
+                                              else -> false
+                                          }
+                                      } else false
+                                  }, singleLine = true, keyboardOptions = KeyboardOptions(imeAction = if (nameEditing) ImeAction.Next else ImeAction.None, keyboardType = KeyboardType.Text), visualTransformation = VisualTransformation { TransformedText(it, OffsetMapping.Identity) })
+                                  OutlinedTextField(value = dayIn, onValueChange = { dayIn = it }, placeholder = { Text("يوم", color = Color.Gray) }, modifier = Modifier.weight(0.6f).focusRequester(dayFocusRequester).onFocusChanged { textFieldFocused = it.isFocused }.onPreviewKeyEvent { event ->
+                                      if (event.type == KeyEventType.KeyDown) {
+                                          when (event.key) {
+                                              Key.DirectionCenter, Key.Enter -> { if (!dayEditing) { dayEditing = true; true } else false }
+                                              Key.Back -> { if (dayEditing) { dayEditing = false; true } else false }
+                                              else -> false
+                                          }
+                                      } else false
+                                  }, singleLine = true, keyboardOptions = KeyboardOptions(imeAction = if (dayEditing) ImeAction.Next else ImeAction.None, keyboardType = KeyboardType.Number), visualTransformation = VisualTransformation { TransformedText(it, OffsetMapping.Identity) })
+                                  OutlinedTextField(value = monthIn, onValueChange = { monthIn = it }, placeholder = { Text("شهر", color = Color.Gray) }, modifier = Modifier.weight(0.6f).focusRequester(monthFocusRequester).onFocusChanged { textFieldFocused = it.isFocused }.onPreviewKeyEvent { event ->
+                                      if (event.type == KeyEventType.KeyDown) {
+                                          when (event.key) {
+                                              Key.DirectionCenter, Key.Enter -> { if (!monthEditing) { monthEditing = true; true } else false }
+                                              Key.Back -> { if (monthEditing) { monthEditing = false; true } else false }
+                                              else -> false
+                                          }
+                                      } else false
+                                  }, singleLine = true, keyboardOptions = KeyboardOptions(imeAction = if (monthEditing) ImeAction.Done else ImeAction.None, keyboardType = KeyboardType.Number), visualTransformation = VisualTransformation { TransformedText(it, OffsetMapping.Identity) })
+                                  Button(onClick = {
+                                      val d = dayIn.toIntOrNull(); val m = monthIn.toIntOrNull()
+                                      if (nameIn.isNotBlank() && d != null && m != null) {
+                                          onAddReminder(FamilyReminder(UUID.randomUUID().toString(), nameIn.trim(), m, d))
+                                          nameIn = ""; dayIn = ""; monthIn = ""
+                                      }
+                                  }) { Text("حفظ") }
+                              }
+                              LazyColumn {
+                                  items(config.reminders) { r ->
+                                      val left = calculateDaysUntilDate(r.month, r.day)
+                                      Text(PalestineData.toArabicDigits("🎂 ${r.name} (${r.day}/${r.month}) - متبقي $left يوم"), color = Color.White, fontSize = 14.sp)
+                                  }
+                              }
+                          }
+                       }
+                  }
+            }
             LinearProgressIndicator(
                 progress = progress,
                 modifier = Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(50)),
