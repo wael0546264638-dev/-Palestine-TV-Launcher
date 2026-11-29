@@ -60,8 +60,11 @@ import com.palestine.tvlauncher.data.PalestineData
 import com.palestine.tvlauncher.network.GitHubUpdateInfo
 import com.palestine.tvlauncher.network.LiveFeedState
 import com.palestine.tvlauncher.network.LiveRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.*
 import kotlin.math.cos
@@ -398,7 +401,7 @@ val mediaPlayer = remember { MediaPlayer() }
             installedApps = apps
 
             val feed = withContext(Dispatchers.IO) {
-                try { LiveRepository.fetchGitHubFeed() } catch (_: Exception) { LiveFeed() }
+                try { LiveRepository.fetchGitHubFeed() } catch (_: Exception) { LiveFeedState() }
             }
             val instantPrices = withContext(Dispatchers.IO) {
                 try { LiveRepository.fetchInstantPrices() } catch (_: Exception) { emptyList() }
