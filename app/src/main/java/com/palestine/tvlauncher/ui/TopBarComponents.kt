@@ -1,6 +1,5 @@
 package com.palestine.tvlauncher.ui
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
@@ -46,7 +45,6 @@ fun TopControlBar(
     headerFontScale: Float = 1.0f
 ) {
     val context = LocalContext.current
-    var toolsExpanded by remember { mutableStateOf(false) }
     Box(
         modifier = Modifier.fillMaxWidth(),
         contentAlignment = Alignment.TopCenter
@@ -86,7 +84,7 @@ fun TopControlBar(
                         label = "الأدوات",
                         activeColor = Color(0xFF38BDF8),
                         isHighlighted = false,
-                        onClick = { toolsExpanded = !toolsExpanded },
+                        onClick = {},
                         headerOpacity = headerOpacity,
                         headerFontScale = headerFontScale
                     )
@@ -99,62 +97,46 @@ fun TopControlBar(
                         headerOpacity = headerOpacity,
                         headerFontScale = headerFontScale
                     )
-                }
-            }
-        }
-
-        AnimatedVisibility(
-            visible = toolsExpanded,
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .padding(top = 56.dp)
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 26.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (config.showTopWifi) {
-                    ToolsMenuButton(
-                        icon = if (isWifiConnected) Icons.Default.Wifi else Icons.Default.WifiOff,
-                        label = if (isWifiConnected) "متصل" else "غير متصل",
-                        activeColor = Color(0xFF34D399),
-                        onClick = { toolsExpanded = false; onOpenWifi() },
-                        headerOpacity = headerOpacity,
-                        headerFontScale = headerFontScale
-                    )
-                }
-                if (config.showTopQuranRadio) {
-                    ToolsMenuButton(
-                        icon = if (isQuranPlaying) Icons.Default.GraphicEq else Icons.Default.Radio,
-                        label = when { isQuranBuffering -> "جاري الاتصال..."; isQuranPlaying -> "إذاعة القرآن"; else -> "إذاعة القرآن" },
-                        activeColor = Color(0xFF38BDF8),
-                        onClick = { toolsExpanded = false; onToggleQuran() },
-                        headerOpacity = headerOpacity,
-                        headerFontScale = headerFontScale
-                    )
-                }
-                if (config.showTopQuranBook) {
-                    ToolsMenuButton(
-                        icon = Icons.Default.MenuBook,
-                        label = "المصحف الشريف",
-                        activeColor = Color(0xFF8B5CF6),
-                        onClick = { toolsExpanded = false; onOpenQuranBook() },
-                        headerOpacity = headerOpacity,
-                        headerFontScale = headerFontScale
-                    )
-                }
-                if (config.showTopScreensaver) {
-                    ToolsMenuButton(
-                        icon = Icons.Default.Bedtime,
-                        label = "شاشة التوقف",
-                        activeColor = Color(0xFFF59E0B),
-                        onClick = { toolsExpanded = false; onOpenScreensaver() },
-                        headerOpacity = headerOpacity,
-                        headerFontScale = headerFontScale
-                    )
+                    if (config.showTopWifi) {
+                        ToolsMenuButton(
+                            icon = if (isWifiConnected) Icons.Default.Wifi else Icons.Default.WifiOff,
+                            label = if (isWifiConnected) "متصل" else "غير متصل",
+                            activeColor = Color(0xFF34D399),
+                            onClick = { onOpenWifi() },
+                            headerOpacity = headerOpacity,
+                            headerFontScale = headerFontScale
+                        )
+                    }
+                    if (config.showTopQuranRadio) {
+                        ToolsMenuButton(
+                            icon = if (isQuranPlaying) Icons.Default.GraphicEq else Icons.Default.Radio,
+                            label = when { isQuranBuffering -> "جاري الاتصال..."; isQuranPlaying -> "إذاعة القرآن"; else -> "إذاعة القرآن" },
+                            activeColor = Color(0xFF38BDF8),
+                            onClick = { onToggleQuran() },
+                            headerOpacity = headerOpacity,
+                            headerFontScale = headerFontScale
+                        )
+                    }
+                    if (config.showTopQuranBook) {
+                        ToolsMenuButton(
+                            icon = Icons.Default.MenuBook,
+                            label = "المصحف الشريف",
+                            activeColor = Color(0xFF8B5CF6),
+                            onClick = { onOpenQuranBook() },
+                            headerOpacity = headerOpacity,
+                            headerFontScale = headerFontScale
+                        )
+                    }
+                    if (config.showTopScreensaver) {
+                        ToolsMenuButton(
+                            icon = Icons.Default.Bedtime,
+                            label = "شاشة التوقف",
+                            activeColor = Color(0xFFF59E0B),
+                            onClick = { onOpenScreensaver() },
+                            headerOpacity = headerOpacity,
+                            headerFontScale = headerFontScale
+                        )
+                    }
                 }
             }
         }
@@ -245,11 +227,13 @@ fun TopPillButton(
         modifier = Modifier
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(CircleShape)
-            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
-            .then(if (isFocused) Modifier.border(3.dp, Color(0xFFFACC15), CircleShape) else Modifier),
+            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick),
         shape = CircleShape,
         color = bgColor,
-        border = BorderStroke(if (isHighlighted || isFocused) 1.5.dp else 1.dp, borderColor)
+        border = BorderStroke(
+            width = if (isFocused) 3.dp else if (isHighlighted) 1.5.dp else 1.dp,
+            color = if (isFocused) Color(0xFFFACC15) else borderColor
+        )
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
@@ -292,11 +276,13 @@ fun PillActionButton(
         modifier = Modifier
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(CircleShape)
-            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
-            .then(if (isFocused) Modifier.border(3.dp, Color(0xFFFACC15), CircleShape) else Modifier),
+            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick),
         shape = CircleShape,
         color = if (isFocused) Color.White else Color.Black.copy(alpha = headerOpacity),
-        border = BorderStroke(1.dp, if (isFocused) Color.White else Color.White.copy(alpha = 0.22f))
+        border = BorderStroke(
+            width = if (isFocused) 3.dp else 1.dp,
+            color = if (isFocused) Color(0xFFFACC15) else Color.White.copy(alpha = 0.22f)
+        )
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
