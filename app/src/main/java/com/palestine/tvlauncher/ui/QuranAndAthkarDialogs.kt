@@ -208,7 +208,7 @@ fun FullQuranDialog(context: Context, onDismiss: () -> Unit) {
             scope.launch {
                 val fresh = LiveRepository.fetchSurahWithAudio(context, selectedSurahNum)
                 if (fresh != null) {
-                    val tafsirMap = fresh.associateBy { it.number } { it.tafsir }
+                    val tafsirMap = fresh.associateBy({ it.number }) { it.tafsir }
                     if (tafsirMap.isNotEmpty()) {
                         verses = verses.map { v -> v.copy(tafsir = tafsirMap[v.number] ?: v.tafsir) }
                     }
