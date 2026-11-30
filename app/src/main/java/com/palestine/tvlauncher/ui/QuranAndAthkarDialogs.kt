@@ -680,7 +680,7 @@ fun AthkarDialog(onDismiss: () -> Unit) {
                 }
             }
         },
-        properties = androidx.compose.material3.DialogProperties(usePlatformDefaultWidth = false),
+        properties = DialogProperties(usePlatformDefaultWidth = false),
         containerColor = quranBgColor
     )
 }
