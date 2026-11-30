@@ -213,6 +213,10 @@ var showSettingsDrawer by remember { mutableStateOf(false) }
     var showAllAppsGrid by remember { mutableStateOf(false) }
     var showToolsMenu by remember { mutableStateOf(false) }
 
+    BackHandler(enabled = showToolsMenu) {
+        showToolsMenu = false
+    }
+
     // FocusRequesters للواجهة الرئيسية
     val mainFocusRequester = remember { FocusRequester() }
     val headerFocusRequester = remember { FocusRequester() }
@@ -685,10 +689,19 @@ val mediaPlayer = remember { MediaPlayer() }
                     onOpenQuranBook = { showQuranDialog = true },
                     onOpenScreensaver = { isScreensaverMode = true },
                     onOpenSettings = { showSettingsDrawer = true },
+                    onOpenApps = {
+                        if (config.showDeviceGrid) {
+                            showAllAppsGrid = !showAllAppsGrid
+                            if (!showAllAppsGrid) {
+                                runCatching { favoritesFocusRequester.requestFocus() }
+                            }
+                        }
+                    },
                     onTriggerUpdate = { showUpdateDialog = true },
-                    onToggleTools = { showToolsMenu = true },
+                    onToggleTools = { showToolsMenu = !showToolsMenu },
                     headerFocusRequester = headerFocusRequester,
                     settingsFocusRequester = settingsFocusRequester,
+                    appsFocusRequester = appsBtnFocusRequester,
                     toolsFocusRequester = toolsFocusRequester,
                     wifiFocusRequester = wifiFocusRequester,
                     quranFocusRequester = quranFocusRequester,
@@ -725,28 +738,6 @@ val mediaPlayer = remember { MediaPlayer() }
                 }
 
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
-                ) {
-                    TopPillButton(
-                        icon = Icons.Default.Apps,
-                        label = if (showAllAppsGrid) "إخفاء التطبيقات" else "التطبيقات",
-                        activeColor = Color(0xFF38BDF8),
-                        focusRequester = appsBtnFocusRequester,
-                        onClick = {
-                            if (config.showDeviceGrid) {
-                                showAllAppsGrid = !showAllAppsGrid
-                                if (showAllAppsGrid) {
-                                    // focus handled by LaunchedEffect
-                                } else {
-                                    runCatching { favoritesFocusRequester.requestFocus() }
-                                }
-                            }
-                        }
-                    )
-                }
-
-Row(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
@@ -813,7 +804,7 @@ Row(
                             },
                         horizontalAlignment = Alignment.End
                     ) {
-                        ArabicClockDisplay(timeZoneId = config.cityTimeZone, clockStyle = config.clockStyle, modifier = Modifier.padding(start = 24.dp))
+                        ArabicClockDisplay(timeZoneId = config.cityTimeZone, clockStyle = config.clockStyle, modifier = Modifier.padding(end = 36.dp))
                         val dateString = when (config.dateDisplayMode) {
                             0 -> "$hijriDate  |  $gregorianDate"
                             1 -> hijriDate
@@ -904,9 +895,6 @@ AppDockRow(
                     BackHandler(enabled = showAllAppsGrid) {
                         showAllAppsGrid = false
                         runCatching { favoritesFocusRequester.requestFocus() }
-                    }
-                    BackHandler(enabled = showToolsMenu) {
-                        showToolsMenu = false
                     }
                     DeviceAppsGrid(
                         apps = orderedApps,

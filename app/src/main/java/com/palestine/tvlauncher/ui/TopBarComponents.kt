@@ -27,8 +27,10 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.palestine.tvlauncher.data.LauncherConfig
@@ -47,12 +49,14 @@ fun TopControlBar(
     onOpenQuranBook: () -> Unit,
     onOpenScreensaver: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenApps: () -> Unit,
     onTriggerUpdate: () -> Unit,
     onToggleTools: () -> Unit,
     headerOpacity: Float = 0.55f,
     headerFontScale: Float = 1.0f,
     headerFocusRequester: FocusRequester? = null,
     settingsFocusRequester: FocusRequester? = null,
+    appsFocusRequester: FocusRequester? = null,
     toolsFocusRequester: FocusRequester? = null,
     wifiFocusRequester: FocusRequester? = null,
     quranFocusRequester: FocusRequester? = null,
@@ -68,117 +72,71 @@ fun TopControlBar(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(if (headerFocusRequester != null) Modifier.focusRequester(headerFocusRequester) else Modifier),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(if (headerFocusRequester != null) Modifier.focusRequester(headerFocusRequester) else Modifier),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (updateInfo?.hasUpdate == true) {
-                        TopPillButton(
-                            icon = Icons.Default.SystemUpdate,
-                            label = "تحديث ${updateInfo.latestVersion}",
-                            activeColor = Color(0xFFF59E0B),
-                            isHighlighted = true,
-                            onClick = onTriggerUpdate,
-                            headerOpacity = headerOpacity,
-                            headerFontScale = headerFontScale
-                        )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (updateInfo?.hasUpdate == true) {
+                            TopPillButton(
+                                icon = Icons.Default.SystemUpdate,
+                                label = "تحديث ${updateInfo.latestVersion}",
+                                activeColor = Color(0xFFF59E0B),
+                                isHighlighted = true,
+                                onClick = onTriggerUpdate,
+                                headerOpacity = headerOpacity,
+                                headerFontScale = headerFontScale
+                            )
+                        }
                     }
-                }
 
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    TopPillButton(
-                        icon = Icons.Default.Settings,
-                        label = "الإعدادات",
-                        activeColor = Color.White,
-                        isHighlighted = false,
-                        onClick = onOpenSettings,
-                        headerOpacity = headerOpacity,
-                        headerFontScale = headerFontScale,
-                        focusRequester = settingsFocusRequester
-                    )
-                    TopPillButton(
-                        icon = Icons.Default.Apps,
-                        label = "التطبيقات",
-                        activeColor = Color(0xFF38BDF8),
-                        isHighlighted = false,
-                        onClick = onToggleTools,
-                        headerOpacity = headerOpacity,
-                        headerFontScale = headerFontScale,
-                        focusRequester = toolsFocusRequester
-                    )
-                    ToolsMenuButton(
-                        icon = Icons.Default.Build,
-                        label = "الأدوات",
-                        activeColor = Color(0xFF38BDF8),
-                        isFocusedOverride = false,
-                        onClick = { },
-                        headerOpacity = headerOpacity,
-                        headerFontScale = headerFontScale,
-                        focusRequester = toolsFocusRequester
-                    )
-                }
-
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (config.showTopWifi) {
-                        ToolsMenuButton(
-                            icon = if (isWifiConnected) Icons.Default.Wifi else Icons.Default.WifiOff,
-                            label = if (isWifiConnected) "متصل" else "غير متصل",
-                            activeColor = Color(0xFF34D399),
-                            isFocusedOverride = false,
-                            onClick = { onOpenWifi() },
-                            headerOpacity = headerOpacity,
-                            headerFontScale = headerFontScale,
-                            focusRequester = wifiFocusRequester
-                        )
-                    }
-                    if (config.showTopQuranBook) {
-                        ToolsMenuButton(
-                            icon = Icons.Default.MenuBook,
-                            label = "المصحف الشريف",
-                            activeColor = Color(0xFF8B5CF6),
-                            isFocusedOverride = false,
-                            onClick = { onOpenQuranBook() },
-                            headerOpacity = headerOpacity,
-                            headerFontScale = headerFontScale,
-                            focusRequester = bookFocusRequester
-                        )
-                    }
-                    if (config.showTopQuranRadio) {
-                        ToolsMenuButton(
-                            icon = if (isQuranPlaying) Icons.Default.GraphicEq else Icons.Default.Radio,
-                            label = when { isQuranBuffering -> "جاري الاتصال..."; isQuranPlaying -> "إذاعة القرآن"; else -> "إذاعة القرآن" },
-                            activeColor = Color(0xFF38BDF8),
-                            isFocusedOverride = false,
-                            onClick = { onToggleQuran() },
-                            headerOpacity = headerOpacity,
-                            headerFontScale = headerFontScale,
-                            focusRequester = quranFocusRequester
-                        )
-                    }
-                    if (config.showTopScreensaver) {
-                        ToolsMenuButton(
-                            icon = Icons.Default.Bedtime,
-                            label = "شاشة التوقف",
-                            activeColor = Color(0xFFF59E0B),
-                            isFocusedOverride = false,
-                            onClick = { onOpenScreensaver() },
-                            headerOpacity = headerOpacity,
-                            headerFontScale = headerFontScale,
-                            focusRequester = screensaverFocusRequester
-                        )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                            TopPillButton(
+                                icon = Icons.Default.Settings,
+                                label = "الإعدادات",
+                                activeColor = Color.White,
+                                isHighlighted = false,
+                                onClick = onOpenSettings,
+                                headerOpacity = headerOpacity,
+                                headerFontScale = headerFontScale,
+                                focusRequester = settingsFocusRequester
+                            )
+                        }
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                            TopPillButton(
+                                icon = Icons.Default.Apps,
+                                label = "التطبيقات",
+                                activeColor = Color(0xFF38BDF8),
+                                isHighlighted = false,
+                                onClick = onOpenApps,
+                                headerOpacity = headerOpacity,
+                                headerFontScale = headerFontScale,
+                                focusRequester = appsFocusRequester
+                            )
+                        }
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                            ToolsMenuButton(
+                                icon = Icons.Default.Build,
+                                label = "الأدوات",
+                                activeColor = Color(0xFF38BDF8),
+                                isFocusedOverride = false,
+                                onClick = onToggleTools,
+                                headerOpacity = headerOpacity,
+                                headerFontScale = headerFontScale,
+                                focusRequester = toolsFocusRequester
+                            )
+                        }
                     }
                 }
             }

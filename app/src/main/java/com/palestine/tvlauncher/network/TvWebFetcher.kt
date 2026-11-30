@@ -5,11 +5,10 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 
 object TvWebFetcher {
     private const val FETCH_TIMEOUT_MS = 12_000L
@@ -20,7 +19,7 @@ object TvWebFetcher {
         "(function(){try{var t=(document.body&&document.body.innerText)?document.body.innerText:document.documentElement.outerHTML;return t==null?'':String(t);}catch(e){return '';}}())"
 
     suspend fun fetch(url: String, context: Context): String? = withContext(Dispatchers.Main) {
-        var contRef: CancellableContinuation<String?>? = null
+        var finishRef: ((String?) -> Unit)? = null
         val webView = WebView(context).apply {
             settings.apply {
                 javaScriptEnabled = true
@@ -32,25 +31,36 @@ object TvWebFetcher {
             webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView?, loadedUrl: String?) {
                     super.onPageFinished(view, loadedUrl)
-                    contRef?.let { c ->
-                        view?.evaluateJavascript(JS_PAGE_TEXT) { raw ->
-                            c.resume(cleanJsString(raw), onCancellation = null)
-                        }
+                    view?.evaluateJavascript(JS_PAGE_TEXT) { raw ->
+                        finishRef?.invoke(cleanJsString(raw))
                     }
                 }
                 override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
                     super.onReceivedError(view, request, error)
-                    contRef?.resume(null, onCancellation = null)
+                    finishRef?.invoke(null)
+                }
+                override fun onReceivedHttpError(view: WebView?, request: WebResourceRequest?, errorResponse: WebResourceResponse?) {
+                    super.onReceivedHttpError(view, request, errorResponse)
+                    finishRef?.invoke(null)
                 }
             }
         }
 
         val result = try {
-            withTimeoutOrNull(FETCH_TIMEOUT_MS) {
-                suspendCancellableCoroutine<String?> { c ->
-                    contRef = c
-                    webView.loadUrl(url)
+            suspendCancellableCoroutine<String?> { cont ->
+                val completed = java.util.concurrent.atomic.AtomicBoolean(false)
+                fun finish(value: String?) {
+                    if (completed.compareAndSet(false, true) && cont.isActive) {
+                        cont.resume(value, onCancellation = null)
+                        webView.stopLoading()
+                        webView.destroy()
+                    }
                 }
+                finishRef = ::finish
+                val timeoutRunnable = Runnable { finish(null) }
+                cont.invokeOnCancellation { webView.removeCallbacks(timeoutRunnable) }
+                webView.postDelayed(timeoutRunnable, FETCH_TIMEOUT_MS)
+                webView.loadUrl(url)
             }
         } finally {
             webView.stopLoading()
