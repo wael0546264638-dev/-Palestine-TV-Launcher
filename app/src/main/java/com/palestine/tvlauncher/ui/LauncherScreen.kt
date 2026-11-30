@@ -222,6 +222,7 @@ fun LauncherScreen() {
     val favoritesFocusRequester = remember { FocusRequester() }
     val gridFocusRequester = remember { FocusRequester() }
     val dhikrFocusRequester = remember { FocusRequester() }
+    val appsBtnFocusRequester = remember { FocusRequester() }
 
     LaunchedEffect(Unit) {
         delay(150)
@@ -699,14 +700,14 @@ val mediaPlayer = remember { MediaPlayer() }
                         icon = Icons.Default.Apps,
                         label = if (showAllAppsGrid) "إخفاء التطبيقات" else "التطبيقات",
                         activeColor = Color(0xFF38BDF8),
-                        focusRequester = dhikrFocusRequester,
+                        focusRequester = appsBtnFocusRequester,
                         onClick = {
                             if (config.showDeviceGrid) {
                                 showAllAppsGrid = !showAllAppsGrid
                                 if (showAllAppsGrid) {
-                                    gridFocusRequester.requestFocus()
+                                    // focus handled by LaunchedEffect
                                 } else {
-                                    favoritesFocusRequester.requestFocus()
+                                    runCatching { favoritesFocusRequester.requestFocus() }
                                 }
                             }
                         }
@@ -719,17 +720,16 @@ val mediaPlayer = remember { MediaPlayer() }
                         .fillMaxWidth()
                         .padding(vertical = 10.dp)
                         .focusRequester(mainFocusRequester)
-                        .focusable()
                         .onKeyEvent { event ->
                             if (event.type == KeyEventType.KeyDown) {
                                 when (event.key) {
-                                    Key.DirectionUp -> {
-                                        headerFocusRequester.requestFocus()
-                                        true
-                                    }
-                                    Key.DirectionDown -> {
-                                        favoritesFocusRequester.requestFocus()
-                                        true
+                                     Key.DirectionUp -> {
+                                         runCatching { headerFocusRequester.requestFocus() }
+                                         true
+                                     }
+                                     Key.DirectionDown -> {
+                                         runCatching { favoritesFocusRequester.requestFocus() }
+                                         true
                                     }
                                     else -> false
                                 }
@@ -829,20 +829,18 @@ val mediaPlayer = remember { MediaPlayer() }
                             translationY = config.dockOffsetY
                         }
                         .focusRequester(favoritesFocusRequester)
-                        .focusable()
                         .onKeyEvent { event ->
                             if (event.type == KeyEventType.KeyDown) {
                                 when (event.key) {
-                                    Key.DirectionUp -> {
-                                        mainFocusRequester.requestFocus()
-                                        true
-                                    }
-                                    Key.DirectionDown -> {
-                                        if (config.showDeviceGrid) {
-                                            showAllAppsGrid = true
-                                            gridFocusRequester.requestFocus()
-                                        }
-                                        true
+                                     Key.DirectionUp -> {
+                                         runCatching { mainFocusRequester.requestFocus() }
+                                         true
+                                     }
+                                     Key.DirectionDown -> {
+                                         if (config.showDeviceGrid) {
+                                             showAllAppsGrid = true
+                                         }
+                                         true
                                     }
                                     else -> false
                                 }
@@ -857,7 +855,7 @@ val mediaPlayer = remember { MediaPlayer() }
                 if (showAllAppsGrid && installedApps.isNotEmpty()) {
                     BackHandler(enabled = showAllAppsGrid) {
                         showAllAppsGrid = false
-                        favoritesFocusRequester.requestFocus()
+                        runCatching { favoritesFocusRequester.requestFocus() }
                     }
                     DeviceAppsGrid(
                         apps = orderedApps,
@@ -865,7 +863,7 @@ val mediaPlayer = remember { MediaPlayer() }
                         onLaunchApp = { app -> try { AppManager.launchApp(context, app.packageName) } catch (_: Exception) {} },
                         onLongPress = { app -> menuApp = app; showAppMenu = true },
                         focusRequester = gridFocusRequester,
-                        onBack = { showAllAppsGrid = false; favoritesFocusRequester.requestFocus() }
+                        onBack = { showAllAppsGrid = false; runCatching { favoritesFocusRequester.requestFocus() } }
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                 }

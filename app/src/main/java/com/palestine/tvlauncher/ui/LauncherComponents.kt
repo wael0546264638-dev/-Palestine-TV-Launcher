@@ -237,7 +237,6 @@ fun DeviceAppsGrid(
             .fillMaxWidth()
             .height(500.dp)
             .focusRequester(focusRequester ?: remember { FocusRequester() })
-            .focusable()
             .onKeyEvent { event ->
                 if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionUp) {
                     onBack?.invoke()
@@ -314,7 +313,11 @@ fun AppLongPressMenu(
                         SettingOptionPill("تعديل الاسم", false) {
                             editName = currentName
                             renameFocus = true
-                            focusRequester.requestFocus()
+                        }
+                    }
+                    if (renameFocus) {
+                        LaunchedEffect(renameFocus) {
+                            runCatching { focusRequester.requestFocus() }
                         }
                     }
                     if (renameFocus) {
