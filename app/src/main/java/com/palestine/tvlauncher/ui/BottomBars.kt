@@ -406,8 +406,8 @@ fun BottomEventsBar(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(20.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 orderedElements.forEachIndexed { index, text ->
@@ -418,22 +418,35 @@ fun BottomEventsBar(
                         text.contains("🎂") -> Color(0xFFFBBF24)
                         else -> Color.White
                     }
-                    val weight = if (index == orderedElements.lastIndex) 0.1f else 1f
                     Text(
                         text = text,
                         color = color,
                         fontSize = barFontSize,
                         fontWeight = if (text.contains("باقي") || text.contains("•") || text.contains("🎂")) FontWeight.Bold else FontWeight.Normal,
                         maxLines = 1,
+                        softWrap = false,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(weight, fill = false)
+                        modifier = Modifier.weight(1f, fill = false)
                     )
+                    if (index < orderedElements.lastIndex) {
+                        Text(
+                            text = "•",
+                            color = Color.White.copy(alpha = 0.4f),
+                            fontSize = barFontSize,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Clip
+                        )
+                    }
                 }
                 if (orderedElements.isEmpty()) {
                     Text(
                         text = PalestineData.toArabicDigits("لا توجد عناصر للعرض"),
                         color = Color(0xFF94A3B8),
                         fontSize = barFontSize,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
                 }
