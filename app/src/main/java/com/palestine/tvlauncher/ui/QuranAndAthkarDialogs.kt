@@ -71,13 +71,15 @@ import com.palestine.tvlauncher.data.PalestineData
 import com.palestine.tvlauncher.network.SurahHeader
 import com.palestine.tvlauncher.network.Verse
 import com.palestine.tvlauncher.network.staticSurahList
+import com.palestine.tvlauncher.network.sslContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
-import java.net.HttpURLConnection
 import java.net.URL
+import javax.net.ssl.HostnameVerifier
+import javax.net.ssl.HttpsURLConnection
 
 private val quranFocusBorder = Color(0xFFFACC15)
 private val quranBgColor = Color(0xFF090D16)
@@ -98,10 +100,12 @@ private suspend fun fetchSurahUthmaniFromAlQuranCloud(surahNumber: Int): List<Ve
     uthmaniCache[surahNumber]?.let { return@withContext it }
 
     fun httpGet(urlStr: String): String? = try {
-        val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+        val conn = (URL(urlStr).openConnection() as HttpsURLConnection).apply {
             connectTimeout = 10000
             readTimeout = 10000
             instanceFollowRedirects = true
+            sslSocketFactory = sslContext.socketFactory
+            hostnameVerifier = HostnameVerifier { _, _ -> true }
             setRequestProperty("User-Agent", "Mozilla/5.0")
             setRequestProperty("Accept", "application/json")
         }
@@ -137,9 +141,11 @@ private suspend fun fetchSurahTafsirMuyassar(surahNumber: Int): Map<Int, String>
     tafsirCache[surahNumber]?.let { return@withContext it }
 
     fun httpGet(urlStr: String): String? = try {
-        val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+        val conn = (URL(urlStr).openConnection() as HttpsURLConnection).apply {
             connectTimeout = 10000
             readTimeout = 10000
+            sslSocketFactory = sslContext.socketFactory
+            hostnameVerifier = HostnameVerifier { _, _ -> true }
             setRequestProperty("User-Agent", "Mozilla/5.0")
             setRequestProperty("Accept", "application/json")
         }
@@ -269,10 +275,7 @@ fun FullQuranDialog(onDismiss: () -> Unit) {
         if (!result.isNullOrEmpty()) {
             scope.launch {
                 delay(300)
-                try {
-                    versesFocus.requestFocus()
-                } catch (_: Exception) {
-                }
+                runCatching { versesFocus.requestFocus() }
             }
             if (showTafsir) {
                 scope.launch {
@@ -297,7 +300,7 @@ fun FullQuranDialog(onDismiss: () -> Unit) {
     }
 
     LaunchedEffect(Unit) {
-        headerFocus.requestFocus()
+        runCatching { headerFocus.requestFocus() }
     }
 
     LaunchedEffect(selectedSurahNum) {
@@ -349,7 +352,7 @@ fun FullQuranDialog(onDismiss: () -> Unit) {
                                     true
                                 }
                                 Key.DirectionDown -> {
-                                    surahListFocus.requestFocus()
+                                    runCatching { surahListFocus.requestFocus() }
                                     true
                                 }
                                 else -> false
@@ -383,7 +386,7 @@ fun FullQuranDialog(onDismiss: () -> Unit) {
                                                 true
                                             }
                                             Key.DirectionDown -> {
-                                                surahListFocus.requestFocus()
+                                                runCatching { surahListFocus.requestFocus() }
                                                 true
                                             }
                                             else -> false
@@ -458,11 +461,11 @@ fun FullQuranDialog(onDismiss: () -> Unit) {
                                         .onKeyEvent {
                                             when (it.key) {
                                                 Key.DirectionLeft -> {
-                                                    headerFocus.requestFocus()
+                                                    runCatching { headerFocus.requestFocus() }
                                                     true
                                                 }
                                                 Key.DirectionRight -> {
-                                                    versesFocus.requestFocus()
+                                                    runCatching { versesFocus.requestFocus() }
                                                     true
                                                 }
                                                 else -> false
@@ -532,14 +535,13 @@ fun FullQuranDialog(onDismiss: () -> Unit) {
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .padding(16.dp)
-                                    .verticalScroll(scrollState)
                                     .focusRequester(versesFocus)
                                     .focusable()
                                     .onFocusChanged { }
                                     .onKeyEvent {
                                         when (it.key) {
                                             Key.DirectionLeft -> {
-                                                surahListFocus.requestFocus()
+                                                runCatching { surahListFocus.requestFocus() }
                                                 true
                                             }
                                             else -> false
@@ -578,7 +580,7 @@ fun FullQuranDialog(onDismiss: () -> Unit) {
                                             .onKeyEvent {
                                                 when (it.key) {
                                                     Key.DirectionLeft -> {
-                                                        surahListFocus.requestFocus()
+                                                        runCatching { surahListFocus.requestFocus() }
                                                         true
                                                     }
                                                     else -> false

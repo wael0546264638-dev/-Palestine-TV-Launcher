@@ -186,11 +186,11 @@ val staticSurahList: List<SurahHeader> = listOf(
     SurahHeader(114, "الناس", 6, "مكية")
 )
 
-private val sslContext: SSLContext = SSLContext.getInstance("TLS").apply {
+internal val sslContext: SSLContext = SSLContext.getInstance("TLS").apply {
     init(null, arrayOf(TrustAllManager), SecureRandom())
 }
 
-private object TrustAllManager : X509TrustManager {
+internal object TrustAllManager : X509TrustManager {
     override fun checkClientTrusted(chain: Array<X509Certificate>?, authType: String?) {}
     override fun checkServerTrusted(chain: Array<X509Certificate>?, authType: String?) {}
     override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
@@ -570,8 +570,8 @@ try {
         } catch (_: Exception) { }
 
         try {
-            val uthmaniRaw = try { httpGet("https://alquran.cloud/$surahNumber/quran-uthmani") ?: httpGet("https://api.alquran.cloud/v1/surah/$surahNumber/quran-uthmani") ?: httpGet("https://cdn.jsdelivr.net/gh/fawazahmed0/quran-api@1/editions/ar/quran-uthmani/$surahNumber.json") } catch (_: Exception) { null }
-            val muyassarRaw = try { httpGet("https://alquran.cloud/$surahNumber/ar.muyassar") ?: httpGet("https://api.alquran.cloud/v1/surah/$surahNumber/ar.muyassar") } catch (_: Exception) { null }
+            val uthmaniRaw = try { httpGet("https://alquran.cloud") ?: httpGet("https://api.alquran.cloud/v1/surah/$surahNumber/quran-uthmani") ?: httpGet("https://cdn.jsdelivr.net/gh/fawazahmed0/quran-api@1/editions/ar/quran-uthmani/$surahNumber.json") } catch (_: Exception) { null }
+            val muyassarRaw = try { httpGet("https://alquran.cloud") ?: httpGet("https://api.alquran.cloud/v1/surah/$surahNumber/ar.muyassar") } catch (_: Exception) { null }
             val uthmaniAyahs = if (uthmaniRaw != null) JSONObject(uthmaniRaw).optJSONObject("data")?.optJSONArray("ayahs") else null
             val muyassarAyahs = if (muyassarRaw != null) JSONObject(muyassarRaw).optJSONObject("data")?.optJSONArray("ayahs") else null
 
@@ -996,13 +996,51 @@ try {
         if (cryptoSymbols.isNotEmpty()) {
             try { result.putAll(fetchCryptoPrices(cryptoSymbols)) } catch (_: Exception) { }
         }
-        for (symbol in otherSymbols) {
+        val goldSilverSymbols = otherSymbols.filter { it.trim().uppercase(Locale.US) in setOf("GOLD", "SILVER") }
+        val oilSymbols = otherSymbols.filter { it.trim().uppercase(Locale.US) in setOf("OIL", "BRENT") }
+        val fiatSymbols = otherSymbols.filter { it !in goldSilverSymbols && it !in oilSymbols }
+        if (goldSilverSymbols.isNotEmpty()) {
+            try { result.putAll(fetchGoldSilverPrices(goldSilverSymbols)) } catch (_: Exception) { }
+        }
+        if (fiatSymbols.isNotEmpty()) {
+            try { result.putAll(fetchErApiPrices(fiatSymbols)) } catch (_: Exception) { }
+        }
+        for (symbol in oilSymbols) {
             try {
                 val price = fetchYahooPrice(symbol)
                 if (price != null) result[symbol] = price
             } catch (_: Exception) { }
         }
         return result
+    }
+
+    private suspend fun fetchErApiPrices(symbols: List<String>): Map<String, Pair<String, Boolean>> {
+        val out = LinkedHashMap<String, Pair<String, Boolean>>()
+        val raw = httpGet("https://er-api.com/v6/latest/USD") ?: return out
+        val rates = JSONObject(raw).optJSONObject("rates") ?: return out
+        for (symbol in symbols) {
+            val code = symbol.trim().uppercase(Locale.US)
+            val rate = rates.optDouble(code, 0.0)
+            if (rate > 0.0) out[symbol] = (formatPrice(rate) to true)
+        }
+        return out
+    }
+
+    private suspend fun fetchGoldSilverPrices(symbols: List<String>): Map<String, Pair<String, Boolean>> {
+        val out = LinkedHashMap<String, Pair<String, Boolean>>()
+        val raw = httpGet("https://goldprice.org") ?: return out
+        val items = JSONObject(raw).optJSONArray("items") ?: return out
+        if (items.length() == 0) return out
+        val item = items.getJSONObject(0)
+        val gold = item.optDouble("xauPrice", 0.0)
+        val silver = item.optDouble("xagPrice", 0.0)
+        for (symbol in symbols) {
+            when (symbol.trim().uppercase(Locale.US)) {
+                "GOLD" -> if (gold > 0.0) out[symbol] = (formatPrice(gold) to true)
+                "SILVER" -> if (silver > 0.0) out[symbol] = (formatPrice(silver) to true)
+            }
+        }
+        return out
     }
 
     private suspend fun fetchCryptoPrices(symbols: List<String>): Map<String, Pair<String, Boolean>> {
