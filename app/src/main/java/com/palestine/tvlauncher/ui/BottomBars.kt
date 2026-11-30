@@ -35,8 +35,23 @@ import com.palestine.tvlauncher.network.LiveFeedState
 import android.icu.util.IslamicCalendar
 import java.util.Calendar
 
-@Composable
-fun BottomTickerBar(
+private fun tickerArabicName(pair: String): String {
+    val key = pair.trim().uppercase()
+    return when (key) {
+        "GOLD" -> "الذهب"
+        "SILVER" -> "الفضة"
+        "OIL" -> "النفط"
+        "BRENT" -> "برنت"
+        "BTC", "BTC/USD" -> "بتكوين"
+        "ETH", "ETH/USD" -> "إيثيريوم"
+        "XRP", "XRP/USD" -> "ريبل"
+        "USD/ILS", "ILS/USD" -> "دولار/شيكل"
+        "EUR/USD" -> "يورو/دولار"
+        "GBP/USD" -> "جنيه/دولار"
+        "USD/JPY" -> "دولار/ين"
+        else -> if (key.contains("/")) key.replace("/", " / ") else key
+    }
+}
     config: LauncherConfig,
     prayerInfo: PalestineData.PrayerDisplay,
     liveFeed: LiveFeedState
@@ -51,8 +66,9 @@ fun BottomTickerBar(
                 if (info != null) {
                     val arrow = if (info.second) "▲" else "▼"
                     val arrowColor = if (info.second) Color(0xFF34D399) else Color(0xFFEF4444)
+                    val arabicName = tickerArabicName(pair)
                     withStyle(SpanStyle(color = Color.White, fontWeight = FontWeight.Bold)) {
-                        append("   |   $pair: ${info.first} ")
+                        append("   |   $arabicName ($pair): ${info.first} ")
                     }
                     withStyle(SpanStyle(color = arrowColor, fontWeight = FontWeight.Bold)) {
                         append(arrow)

@@ -1027,7 +1027,27 @@ try {
         if (yahooSymbol.isBlank()) return null
         val encoded = URLEncoder.encode(yahooSymbol, "UTF-8")
         val url = "https://query1.finance.yahoo.com/v8/finance/chart/$encoded?interval=1d&range=1d"
-        val raw = httpGet(url) ?: return null
+        val raw = try {
+            val connection = URL(url).openConnection() as HttpsURLConnection
+            connection.apply {
+                connectTimeout = 15000
+                readTimeout = 15000
+                sslSocketFactory = sslContext.socketFactory
+                hostnameVerifier = javax.net.ssl.HostnameVerifier { _, _ -> true }
+                setRequestProperty("User-Agent", "Mozilla/5.0")
+                setRequestProperty("Accept", "application/json")
+            }
+            if (connection.responseCode in 200..299) {
+                connection.inputStream.bufferedReader().use { it.readText() }
+            } else {
+                System.err.println("HTTP ${connection.responseCode} for $url: ${connection.responseMessage}")
+                null
+            }
+        } catch (e: Exception) {
+            System.err.println("Network error for $url: ${e.message}")
+            null
+        }
+        if (raw == null) return null
         val json = JSONObject(raw)
         val results = json.optJSONArray("result") ?: return null
         if (results.length() == 0) return null
