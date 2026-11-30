@@ -11,8 +11,6 @@ import android.os.StatFs
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -95,15 +93,19 @@ fun SettingOptionPill(
         selected: Boolean,
         onClick: () -> Unit
     ) {
-        val interaction = remember { MutableInteractionSource() }
-        val focused by interaction.collectIsFocusedAsState()
-        var pillFocused by remember { mutableStateOf(false) }
-        val isFocused = focused || pillFocused
+        var isFocused by remember { mutableStateOf(false) }
         Surface(
             modifier = Modifier
                 .focusable()
-                .onFocusChanged { pillFocused = it.isFocused }
-                .clickable(interactionSource = interaction, indication = null) { onClick() }
+                .onFocusChanged { isFocused = it.isFocused }
+                .onKeyEvent { event ->
+                    if (event.type == KeyEventType.KeyDown && event.key == Key.Enter) {
+                        onClick()
+                        true
+                    } else {
+                        false
+                    }
+                }
                 .graphicsLayer {
                     val s = if (isFocused) 1.04f else 1f
                     scaleX = s
@@ -149,16 +151,20 @@ fun SettingOptionPill(
 
 @Composable
 fun StepButton(symbol: String, onClick: () -> Unit) {
-    val interaction = remember { MutableInteractionSource() }
-    val focused by interaction.collectIsFocusedAsState()
-    var btnFocused by remember { mutableStateOf(false) }
-    val isFocused = focused || btnFocused
+    var isFocused by remember { mutableStateOf(false) }
     Surface(
         modifier = Modifier
             .size(36.dp)
             .focusable()
-            .onFocusChanged { btnFocused = it.isFocused }
-            .clickable(interactionSource = interaction, indication = null) { onClick() }
+            .onFocusChanged { isFocused = it.isFocused }
+            .onKeyEvent { event ->
+                if (event.type == KeyEventType.KeyDown && event.key == Key.Enter) {
+                    onClick()
+                    true
+                } else {
+                    false
+                }
+            }
             .graphicsLayer {
                 val s = if (isFocused) 1.12f else 1f
                 scaleX = s
@@ -225,13 +231,13 @@ fun SettingsModalDrawer(
     var searchQuery by remember { mutableStateOf("") }
     var searchResults by remember { mutableStateOf<List<PalestinianCity>>(emptyList()) }
     var locationStatus by remember { mutableStateOf("الموقع الحالي: ${config.cityName}") }
-    val closeFocus = remember { FocusRequester() }
+    val firstSectionFocus = remember { FocusRequester() }
     var quranRadios by remember { mutableStateOf<List<QuranRadio>>(emptyList()) }
     var isLoadingRadios by remember { mutableStateOf(false) }
     var selectedSection by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
-        closeFocus.requestFocus()
+        firstSectionFocus.requestFocus()
         if (quranRadios.isEmpty() && !isLoadingRadios) {
             isLoadingRadios = true
             scope.launch {
@@ -249,11 +255,11 @@ fun SettingsModalDrawer(
         BackHandler(onBack = { if (selectedSection != null) selectedSection = null else onDismiss() })
         Box(
             modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.TopStart
+            contentAlignment = Alignment.TopEnd
         ) {
             Surface(
                 modifier = Modifier
-                    .padding(top = 64.dp, start = 24.dp, bottom = 24.dp)
+                    .padding(top = 64.dp, end = 24.dp, bottom = 24.dp)
                     .widthIn(min = 480.dp, max = 520.dp)
                     .fillMaxHeight(),
                 shape = RoundedCornerShape(24.dp),
@@ -271,16 +277,14 @@ fun SettingsModalDrawer(
                             SettingOptionPill("حفظ التغييرات", false) {
                                 onDismiss()
                             }
-                            Box(modifier = Modifier.focusRequester(closeFocus)) {
-                                SettingOptionPill("إغلاق", false, onClick = onDismiss)
-                            }
+                            SettingOptionPill("إغلاق", false, onClick = onDismiss)
                         }
                     }
 
                     Spacer(modifier = Modifier.height(12.dp))
 
                     if (selectedSection == null) {
-                        MainSectionsView(onSectionClick = { name -> selectedSection = name }, modifier = Modifier.weight(1f))
+                        MainSectionsView(onSectionClick = { name -> selectedSection = name }, modifier = Modifier.weight(1f), firstSectionFocus = firstSectionFocus)
                     } else {
                         val section = selectedSection
                         SectionContentView(
@@ -312,7 +316,7 @@ fun SettingsModalDrawer(
 }
 
 @Composable
-fun MainSectionsView(onSectionClick: (String) -> Unit, modifier: Modifier = Modifier) {
+fun MainSectionsView(onSectionClick: (String) -> Unit, modifier: Modifier = Modifier, firstSectionFocus: FocusRequester? = null) {
     val sections = listOf(
         "عام والموقع" to Icons.Default.Settings,
         "المظهر والخلفيات" to Icons.Default.Palette,
@@ -328,25 +332,31 @@ fun MainSectionsView(onSectionClick: (String) -> Unit, modifier: Modifier = Modi
         Spacer(modifier = Modifier.height(20.dp))
         LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             items(sections) { (title, icon) ->
-                val interaction = remember { MutableInteractionSource() }
-                val focused by interaction.collectIsFocusedAsState()
-                var sectionFocused by remember { mutableStateOf(false) }
-                val isSectionFocused = focused || sectionFocused
+                var isSectionFocused by remember { mutableStateOf(false) }
                 val scale = if (isSectionFocused) 1.04f else 1f
+                val focusRequester = if (title == sections.first().first) firstSectionFocus else null
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(72.dp)
                         .focusable()
-                        .onFocusChanged { sectionFocused = it.isFocused }
-                        .clickable(interactionSource = interaction, indication = null) { onSectionClick(title) }
+                        .onFocusChanged { isSectionFocused = it.isFocused }
+                        .onKeyEvent { event ->
+                            if (event.type == KeyEventType.KeyDown && event.key == Key.Enter) {
+                                onSectionClick(title)
+                                true
+                            } else {
+                                false
+                            }
+                        }
                         .graphicsLayer { scaleX = scale; scaleY = scale }
                         .shadow(
                             elevation = if (isSectionFocused) 10.dp else 0.dp,
                             shape = RoundedCornerShape(16.dp),
                             ambientColor = focusBorderGold,
                             spotColor = focusBorderGold
-                        ),
+                        )
+                        .focusRequester(focusRequester ?: FocusRequester()),
                     shape = RoundedCornerShape(16.dp),
                     color = settingsCardBg,
                     border = BorderStroke(
