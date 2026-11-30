@@ -209,7 +209,7 @@ var showSettingsDrawer by remember { mutableStateOf(false) }
     var showUpdateDialog by remember { mutableStateOf(false) }
     var tabCardExpanded by remember { mutableStateOf(false) }
     var showAppMenu by remember { mutableStateOf(false) }
-    var menuApp by remember { mutableStateOf<AppEntry?>(null) }
+    var menuApp by remember { mutableStateOf<TvAppInfo?>(null) }
     var showAllAppsGrid by remember { mutableStateOf(false) }
     var showToolsMenu by remember { mutableStateOf(false) }
 
@@ -982,7 +982,7 @@ AppDockRow(
         }
 
         if (showAdhkarDialog) {
-            AthkarDialog(context, onDismiss = { showAdhkarDialog = false })
+            AthkarDialog(onDismiss = { showAdhkarDialog = false })
         }
 
         if (showQuranDialog) {
