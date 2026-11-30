@@ -1,5 +1,6 @@
 package com.palestine.tvlauncher.ui
 
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
 import androidx.compose.animation.AnimatedVisibility
@@ -110,7 +111,7 @@ private fun TvAppTile(
     onLongClick: (() -> Unit)? = null
 ) {
     val interactionSource = remember { MutableInteractionSource() }
-    var isFocused by interactionSource.collectIsFocusedAsState()
+    var isFocused by remember { mutableStateOf(false) }
     val focusScale by animateFloatAsState(
         targetValue = if (isFocused) 1.07f else 1.0f,
         animationSpec = tween(100),
