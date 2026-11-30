@@ -61,6 +61,9 @@ import com.palestine.tvlauncher.network.LiveFeedState
 import com.palestine.tvlauncher.network.LiveRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import java.util.*
 import java.util.UUID
 
@@ -93,19 +96,11 @@ fun SettingOptionPill(
         selected: Boolean,
         onClick: () -> Unit
     ) {
-        var isFocused by remember { mutableStateOf(false) }
+        val interactionSource = remember { MutableInteractionSource() }
+        val isFocused by interactionSource.collectIsFocusedAsState()
         Surface(
             modifier = Modifier
-                .focusable()
-                .onFocusChanged { isFocused = it.isFocused }
-                .onKeyEvent { event ->
-                    if (event.type == KeyEventType.KeyDown && event.key == Key.Enter) {
-                        onClick()
-                        true
-                    } else {
-                        false
-                    }
-                }
+                .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
                 .graphicsLayer {
                     val s = if (isFocused) 1.04f else 1f
                     scaleX = s
@@ -151,20 +146,12 @@ fun SettingOptionPill(
 
 @Composable
 fun StepButton(symbol: String, onClick: () -> Unit) {
-    var isFocused by remember { mutableStateOf(false) }
+    val interactionSource = remember { MutableInteractionSource() }
+    val isFocused by interactionSource.collectIsFocusedAsState()
     Surface(
         modifier = Modifier
             .size(36.dp)
-            .focusable()
-            .onFocusChanged { isFocused = it.isFocused }
-            .onKeyEvent { event ->
-                if (event.type == KeyEventType.KeyDown && event.key == Key.Enter) {
-                    onClick()
-                    true
-                } else {
-                    false
-                }
-            }
+            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
             .graphicsLayer {
                 val s = if (isFocused) 1.12f else 1f
                 scaleX = s
@@ -237,7 +224,8 @@ fun SettingsModalDrawer(
     var selectedSection by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
-        firstSectionFocus.requestFocus()
+        delay(100)
+        runCatching { firstSectionFocus.requestFocus() }
         if (quranRadios.isEmpty() && !isLoadingRadios) {
             isLoadingRadios = true
             scope.launch {
@@ -332,31 +320,23 @@ fun MainSectionsView(onSectionClick: (String) -> Unit, modifier: Modifier = Modi
         Spacer(modifier = Modifier.height(20.dp))
         LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             items(sections) { (title, icon) ->
-                var isSectionFocused by remember { mutableStateOf(false) }
+                val interactionSource = remember { MutableInteractionSource() }
+                val isSectionFocused by interactionSource.collectIsFocusedAsState()
                 val scale = if (isSectionFocused) 1.04f else 1f
                 val focusRequester = if (title == sections.first().first) firstSectionFocus else null
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(72.dp)
-                        .focusable()
-                        .onFocusChanged { isSectionFocused = it.isFocused }
-                        .onKeyEvent { event ->
-                            if (event.type == KeyEventType.KeyDown && event.key == Key.Enter) {
-                                onSectionClick(title)
-                                true
-                            } else {
-                                false
-                            }
-                        }
+                        .focusRequester(focusRequester ?: FocusRequester())
+                        .clickable(interactionSource = interactionSource, indication = null, onClick = { onSectionClick(title) })
                         .graphicsLayer { scaleX = scale; scaleY = scale }
                         .shadow(
                             elevation = if (isSectionFocused) 10.dp else 0.dp,
                             shape = RoundedCornerShape(16.dp),
                             ambientColor = focusBorderGold,
                             spotColor = focusBorderGold
-                        )
-                        .focusRequester(focusRequester ?: FocusRequester()),
+                        ),
                     shape = RoundedCornerShape(16.dp),
                     color = settingsCardBg,
                     border = BorderStroke(

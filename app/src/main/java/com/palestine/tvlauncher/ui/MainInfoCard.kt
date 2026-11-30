@@ -103,7 +103,9 @@ fun InteractiveTabsCard(
     ) {
         val order = if (expanded) config.expansionTabOrder else config.cardTabOrder
         val visible = if (expanded) config.expansionTabVisible else config.cardTabVisible
-        order.filter { visible.contains(it) }.mapNotNull { key -> tabs.firstOrNull { it.key == key } }
+        val effectiveOrder = if (order.isEmpty()) tabs.map { it.key } else order
+        val effectiveVisible = if (visible.isEmpty()) tabs.map { it.key }.toSet() else visible
+        effectiveOrder.filter { effectiveVisible.contains(it) }.mapNotNull { key -> tabs.firstOrNull { it.key == key } }
     }
     var isExpanded by remember { mutableStateOf(false) }
     var cardHasFocus by remember { mutableStateOf(false) }
@@ -154,7 +156,7 @@ fun InteractiveTabsCard(
 
     LaunchedEffect(expanded) {
         if (expanded) {
-            try { cardFocusRequester.requestFocus() } catch (_: Exception) {}
+            runCatching { cardFocusRequester.requestFocus() }
         }
     }
     if (expanded) {
@@ -227,14 +229,14 @@ fun InteractiveTabsCard(
                     Key.Back -> {
                         if (isCardEntered) {
                             isCardEntered = false
-                            cardFocusRequester.requestFocus()
+                            runCatching { cardFocusRequester.requestFocus() }
                             true
                         } else false
                     }
                     Key.DirectionLeft -> {
                         if (isCardEntered && effectiveTabs.isNotEmpty()) {
                             selectedTab = (selectedTab - 1 + effectiveTabs.size) % effectiveTabs.size
-                            tabFocusRequesters[selectedTab]?.requestFocus()
+                            runCatching { tabFocusRequesters[selectedTab]?.requestFocus() }
                             true
                         } else if (expanded && effectiveTabs.isNotEmpty()) {
                             selectedTab = (selectedTab - 1 + effectiveTabs.size) % effectiveTabs.size
@@ -244,7 +246,7 @@ fun InteractiveTabsCard(
                     Key.DirectionRight -> {
                         if (isCardEntered && effectiveTabs.isNotEmpty()) {
                             selectedTab = (selectedTab + 1) % effectiveTabs.size
-                            tabFocusRequesters[selectedTab]?.requestFocus()
+                            runCatching { tabFocusRequesters[selectedTab]?.requestFocus() }
                             true
                         } else if (expanded && effectiveTabs.isNotEmpty()) {
                             selectedTab = (selectedTab + 1) % effectiveTabs.size
@@ -348,21 +350,21 @@ fun InteractiveTabsCard(
                                                 Key.Back -> {
                                                     if (isCardEntered) {
                                                         isCardEntered = false
-                                                        cardFocusRequester.requestFocus()
+                                                        runCatching { cardFocusRequester.requestFocus() }
                                                         true
                                                     } else false
                                                 }
                                                 Key.DirectionLeft -> {
                                                     if (isCardEntered && effectiveTabs.isNotEmpty()) {
                                                         selectedTab = (selectedTab - 1 + effectiveTabs.size) % effectiveTabs.size
-                                                        tabFocusRequesters[selectedTab]?.requestFocus()
+                                                        runCatching { tabFocusRequesters[selectedTab]?.requestFocus() }
                                                         true
                                                     } else false
                                                 }
                                                 Key.DirectionRight -> {
                                                     if (isCardEntered && effectiveTabs.isNotEmpty()) {
                                                         selectedTab = (selectedTab + 1) % effectiveTabs.size
-                                                        tabFocusRequesters[selectedTab]?.requestFocus()
+                                                        runCatching { tabFocusRequesters[selectedTab]?.requestFocus() }
                                                         true
                                                     } else false
                                                 }
