@@ -191,7 +191,6 @@ private fun TvAppTile(
                         val center = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height / 2f)
                         val paint = androidx.compose.ui.graphics.Paint().apply {
                             color = effectiveGlowColor
-                            style = androidx.compose.ui.graphics.Paint.Style.Fill
                         }
                         drawCircle(effectiveGlowColor, radius = glowRadius, center = center, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 4.dp.toPx()))
                     }
