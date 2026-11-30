@@ -278,6 +278,12 @@ fun AppLongPressMenu(
     var renameFocus by remember { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
 
+    LaunchedEffect(renameFocus) {
+        if (renameFocus) {
+            runCatching { focusRequester.requestFocus() }
+        }
+    }
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -313,11 +319,6 @@ fun AppLongPressMenu(
                         SettingOptionPill("تعديل الاسم", false) {
                             editName = currentName
                             renameFocus = true
-                        }
-                    }
-                    if (renameFocus) {
-                        LaunchedEffect(renameFocus) {
-                            runCatching { focusRequester.requestFocus() }
                         }
                     }
                     if (renameFocus) {
