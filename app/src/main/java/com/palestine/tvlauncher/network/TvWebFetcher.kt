@@ -34,13 +34,13 @@ object TvWebFetcher {
                     super.onPageFinished(view, loadedUrl)
                     contRef?.let { c ->
                         view?.evaluateJavascript(JS_PAGE_TEXT) { raw ->
-                            c.resume(cleanJsString(raw))
+                            c.resume(cleanJsString(raw), onCancellation = null)
                         }
                     }
                 }
                 override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
                     super.onReceivedError(view, request, error)
-                    contRef?.resume(null)
+                    contRef?.resume(null, onCancellation = null)
                 }
             }
         }
