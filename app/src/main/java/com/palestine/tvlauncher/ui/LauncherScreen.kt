@@ -931,11 +931,11 @@ val mediaPlayer = remember { MediaPlayer() }
         }
 
         if (showAdhkarDialog) {
-            AthkarDialog(onDismiss = { showAdhkarDialog = false })
+            AthkarDialog(context, onDismiss = { showAdhkarDialog = false })
         }
 
         if (showQuranDialog) {
-            FullQuranDialog(onDismiss = { showQuranDialog = false })
+            FullQuranDialog(context, onDismiss = { showQuranDialog = false })
         }
 
         if (showUpdateDialog && updateInfo != null) {

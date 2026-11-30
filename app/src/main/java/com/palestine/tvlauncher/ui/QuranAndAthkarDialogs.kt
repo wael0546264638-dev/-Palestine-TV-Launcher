@@ -66,20 +66,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import android.content.Context
 import androidx.compose.ui.platform.LocalDensity
 import com.palestine.tvlauncher.data.PalestineData
+import com.palestine.tvlauncher.network.LiveRepository
 import com.palestine.tvlauncher.network.SurahHeader
 import com.palestine.tvlauncher.network.Verse
 import com.palestine.tvlauncher.network.staticSurahList
-import com.palestine.tvlauncher.network.sslContext
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import org.json.JSONObject
-import java.net.URL
-import javax.net.ssl.HostnameVerifier
-import javax.net.ssl.HttpsURLConnection
 
 private val quranFocusBorder = Color(0xFFFACC15)
 private val quranBgColor = Color(0xFF090D16)
@@ -95,78 +90,6 @@ private val quranTafsirTextColor = Color(0xFF7DD3FC)
 
 private val uthmaniCache = mutableMapOf<Int, List<Verse>>()
 private val tafsirCache = mutableMapOf<Int, Map<Int, String>>()
-
-private suspend fun fetchSurahUthmaniFromAlQuranCloud(surahNumber: Int): List<Verse>? = withContext(Dispatchers.IO) {
-    uthmaniCache[surahNumber]?.let { return@withContext it }
-
-    fun httpGet(urlStr: String): String? = try {
-        val conn = (URL(urlStr).openConnection() as HttpsURLConnection).apply {
-            connectTimeout = 10000
-            readTimeout = 10000
-            instanceFollowRedirects = true
-            sslSocketFactory = sslContext.socketFactory
-            hostnameVerifier = HostnameVerifier { _, _ -> true }
-            setRequestProperty("User-Agent", "Mozilla/5.0")
-            setRequestProperty("Accept", "application/json")
-        }
-        if (conn.responseCode in 200..299) conn.inputStream.bufferedReader().use { it.readText() } else null
-    } catch (_: Exception) {
-        null
-    }
-
-    val raw = httpGet("https://api.alquran.cloud/v1/surah/$surahNumber/quran-uthmani") ?: return@withContext null
-    val json = try { JSONObject(raw) } catch (_: Exception) { return@withContext null }
-    val data = json.getJSONObject("data")
-    val ayahs = data.getJSONArray("ayahs")
-    val surahName = data.optString("name", "")
-
-    val surah3 = "%03d".format(surahNumber)
-    val verses = mutableListOf<Verse>()
-    for (i in 0 until ayahs.length()) {
-        val a = ayahs.getJSONObject(i)
-        val num = a.optInt("numberInSurah", i + 1)
-        var txt = a.optString("text")
-        if (i == 0 && surahNumber != 1 && txt.startsWith("بِسْمِ ٱللَّهِ ٱالرَّحْمَٰنِ ٱالرَّحِيمِ")) {
-            txt = txt.removePrefix("بِسْمِ ٱللَّهِ ٱالرَّحْمَٰنِ ٱالرَّحِيمِ").trim()
-        }
-        val ayah3 = "%03d".format(num)
-        val audioUrl = "https://everyayah.com/data/Al_Afasy_128kbps/$surah3$ayah3.mp3"
-        verses.add(Verse(num, txt, audioUrl, ""))
-    }
-    uthmaniCache[surahNumber] = verses
-    verses
-}
-
-private suspend fun fetchSurahTafsirMuyassar(surahNumber: Int): Map<Int, String> = withContext(Dispatchers.IO) {
-    tafsirCache[surahNumber]?.let { return@withContext it }
-
-    fun httpGet(urlStr: String): String? = try {
-        val conn = (URL(urlStr).openConnection() as HttpsURLConnection).apply {
-            connectTimeout = 10000
-            readTimeout = 10000
-            sslSocketFactory = sslContext.socketFactory
-            hostnameVerifier = HostnameVerifier { _, _ -> true }
-            setRequestProperty("User-Agent", "Mozilla/5.0")
-            setRequestProperty("Accept", "application/json")
-        }
-        if (conn.responseCode in 200..299) conn.inputStream.bufferedReader().use { it.readText() } else null
-    } catch (_: Exception) {
-        null
-    }
-
-    val raw = httpGet("https://api.alquran.cloud/v1/surah/$surahNumber/ar.muyassar") ?: return@withContext emptyMap()
-    val json = try { JSONObject(raw) } catch (_: Exception) { return@withContext emptyMap() }
-    val data = json.getJSONObject("data")
-    val ayahs = data.getJSONArray("ayahs")
-    val map = mutableMapOf<Int, String>()
-    for (i in 0 until ayahs.length()) {
-        val a = ayahs.getJSONObject(i)
-        val num = a.optInt("numberInSurah", i + 1)
-        map[num] = a.optString("text")
-    }
-    tafsirCache[surahNumber] = map
-    map
-}
 
 @Composable
 private fun QuranControlPill(
@@ -203,7 +126,7 @@ private fun QuranControlPill(
 }
 
 @Composable
-fun FullQuranDialog(onDismiss: () -> Unit) {
+fun FullQuranDialog(context: Context, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     var surahs by remember { mutableStateOf<List<SurahHeader>>(staticSurahList) }
     var selectedSurahNum by remember { mutableIntStateOf(1) }
@@ -269,7 +192,7 @@ fun FullQuranDialog(onDismiss: () -> Unit) {
         isLoading = true
         focusedVerseIndex = -1
         stopAudio()
-        val result = fetchSurahUthmaniFromAlQuranCloud(num)
+        val result = LiveRepository.fetchSurahWithAudio(context, num)
         verses = result ?: emptyList()
         isLoading = false
         if (!result.isNullOrEmpty()) {
@@ -277,22 +200,19 @@ fun FullQuranDialog(onDismiss: () -> Unit) {
                 delay(300)
                 runCatching { versesFocus.requestFocus() }
             }
-            if (showTafsir) {
-                scope.launch {
-                    val tafsirMap = fetchSurahTafsirMuyassar(num)
-                    if (tafsirMap.isNotEmpty() && selectedSurahNum == num) {
-                        verses = verses.map { v -> v.copy(tafsir = tafsirMap[v.number] ?: v.tafsir) }
-                    }
-                }
-            }
         }
     }
 
     suspend fun loadTafsirForCurrentSurah() {
         if (showTafsir) {
-            val tafsirMap = fetchSurahTafsirMuyassar(selectedSurahNum)
-            if (tafsirMap.isNotEmpty()) {
-                verses = verses.map { v -> v.copy(tafsir = tafsirMap[v.number] ?: v.tafsir) }
+            scope.launch {
+                val fresh = LiveRepository.fetchSurahWithAudio(context, selectedSurahNum)
+                if (fresh != null) {
+                    val tafsirMap = fresh.associateBy { it.number } { it.tafsir }
+                    if (tafsirMap.isNotEmpty()) {
+                        verses = verses.map { v -> v.copy(tafsir = tafsirMap[v.number] ?: v.tafsir) }
+                    }
+                }
             }
         } else {
             verses = verses.map { v -> v.copy(tafsir = "") }
@@ -339,8 +259,6 @@ fun FullQuranDialog(onDismiss: () -> Unit) {
                         .fillMaxWidth()
                         .height(52.dp)
                         .focusRequester(headerFocus)
-                        .focusable()
-                        .onFocusChanged { }
                         .onKeyEvent {
                             when (it.key) {
                                 Key.DirectionRight -> {
@@ -429,7 +347,7 @@ fun FullQuranDialog(onDismiss: () -> Unit) {
                             .clip(RoundedCornerShape(16.dp)),
                         shape = RoundedCornerShape(16.dp),
                         color = quranSurahListBg,
-                        border = BorderStroke(width = 1.dp, color = quranSurfaceBorder)
+                        border = BorderStroke(width = 3.dp, color = quranFocusBorder)
                     ) {
                         LazyColumn(
                             modifier = Modifier
@@ -461,11 +379,11 @@ fun FullQuranDialog(onDismiss: () -> Unit) {
                                         .onKeyEvent {
                                             when (it.key) {
                                                 Key.DirectionLeft -> {
-                                                    runCatching { headerFocus.requestFocus() }
+                                                    runCatching { versesFocus.requestFocus() }
                                                     true
                                                 }
                                                 Key.DirectionRight -> {
-                                                    runCatching { versesFocus.requestFocus() }
+                                                    runCatching { headerFocus.requestFocus() }
                                                     true
                                                 }
                                                 else -> false
@@ -477,10 +395,7 @@ fun FullQuranDialog(onDismiss: () -> Unit) {
                                         isSelected -> quranTextGold.copy(alpha = 0.2f)
                                         else -> Color.Transparent
                                     },
-                                    border = BorderStroke(
-                                        width = if (surahIsFocused) 3.dp else if (isSelected) 2.dp else 0.dp,
-                                        color = if (surahIsFocused) quranFocusBorder else if (isSelected) quranTextGold.copy(alpha = 0.6f) else Color.Transparent
-                                    )
+                                    border = BorderStroke(width = 3.dp, color = quranFocusBorder)
                                 ) {
                                     Row(
                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -514,7 +429,7 @@ fun FullQuranDialog(onDismiss: () -> Unit) {
                             .clip(RoundedCornerShape(16.dp)),
                         shape = RoundedCornerShape(16.dp),
                         color = quranSurfaceBg,
-                        border = BorderStroke(width = 1.dp, color = quranSurfaceBorder)
+                        border = BorderStroke(width = 3.dp, color = quranFocusBorder)
                     ) {
                         if (isLoading) {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -536,8 +451,6 @@ fun FullQuranDialog(onDismiss: () -> Unit) {
                                     .fillMaxSize()
                                     .padding(16.dp)
                                     .focusRequester(versesFocus)
-                                    .focusable()
-                                    .onFocusChanged { }
                                     .onKeyEvent {
                                         when (it.key) {
                                             Key.DirectionLeft -> {
@@ -579,7 +492,7 @@ fun FullQuranDialog(onDismiss: () -> Unit) {
                                             }
                                             .onKeyEvent {
                                                 when (it.key) {
-                                                    Key.DirectionLeft -> {
+                                                    Key.DirectionRight -> {
                                                         runCatching { surahListFocus.requestFocus() }
                                                         true
                                                     }
@@ -598,14 +511,7 @@ fun FullQuranDialog(onDismiss: () -> Unit) {
                                             focused -> Color.White.copy(alpha = 0.08f)
                                             else -> Color.Transparent
                                         },
-                                        border = BorderStroke(
-                                            width = if (isFocused || isPlaying) 3.dp else if (focused) 2.5.dp else 1.dp,
-                                            color = when {
-                                                isFocused || isPlaying -> quranFocusBorder
-                                                focused -> Color.White.copy(alpha = 0.4f)
-                                                else -> Color.White.copy(alpha = 0.1f)
-                                            }
-                                        )
+                                        border = BorderStroke(width = 3.dp, color = quranFocusBorder)
                                     ) {
                                         Column(
                                             modifier = Modifier.padding(20.dp),

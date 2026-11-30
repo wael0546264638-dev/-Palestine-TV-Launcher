@@ -295,7 +295,7 @@ object LiveRepository {
         }
 
         val fetched = try {
-            val raw = httpGet(MP3QURAN_RADIOS_URL) ?: ""
+            val raw = readSmart(context, MP3QURAN_RADIOS_URL) { httpGet(MP3QURAN_RADIOS_URL) } ?: ""
             if (raw.isNotEmpty()) {
                 val json = JSONObject(raw)
                 val radiosArray = json.optJSONArray("radios") ?: json.optJSONArray("data") ?: JSONArray()
@@ -443,9 +443,10 @@ object LiveRepository {
     }
 
     private suspend fun tryFetchHadith(id: Int): HadithItem? = withContext(Dispatchers.IO) {
+        val ctx = appContext ?: return@withContext null
         val urls = listOf("$HADEETH_ENC_API/$id", "$HADEETH_ENC_PAGE/$id")
         for (url in urls) {
-            val raw = httpGet(url) ?: continue
+            val raw = readSmart(ctx, url) { httpGet(url) } ?: continue
             try {
                 val obj = JSONObject(raw)
                 val text = obj.optString("hadith_arabic")
@@ -499,6 +500,27 @@ object LiveRepository {
         }
     }
 
+    private suspend fun dataFetchMode(context: Context): Int = withContext(Dispatchers.IO) {
+        try { context.dataStore.data.first()[LauncherPreferences.DATA_FETCH_MODE] ?: 0 } catch (_: Exception) { 0 }
+    }
+
+    private suspend fun webFetch(context: Context, url: String): String? = withContext(Dispatchers.Main) {
+        TvWebFetcher.fetch(url, context)
+    }
+
+    private suspend fun readSmart(context: Context, url: String, direct: suspend () -> String?): String? = withContext(Dispatchers.IO) {
+        val mode = dataFetchMode(context)
+        when (mode) {
+            2 -> return@withContext webFetch(context, url)
+            else -> {
+                val directResult = direct()
+                if (directResult != null) return@withContext directResult
+                if (mode == 0) return@withContext webFetch(context, url)
+                null
+            }
+        }
+    }
+
     suspend fun fetchAll114Surahs(): List<SurahHeader> = withContext(Dispatchers.IO) {
         cachedSurahList?.let { return@withContext it }
         cachedSurahList = staticSurahList
@@ -507,15 +529,12 @@ object LiveRepository {
 
     suspend fun fetchFullSurahText(surahNumber: Int): FullSurahContent? = withContext(Dispatchers.IO) {
         cachedSurahTexts[surahNumber]?.let { return@withContext it }
-try {
-            // Try alquran.cloud (Ottoman text) first
-            var raw: String? = null
-            try { raw = httpGet("https://api.alquran.cloud/v1/surah/$surahNumber/quran-uthmani") } catch (_: Exception) { raw = null }
-            // Fast backup: jsdelivr
-            if (raw == null) {
-                try { raw = httpGet("https://cdn.jsdelivr.net/gh/fawazahmed0/quran-api@1/editions/ar/quran-uthmani/$surahNumber.json") } catch (_: Exception) { raw = null }
-            }
-            if (raw == null) return@withContext null
+        val ctx = appContext ?: return@withContext null
+        try {
+            val primaryUrl = "https://api.alquran.cloud/v1/surah/$surahNumber/quran-uthmani"
+            val raw = readSmart(ctx, primaryUrl) {
+                httpGet(primaryUrl) ?: httpGet("https://cdn.jsdelivr.net/gh/fawazahmed0/quran-api@1/editions/ar/quran-uthmani/$surahNumber.json")
+            } ?: return@withContext null
             val data = try { JSONObject(raw).optJSONObject("data") } catch (_: Exception) { null }
             val ayahs = data?.optJSONArray("ayahs") ?: JSONObject(raw).optJSONArray("ayahs")
             val name = data?.optString("name")?.ifBlank { null } ?: JSONObject(raw).optString("name")
@@ -539,10 +558,6 @@ try {
                     sb.append("$txt ﴿${PalestineData.toArabicDigits(num.toString())}﴾ ")
                 }
             }
-            // Fetch tafsir (الميسر) in separate protected request
-            try {
-                httpGet("https://api.alquran.cloud/v1/surah/$surahNumber/ar.muyassar")
-            } catch (_: Exception) { }
             val pageStr = if (firstPage == lastPage) "صفحة ${PalestineData.toArabicDigits(firstPage.toString())}"
             else "صفحة ${PalestineData.toArabicDigits("$firstPage - $lastPage")}"
             val result = FullSurahContent(surahNumber, name ?: "", sb.toString().trim(), pageStr)
@@ -570,8 +585,12 @@ try {
         } catch (_: Exception) { }
 
         try {
-            val uthmaniRaw = try { httpGet("https://alquran.cloud") ?: httpGet("https://api.alquran.cloud/v1/surah/$surahNumber/quran-uthmani") ?: httpGet("https://cdn.jsdelivr.net/gh/fawazahmed0/quran-api@1/editions/ar/quran-uthmani/$surahNumber.json") } catch (_: Exception) { null }
-            val muyassarRaw = try { httpGet("https://alquran.cloud") ?: httpGet("https://api.alquran.cloud/v1/surah/$surahNumber/ar.muyassar") } catch (_: Exception) { null }
+            val uthmaniUrl = "https://api.alquran.cloud/v1/surah/$surahNumber/quran-uthmani"
+            val uthmaniRaw: String? = readSmart(context, uthmaniUrl) {
+                httpGet(uthmaniUrl) ?: httpGet("https://cdn.jsdelivr.net/gh/fawazahmed0/quran-api@1/editions/ar/quran-uthmani/$surahNumber.json")
+            }
+            val muyassarUrl = "https://api.alquran.cloud/v1/surah/$surahNumber/ar.muyassar"
+            val muyassarRaw: String? = readSmart(context, muyassarUrl) { httpGet(muyassarUrl) }
             val uthmaniAyahs = if (uthmaniRaw != null) JSONObject(uthmaniRaw).optJSONObject("data")?.optJSONArray("ayahs") else null
             val muyassarAyahs = if (muyassarRaw != null) JSONObject(muyassarRaw).optJSONObject("data")?.optJSONArray("ayahs") else null
 
@@ -614,7 +633,8 @@ try {
     }
     suspend fun autoDetectLocation(): PalestinianCity? = withContext(Dispatchers.IO) {
         try {
-            val raw = httpGet("https://ipapi.co") ?: return@withContext null
+            val ctx = appContext ?: return@withContext null
+            val raw = readSmart(ctx, "https://ipapi.co") { httpGet("https://ipapi.co") } ?: return@withContext null
             val json = JSONObject(raw)
             val city = json.optString("city").ifBlank { "موقعي الحالي" }
             val country = json.optString("country_name")
@@ -629,8 +649,9 @@ try {
 
     suspend fun searchLocationByName(query: String): List<PalestinianCity> = withContext(Dispatchers.IO) {
         try {
+            val ctx = appContext ?: return@withContext emptyList()
             val encoded = URLEncoder.encode(query.trim(), "UTF-8")
-            val raw = httpGet("https://open-meteo.com")
+            val raw = readSmart(ctx, "https://open-meteo.com") { httpGet("https://open-meteo.com") }
                 ?: return@withContext emptyList()
             val results = JSONObject(raw).optJSONArray("results") ?: return@withContext emptyList()
             val list = mutableListOf<PalestinianCity>()
@@ -654,9 +675,11 @@ try {
 
     suspend fun fetchExactPrayers(lat: Double, lon: Double, timeZoneId: String): PalestineData.PrayerDisplay = withContext(Dispatchers.IO) {
         try {
+            val ctx = appContext ?: return@withContext PalestineData.PrayerDisplay()
             val tz = TimeZone.getTimeZone(timeZoneId)
             val dateStr = SimpleDateFormat("dd-MM-yyyy", Locale.US).apply { timeZone = tz }.format(Date())
-            val raw = httpGet("https://aladhan.com")
+            val url = "https://aladhan.com"
+            val raw = readSmart(ctx, url) { httpGet(url) }
                 ?: return@withContext PalestineData.PrayerDisplay()
             val timings = JSONObject(raw).getJSONObject("data").getJSONObject("timings")
             val fajr = timings.getString("Fajr").take(5)
@@ -715,9 +738,10 @@ try {
     suspend fun fetchCityWeather(lat: Double, lon: Double, timeZoneId: String): Triple<String, String, String>? = withContext(Dispatchers.IO) {
         getCachedWeather(lat, lon, timeZoneId)?.let { return@withContext it }
         try {
+            val ctx = appContext ?: return@withContext null
             val encodedTz = URLEncoder.encode(timeZoneId, "UTF-8")
             val url = "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=temperature_2m&daily=temperature_2m_max,temperature_2m_min&timezone=$encodedTz"
-            val raw = httpGet(url)
+            val raw = readSmart(ctx, url) { httpGet(url) }
                 ?: return@withContext null
             val json = JSONObject(raw)
             val current = json.optJSONObject("current")
@@ -769,8 +793,9 @@ try {
 
     suspend fun fetchCityWeatherDetailed(lat: Double, lon: Double, timeZoneId: String): WeatherDetail? = withContext(Dispatchers.IO) {
         try {
+            val ctx = appContext ?: return@withContext null
             val url = "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=temperature_2m&hourly=temperature_2m,precipitation_probability&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto"
-            val raw = httpGet(url)
+            val raw = readSmart(ctx, url) { httpGet(url) }
                 ?: return@withContext null
             val json = JSONObject(raw)
 
@@ -829,7 +854,8 @@ try {
 
     suspend fun fetchGitHubFeed(): LiveFeedState = withContext(Dispatchers.IO) {
         try {
-            val raw = httpGet("https://githubusercontent.com")
+            val ctx = appContext ?: return@withContext LiveFeedState()
+            val raw = readSmart(ctx, "https://githubusercontent.com") { httpGet("https://githubusercontent.com") }
                 ?: return@withContext LiveFeedState()
             val json = JSONObject(raw)
             val newsArr = json.optJSONArray("news")
@@ -855,7 +881,8 @@ try {
     }
 
     suspend fun fetchNewsArticles(source: NewsSource): List<NewsArticle> = withContext(Dispatchers.IO) {
-        val raw = httpGet(source.url) ?: return@withContext emptyList()
+        val ctx = appContext ?: return@withContext emptyList()
+        val raw = readSmart(ctx, source.url) { httpGet(source.url) } ?: return@withContext emptyList()
         val articles = mutableListOf<NewsArticle>()
         try {
             val factory = XmlPullParserFactory.newInstance()
@@ -894,7 +921,9 @@ try {
     }
 
     suspend fun fetchEspnLeagueTable(league: String = "eng.1"): List<EspnStanding> = withContext(Dispatchers.IO) {
-        val raw = httpGet("https://site.web.api.espn.com/apis/fittwo/v3/sports/soccer/$league/standings") ?: return@withContext emptyList()
+        val ctx = appContext ?: return@withContext emptyList()
+        val url = "https://site.web.api.espn.com/apis/fittwo/v3/sports/soccer/$league/standings"
+        val raw = readSmart(ctx, url) { httpGet(url) } ?: return@withContext emptyList()
         return@withContext try {
             val json = JSONObject(raw)
             val standings = mutableListOf<EspnStanding>()
@@ -930,7 +959,9 @@ try {
     suspend fun fetchEspnTeamMatches(teamId: String): List<EspnMatch> = withContext(Dispatchers.IO) {
         if (teamId.isBlank()) return@withContext emptyList()
         val today = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
-        val raw = httpGet("https://site.web.api.espn.com/apis/fittwo/v3/sports/soccer/eng.1/scoreboard?dates=$today") ?: return@withContext emptyList()
+        val ctx = appContext ?: return@withContext emptyList()
+        val url = "https://site.web.api.espn.com/apis/fittwo/v3/sports/soccer/eng.1/scoreboard?dates=$today"
+        val raw = readSmart(ctx, url) { httpGet(url) } ?: return@withContext emptyList()
         return@withContext try {
             val json = JSONObject(raw)
             val matches = mutableListOf<EspnMatch>()
@@ -976,47 +1007,47 @@ try {
     }
 
     suspend fun fetchInstantPrices(): Map<String, Pair<String, Boolean>> = withContext(Dispatchers.IO) {
-        var symbols: Set<String>
-        try {
-            val ctx = appContext ?: return@withContext emptyMap()
+        val ctx = appContext ?: return@withContext emptyMap()
+        val symbols: Set<String> = try {
             val prefs = ctx.dataStore.data.first()
-            symbols = prefs[LauncherPreferences.TICKER_PAIRS]
+            prefs[LauncherPreferences.TICKER_PAIRS]
                 ?: smartDefaultTickerPairs(prefs[LauncherPreferences.CITY_NAME])
         } catch (_: Exception) {
-            symbols = smartDefaultTickerPairs(null)
+            smartDefaultTickerPairs(null)
         }
-        fetchPricesForSymbols(symbols)
+        fetchPricesForSymbols(ctx, symbols)
     }
 
-    private suspend fun fetchPricesForSymbols(symbols: Set<String>): Map<String, Pair<String, Boolean>> {
+    private suspend fun fetchPricesForSymbols(context: Context, symbols: Set<String>): Map<String, Pair<String, Boolean>> {
         val result = LinkedHashMap<String, Pair<String, Boolean>>()
         if (symbols.isEmpty()) return result
         val cryptoSymbols = symbols.filter { cryptoId(it) != null }
         val otherSymbols = symbols.filter { cryptoId(it) == null }
         if (cryptoSymbols.isNotEmpty()) {
-            try { result.putAll(fetchCryptoPrices(cryptoSymbols)) } catch (_: Exception) { }
+            try { result.putAll(fetchCryptoPrices(context, cryptoSymbols)) } catch (_: Exception) { }
         }
         val goldSilverSymbols = otherSymbols.filter { it.trim().uppercase(Locale.US) in setOf("GOLD", "SILVER") }
         val oilSymbols = otherSymbols.filter { it.trim().uppercase(Locale.US) in setOf("OIL", "BRENT") }
         val fiatSymbols = otherSymbols.filter { it !in goldSilverSymbols && it !in oilSymbols }
         if (goldSilverSymbols.isNotEmpty()) {
-            try { result.putAll(fetchGoldSilverPrices(goldSilverSymbols)) } catch (_: Exception) { }
+            try { result.putAll(fetchGoldSilverPrices(context, goldSilverSymbols)) } catch (_: Exception) { }
         }
         if (fiatSymbols.isNotEmpty()) {
-            try { result.putAll(fetchErApiPrices(fiatSymbols)) } catch (_: Exception) { }
+            try { result.putAll(fetchErApiPrices(context, fiatSymbols)) } catch (_: Exception) { }
         }
         for (symbol in oilSymbols) {
             try {
-                val price = fetchYahooPrice(symbol)
+                val price = fetchYahooPrice(context, symbol)
                 if (price != null) result[symbol] = price
             } catch (_: Exception) { }
         }
         return result
     }
 
-    private suspend fun fetchErApiPrices(symbols: List<String>): Map<String, Pair<String, Boolean>> {
+    private suspend fun fetchErApiPrices(context: Context, symbols: List<String>): Map<String, Pair<String, Boolean>> {
         val out = LinkedHashMap<String, Pair<String, Boolean>>()
-        val raw = httpGet("https://er-api.com/v6/latest/USD") ?: return out
+        val url = "https://er-api.com/v6/latest/USD"
+        val raw = readSmart(context, url) { httpGet(url) } ?: return out
         val rates = JSONObject(raw).optJSONObject("rates") ?: return out
         for (symbol in symbols) {
             val code = symbol.trim().uppercase(Locale.US)
@@ -1026,9 +1057,10 @@ try {
         return out
     }
 
-    private suspend fun fetchGoldSilverPrices(symbols: List<String>): Map<String, Pair<String, Boolean>> {
+    private suspend fun fetchGoldSilverPrices(context: Context, symbols: List<String>): Map<String, Pair<String, Boolean>> {
         val out = LinkedHashMap<String, Pair<String, Boolean>>()
-        val raw = httpGet("https://goldprice.org") ?: return out
+        val url = "https://goldprice.org"
+        val raw = readSmart(context, url) { httpGet(url) } ?: return out
         val items = JSONObject(raw).optJSONArray("items") ?: return out
         if (items.length() == 0) return out
         val item = items.getJSONObject(0)
@@ -1043,11 +1075,11 @@ try {
         return out
     }
 
-    private suspend fun fetchCryptoPrices(symbols: List<String>): Map<String, Pair<String, Boolean>> {
+    private suspend fun fetchCryptoPrices(context: Context, symbols: List<String>): Map<String, Pair<String, Boolean>> {
         val ids = symbols.mapNotNull { cryptoId(it) }.distinct()
         if (ids.isEmpty()) return emptyMap()
         val url = "https://api.coingecko.com/api/v3/simple/price?ids=${ids.joinToString(",")}&vs_currencies=usd&include_24hr_change=true"
-        val raw = httpGet(url) ?: return emptyMap()
+        val raw = readSmart(context, url) { httpGet(url) } ?: return emptyMap()
         val json = JSONObject(raw)
         val out = LinkedHashMap<String, Pair<String, Boolean>>()
         for (symbol in symbols) {
@@ -1060,32 +1092,12 @@ try {
         return out
     }
 
-    private suspend fun fetchYahooPrice(symbol: String): Pair<String, Boolean>? {
+    private suspend fun fetchYahooPrice(context: Context, symbol: String): Pair<String, Boolean>? {
         val yahooSymbol = resolveYahooSymbol(symbol)
         if (yahooSymbol.isBlank()) return null
         val encoded = URLEncoder.encode(yahooSymbol, "UTF-8")
         val url = "https://query1.finance.yahoo.com/v8/finance/chart/$encoded?interval=1d&range=1d"
-        val raw = try {
-            val connection = URL(url).openConnection() as HttpsURLConnection
-            connection.apply {
-                connectTimeout = 15000
-                readTimeout = 15000
-                sslSocketFactory = sslContext.socketFactory
-                hostnameVerifier = javax.net.ssl.HostnameVerifier { _, _ -> true }
-                setRequestProperty("User-Agent", "Mozilla/5.0")
-                setRequestProperty("Accept", "application/json")
-            }
-            if (connection.responseCode in 200..299) {
-                connection.inputStream.bufferedReader().use { it.readText() }
-            } else {
-                System.err.println("HTTP ${connection.responseCode} for $url: ${connection.responseMessage}")
-                null
-            }
-        } catch (e: Exception) {
-            System.err.println("Network error for $url: ${e.message}")
-            null
-        }
-        if (raw == null) return null
+        val raw = readSmart(context, url) { httpGet(url) } ?: return null
         val json = JSONObject(raw)
         val results = json.optJSONArray("result") ?: return null
         if (results.length() == 0) return null
@@ -1162,7 +1174,8 @@ try {
 
     suspend fun checkGitHubUpdate(currentVersion: String): GitHubUpdateInfo? = withContext(Dispatchers.IO) {
         try {
-            val raw = httpGet("https://github.com")
+            val ctx = appContext ?: return@withContext null
+            val raw = readSmart(ctx, "https://github.com") { httpGet("https://github.com") }
                 ?: return@withContext null
             val json = JSONObject(raw)
             val tag = json.optString("tag_name").removePrefix("v")
@@ -1215,7 +1228,9 @@ try {
 
     private suspend fun appendBingWallpapers(sink: MutableList<String>) {
         try {
-            val raw = httpGet("https://www.bing.com/HPImageArchive.aspx?format=js&idx=0&n=8&mkt=en-US") ?: return
+            val ctx = appContext ?: return
+            val bingUrl = "https://www.bing.com/HPImageArchive.aspx?format=js&idx=0&n=8&mkt=en-US"
+            val raw = readSmart(ctx, bingUrl) { httpGet(bingUrl) } ?: return
             val arr = JSONObject(raw).optJSONArray("images") ?: return
             for (i in 0 until arr.length()) {
                 val u = arr.getJSONObject(i).optString("url")
@@ -1230,9 +1245,10 @@ try {
     private suspend fun appendCommonsWallpapers(category: LiveWallpaperCategory, sink: MutableList<String>) {
         val title = category.commonsCategory ?: return
         try {
+            val ctx = appContext ?: return
             val encoded = URLEncoder.encode(title, "UTF-8")
             val api = "https://commons.wikimedia.org/w/api.php?action=query&generator=categorymembers&gcmtitle=$encoded&gcmnamespace=6&gcmlimit=50&prop=imageinfo&iiprop=url&iiurlwidth=1920&format=json"
-            val raw = httpGet(api) ?: return
+            val raw = readSmart(ctx, api) { httpGet(api) } ?: return
             val pages = JSONObject(raw).optJSONObject("query")?.optJSONObject("pages")
             pages?.keys()?.forEach { k ->
                 val ii = pages.optJSONObject(k)?.optJSONArray("imageinfo")
@@ -1245,7 +1261,9 @@ try {
 
     private suspend fun appendRedditWallpapers(sink: MutableList<String>) {
         try {
-            val raw = httpGet("https://www.reddit.com/r/wallpaper/.json?limit=50") ?: return
+            val ctx = appContext ?: return
+            val redditUrl = "https://www.reddit.com/r/wallpaper/.json?limit=50"
+            val raw = readSmart(ctx, redditUrl) { httpGet(redditUrl) } ?: return
             val data = JSONObject(raw).optJSONObject("data") ?: return
             val children = data.optJSONArray("children") ?: return
             for (i in 0 until children.length()) {

@@ -1270,6 +1270,20 @@ fun NewsSourcesSection(
             }
         }
     }
+
+    SettingsCategoryBox("وضع جلب البيانات") {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            SettingOptionPill("الدمج الذكي", config.dataFetchMode == 0) {
+                scope.launch { prefs.updateConfig { it[LauncherPreferences.DATA_FETCH_MODE] = 0 } }
+            }
+            SettingOptionPill("سريع مباشر", config.dataFetchMode == 1) {
+                scope.launch { prefs.updateConfig { it[LauncherPreferences.DATA_FETCH_MODE] = 1 } }
+            }
+            SettingOptionPill("متصفح الويب", config.dataFetchMode == 2) {
+                scope.launch { prefs.updateConfig { it[LauncherPreferences.DATA_FETCH_MODE] = 2 } }
+            }
+        }
+    }
 }
 
 @Composable
