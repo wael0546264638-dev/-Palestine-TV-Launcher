@@ -89,7 +89,7 @@ fun BottomTickerBar(
     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = androidx.compose.foundation.shape.CircleShape,
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
             color = Color(0xCC0B1120)
         ) {
             Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 5.dp)) {
@@ -121,6 +121,7 @@ fun BottomTickerBar(
                     fontSize = barFontSize,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
+                    softWrap = false,
                     overflow = TextOverflow.Clip,
                     modifier = Modifier.graphicsLayer { translationX = scrollX }
                 )
@@ -397,7 +398,7 @@ fun BottomEventsBar(
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(barHeight),
+                .height(34.dp),
             shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
             color = Color.Black.copy(alpha = barOpacity),
             border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.1f))
@@ -405,7 +406,7 @@ fun BottomEventsBar(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {

@@ -660,7 +660,7 @@ val mediaPlayer = remember { MediaPlayer() }
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 26.dp, vertical = 16.dp),
+                    .padding(vertical = 16.dp),
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
                 TopControlBar(

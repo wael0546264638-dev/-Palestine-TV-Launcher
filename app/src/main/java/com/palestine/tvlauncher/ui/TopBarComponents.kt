@@ -60,7 +60,7 @@ fun TopControlBar(
 ) {
     val context = LocalContext.current
     Box(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 26.dp),
         contentAlignment = Alignment.TopCenter
     ) {
         Column(
@@ -104,16 +104,6 @@ fun TopControlBar(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    ToolsMenuButton(
-                        icon = Icons.Default.Apps,
-                        label = "الأدوات",
-                        activeColor = Color(0xFF38BDF8),
-                        isFocusedOverride = false,
-                        onClick = {},
-                        headerOpacity = headerOpacity,
-                        headerFontScale = headerFontScale,
-                        focusRequester = toolsFocusRequester
-                    )
                     TopPillButton(
                         icon = Icons.Default.Settings,
                         label = "الإعدادات",
@@ -123,6 +113,16 @@ fun TopControlBar(
                         headerOpacity = headerOpacity,
                         headerFontScale = headerFontScale,
                         focusRequester = settingsFocusRequester
+                    )
+                    ToolsMenuButton(
+                        icon = Icons.Default.Apps,
+                        label = "الأدوات",
+                        activeColor = Color(0xFF38BDF8),
+                        isFocusedOverride = false,
+                        onClick = {},
+                        headerOpacity = headerOpacity,
+                        headerFontScale = headerFontScale,
+                        focusRequester = toolsFocusRequester
                     )
                     if (config.showTopWifi) {
                         ToolsMenuButton(
@@ -136,18 +136,6 @@ fun TopControlBar(
                             focusRequester = wifiFocusRequester
                         )
                     }
-                    if (config.showTopQuranRadio) {
-                        ToolsMenuButton(
-                            icon = if (isQuranPlaying) Icons.Default.GraphicEq else Icons.Default.Radio,
-                            label = when { isQuranBuffering -> "جاري الاتصال..."; isQuranPlaying -> "إذاعة القرآن"; else -> "إذاعة القرآن" },
-                            activeColor = Color(0xFF38BDF8),
-                            isFocusedOverride = false,
-                            onClick = { onToggleQuran() },
-                            headerOpacity = headerOpacity,
-                            headerFontScale = headerFontScale,
-                            focusRequester = quranFocusRequester
-                        )
-                    }
                     if (config.showTopQuranBook) {
                         ToolsMenuButton(
                             icon = Icons.Default.MenuBook,
@@ -158,6 +146,18 @@ fun TopControlBar(
                             headerOpacity = headerOpacity,
                             headerFontScale = headerFontScale,
                             focusRequester = bookFocusRequester
+                        )
+                    }
+                    if (config.showTopQuranRadio) {
+                        ToolsMenuButton(
+                            icon = if (isQuranPlaying) Icons.Default.GraphicEq else Icons.Default.Radio,
+                            label = when { isQuranBuffering -> "جاري الاتصال..."; isQuranPlaying -> "إذاعة القرآن"; else -> "إذاعة القرآن" },
+                            activeColor = Color(0xFF38BDF8),
+                            isFocusedOverride = false,
+                            onClick = { onToggleQuran() },
+                            headerOpacity = headerOpacity,
+                            headerFontScale = headerFontScale,
+                            focusRequester = quranFocusRequester
                         )
                     }
                     if (config.showTopScreensaver) {
@@ -201,10 +201,8 @@ fun ToolsMenuButton(
         modifier = Modifier
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(CircleShape)
-            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
             .focusRequester(focusRequester ?: remember { FocusRequester() })
-            .focusable()
-            .onFocusChanged { },
+            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick),
         shape = CircleShape,
         color = if (isFocused || isFocusedOverride) activeColor else Color.Black.copy(alpha = headerOpacity),
         border = BorderStroke(
@@ -267,9 +265,8 @@ fun TopPillButton(
         modifier = Modifier
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(CircleShape)
-            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
             .focusRequester(focusRequester ?: remember { FocusRequester() })
-            .focusable(),
+            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick),
         shape = CircleShape,
         color = bgColor,
         border = BorderStroke(
@@ -319,9 +316,8 @@ fun PillActionButton(
         modifier = Modifier
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(CircleShape)
-            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
             .focusRequester(focusRequester ?: remember { FocusRequester() })
-            .focusable(),
+            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick),
         shape = CircleShape,
         color = if (isFocused) Color.White else Color.Black.copy(alpha = headerOpacity),
         border = BorderStroke(
