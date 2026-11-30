@@ -10,6 +10,7 @@ import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.PowerManager
 import android.provider.Settings
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
@@ -211,12 +212,20 @@ fun LauncherScreen() {
 
     // FocusRequesters للواجهة الرئيسية
     val mainFocusRequester = remember { FocusRequester() }
+    val headerFocusRequester = remember { FocusRequester() }
+    val settingsFocusRequester = remember { FocusRequester() }
+    val toolsFocusRequester = remember { FocusRequester() }
+    val wifiFocusRequester = remember { FocusRequester() }
+    val quranFocusRequester = remember { FocusRequester() }
+    val bookFocusRequester = remember { FocusRequester() }
+    val screensaverFocusRequester = remember { FocusRequester() }
     val favoritesFocusRequester = remember { FocusRequester() }
     val gridFocusRequester = remember { FocusRequester() }
+    val dhikrFocusRequester = remember { FocusRequester() }
 
     LaunchedEffect(Unit) {
         delay(150)
-        runCatching { favoritesFocusRequester.requestFocus() }
+        runCatching { mainFocusRequester.requestFocus() }
     }
 
     // تذكير الأذان المرئي قبل الوقت
@@ -672,7 +681,14 @@ val mediaPlayer = remember { MediaPlayer() }
                     onOpenQuranBook = { showQuranDialog = true },
                     onOpenScreensaver = { isScreensaverMode = true },
                     onOpenSettings = { showSettingsDrawer = true },
-                    onTriggerUpdate = { showUpdateDialog = true }
+                    onTriggerUpdate = { showUpdateDialog = true },
+                    headerFocusRequester = headerFocusRequester,
+                    settingsFocusRequester = settingsFocusRequester,
+                    toolsFocusRequester = toolsFocusRequester,
+                    wifiFocusRequester = wifiFocusRequester,
+                    quranFocusRequester = quranFocusRequester,
+                    bookFocusRequester = bookFocusRequester,
+                    screensaverFocusRequester = screensaverFocusRequester
                 )
 
                 Row(
@@ -683,6 +699,7 @@ val mediaPlayer = remember { MediaPlayer() }
                         icon = Icons.Default.Apps,
                         label = if (showAllAppsGrid) "إخفاء التطبيقات" else "التطبيقات",
                         activeColor = Color(0xFF38BDF8),
+                        focusRequester = dhikrFocusRequester,
                         onClick = {
                             if (config.showDeviceGrid) {
                                 showAllAppsGrid = !showAllAppsGrid
@@ -702,7 +719,22 @@ val mediaPlayer = remember { MediaPlayer() }
                         .fillMaxWidth()
                         .padding(vertical = 10.dp)
                         .focusRequester(mainFocusRequester)
-                        .focusable(),
+                        .focusable()
+                        .onKeyEvent { event ->
+                            if (event.type == KeyEventType.KeyDown) {
+                                when (event.key) {
+                                    Key.DirectionUp -> {
+                                        headerFocusRequester.requestFocus()
+                                        true
+                                    }
+                                    Key.DirectionDown -> {
+                                        favoritesFocusRequester.requestFocus()
+                                        true
+                                    }
+                                    else -> false
+                                }
+                            } else false
+                        },
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -763,7 +795,8 @@ val mediaPlayer = remember { MediaPlayer() }
                             PillActionButton(
                                 label = "أذكار الصباح والمساء",
                                 icon = Icons.Default.AutoAwesome,
-                                onClick = { showAdhkarDialog = true }
+                                onClick = { showAdhkarDialog = true },
+                                focusRequester = dhikrFocusRequester
                             )
                             Surface(
                                 shape = CircleShape,
@@ -798,11 +831,21 @@ val mediaPlayer = remember { MediaPlayer() }
                         .focusRequester(favoritesFocusRequester)
                         .focusable()
                         .onKeyEvent { event ->
-                            if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) {
-                                if (config.showDeviceGrid) {
-                                    showAllAppsGrid = true
+                            if (event.type == KeyEventType.KeyDown) {
+                                when (event.key) {
+                                    Key.DirectionUp -> {
+                                        mainFocusRequester.requestFocus()
+                                        true
+                                    }
+                                    Key.DirectionDown -> {
+                                        if (config.showDeviceGrid) {
+                                            showAllAppsGrid = true
+                                            gridFocusRequester.requestFocus()
+                                        }
+                                        true
+                                    }
+                                    else -> false
                                 }
-                                true
                             } else {
                                 false
                             }
@@ -812,12 +855,17 @@ val mediaPlayer = remember { MediaPlayer() }
                 )
 
                 if (showAllAppsGrid && installedApps.isNotEmpty()) {
+                    BackHandler(enabled = showAllAppsGrid) {
+                        showAllAppsGrid = false
+                        favoritesFocusRequester.requestFocus()
+                    }
                     DeviceAppsGrid(
                         apps = orderedApps,
                         config = config,
                         onLaunchApp = { app -> try { AppManager.launchApp(context, app.packageName) } catch (_: Exception) {} },
                         onLongPress = { app -> menuApp = app; showAppMenu = true },
-                        focusRequester = gridFocusRequester
+                        focusRequester = gridFocusRequester,
+                        onBack = { showAllAppsGrid = false; favoritesFocusRequester.requestFocus() }
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                 }

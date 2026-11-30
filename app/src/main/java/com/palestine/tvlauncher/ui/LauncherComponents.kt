@@ -35,6 +35,10 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -103,14 +107,14 @@ private fun TvAppTile(
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
     val focusScale by animateFloatAsState(
-        targetValue = if (isFocused) config.appFocusScaleFactor else 1.0f,
-        animationSpec = tween(70),
+        targetValue = if (isFocused) 1.07f else 1.0f,
+        animationSpec = tween(100),
         label = "app_tile_scale"
     )
     val (baseW, baseH) = when (config.appIconSize) {
-        0 -> 96f to 60f   // صغير
-        2 -> 140f to 90f  // كبير
-        else -> 116f to 74f // متوسط
+        0 -> 96f to 60f
+        2 -> 140f to 90f
+        else -> 116f to 74f
     }
     val tileW = (baseW * config.appBaseScale).dp
     val tileH = (baseH * config.appBaseScale).dp
@@ -120,6 +124,10 @@ private fun TvAppTile(
         else -> RoundedCornerShape(config.appCornerRadiusPercent.dp)
     }
     val glowAlpha = config.appFocusGlowIntensity.coerceIn(0f, 1f)
+    val dynamicGlowColor = app.dominantColor.copy(alpha = glowAlpha)
+    val configGlowColor = Color(config.appFocusGlowColor).copy(alpha = glowAlpha)
+    val effectiveGlowColor = if (config.focusGlowEnabled) dynamicGlowColor else configGlowColor
+    val effectiveBorderColor = if (config.focusGlowEnabled) app.dominantColor else Color(config.focusBorderColor)
 
     val cachedBitmap: ImageBitmap? = remember(app.packageName) {
         try {
@@ -133,15 +141,30 @@ private fun TvAppTile(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
             .width(tileW)
+            .focusable()
+            .onFocusChanged { isFocused = it.isFocused }
             .graphicsLayer {
                 scaleX = focusScale
                 scaleY = focusScale
                 if (isFocused) {
-                    shadowElevation = 14.dp.toPx() * glowAlpha
-                    spotShadowColor = Color(config.appFocusGlowColor).copy(alpha = glowAlpha)
+                    shadowElevation = 18.dp.toPx() * glowAlpha
+                    spotShadowColor = effectiveGlowColor
                 }
             }
-            .combinedClickable(interactionSource = interactionSource, indication = null, onClick = onClick, onLongClick = onLongClick)
+            .combinedClickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick,
+                onLongClick = onLongClick
+            )
+            .onKeyEvent { event ->
+                if (event.type == KeyEventType.KeyDown && (event.key == Key.DirectionCenter || event.key == Key.Enter)) {
+                    onClick()
+                    true
+                } else {
+                    false
+                }
+            }
     ) {
         Box(
             modifier = Modifier
@@ -154,9 +177,20 @@ private fun TvAppTile(
                 )
                 .border(
                     width = if (isFocused) 2.5.dp else 1.dp,
-                    color = if (isFocused) Color.White else Color.White.copy(alpha = 0.2f),
+                    color = if (isFocused) effectiveBorderColor else Color.White.copy(alpha = 0.2f),
                     shape = shape
-                ),
+                )
+                .drawBehind {
+                    if (isFocused && config.focusGlowEnabled) {
+                        val glowRadius = size.minDimension / 2f + 12.dp.toPx()
+                        val center = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height / 2f)
+                        val paint = androidx.compose.ui.graphics.Paint().apply {
+                            color = effectiveGlowColor
+                            style = androidx.compose.ui.graphics.Paint.Style.Fill
+                        }
+                        drawCircle(effectiveGlowColor, radius = glowRadius, center = center, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 4.dp.toPx()))
+                    }
+                },
             contentAlignment = Alignment.Center
         ) {
             if (cachedBitmap != null) {
@@ -189,7 +223,8 @@ fun DeviceAppsGrid(
     onLaunchApp: (TvAppInfo) -> Unit,
     onLongPress: (TvAppInfo) -> Unit,
     columns: Int = 5,
-    focusRequester: FocusRequester? = null
+    focusRequester: FocusRequester? = null,
+    onBack: (() -> Unit)? = null
 ) {
     LazyVerticalGrid(
         columns = GridCells.Fixed(columns),
@@ -197,7 +232,15 @@ fun DeviceAppsGrid(
             .fillMaxWidth()
             .height(500.dp)
             .focusRequester(focusRequester ?: remember { FocusRequester() })
-            .focusable(),
+            .focusable()
+            .onKeyEvent { event ->
+                if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionUp) {
+                    onBack?.invoke()
+                    true
+                } else {
+                    false
+                }
+            },
         verticalArrangement = Arrangement.spacedBy(14.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {

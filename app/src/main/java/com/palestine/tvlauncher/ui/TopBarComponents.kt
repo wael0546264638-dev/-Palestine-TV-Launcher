@@ -15,11 +15,16 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -42,7 +47,14 @@ fun TopControlBar(
     onOpenSettings: () -> Unit,
     onTriggerUpdate: () -> Unit,
     headerOpacity: Float = 0.55f,
-    headerFontScale: Float = 1.0f
+    headerFontScale: Float = 1.0f,
+    headerFocusRequester: FocusRequester? = null,
+    settingsFocusRequester: FocusRequester? = null,
+    toolsFocusRequester: FocusRequester? = null,
+    wifiFocusRequester: FocusRequester? = null,
+    quranFocusRequester: FocusRequester? = null,
+    bookFocusRequester: FocusRequester? = null,
+    screensaverFocusRequester: FocusRequester? = null
 ) {
     val context = LocalContext.current
     Box(
@@ -54,7 +66,18 @@ fun TopControlBar(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(headerFocusRequester)
+                    .focusable()
+                    .onPreviewKeyEvent { event ->
+                        if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) {
+                            // Will be handled by parent to move focus down
+                            false
+                        } else {
+                            false
+                        }
+                    },
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -79,14 +102,15 @@ fun TopControlBar(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    TopPillButton(
+                    ToolsMenuButton(
                         icon = Icons.Default.Apps,
                         label = "الأدوات",
                         activeColor = Color(0xFF38BDF8),
-                        isHighlighted = false,
+                        isFocusedOverride = false,
                         onClick = {},
                         headerOpacity = headerOpacity,
-                        headerFontScale = headerFontScale
+                        headerFontScale = headerFontScale,
+                        focusRequester = toolsFocusRequester
                     )
                     TopPillButton(
                         icon = Icons.Default.Settings,
@@ -95,16 +119,19 @@ fun TopControlBar(
                         isHighlighted = false,
                         onClick = onOpenSettings,
                         headerOpacity = headerOpacity,
-                        headerFontScale = headerFontScale
+                        headerFontScale = headerFontScale,
+                        focusRequester = settingsFocusRequester
                     )
                     if (config.showTopWifi) {
                         ToolsMenuButton(
                             icon = if (isWifiConnected) Icons.Default.Wifi else Icons.Default.WifiOff,
                             label = if (isWifiConnected) "متصل" else "غير متصل",
                             activeColor = Color(0xFF34D399),
+                            isFocusedOverride = false,
                             onClick = { onOpenWifi() },
                             headerOpacity = headerOpacity,
-                            headerFontScale = headerFontScale
+                            headerFontScale = headerFontScale,
+                            focusRequester = wifiFocusRequester
                         )
                     }
                     if (config.showTopQuranRadio) {
@@ -112,9 +139,11 @@ fun TopControlBar(
                             icon = if (isQuranPlaying) Icons.Default.GraphicEq else Icons.Default.Radio,
                             label = when { isQuranBuffering -> "جاري الاتصال..."; isQuranPlaying -> "إذاعة القرآن"; else -> "إذاعة القرآن" },
                             activeColor = Color(0xFF38BDF8),
+                            isFocusedOverride = false,
                             onClick = { onToggleQuran() },
                             headerOpacity = headerOpacity,
-                            headerFontScale = headerFontScale
+                            headerFontScale = headerFontScale,
+                            focusRequester = quranFocusRequester
                         )
                     }
                     if (config.showTopQuranBook) {
@@ -122,9 +151,11 @@ fun TopControlBar(
                             icon = Icons.Default.MenuBook,
                             label = "المصحف الشريف",
                             activeColor = Color(0xFF8B5CF6),
+                            isFocusedOverride = false,
                             onClick = { onOpenQuranBook() },
                             headerOpacity = headerOpacity,
-                            headerFontScale = headerFontScale
+                            headerFontScale = headerFontScale,
+                            focusRequester = bookFocusRequester
                         )
                     }
                     if (config.showTopScreensaver) {
@@ -132,9 +163,11 @@ fun TopControlBar(
                             icon = Icons.Default.Bedtime,
                             label = "شاشة التوقف",
                             activeColor = Color(0xFFF59E0B),
+                            isFocusedOverride = false,
                             onClick = { onOpenScreensaver() },
                             headerOpacity = headerOpacity,
-                            headerFontScale = headerFontScale
+                            headerFontScale = headerFontScale,
+                            focusRequester = screensaverFocusRequester
                         )
                     }
                 }
@@ -148,14 +181,16 @@ fun ToolsMenuButton(
     icon: ImageVector,
     label: String,
     activeColor: Color,
+    isFocusedOverride: Boolean = false,
     onClick: () -> Unit,
     headerOpacity: Float = 0.55f,
-    headerFontScale: Float = 1.0f
+    headerFontScale: Float = 1.0f,
+    focusRequester: FocusRequester? = null
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (isFocused) 1.04f else 1f,
+        targetValue = if (isFocused || isFocusedOverride) 1.04f else 1f,
         animationSpec = tween(70),
         label = "tool_menu_scale"
     )
@@ -165,12 +200,14 @@ fun ToolsMenuButton(
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(CircleShape)
             .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
-            .onFocusChanged {},
+            .focusRequester(focusRequester ?: remember { FocusRequester() })
+            .focusable()
+            .onFocusChanged { },
         shape = CircleShape,
-        color = if (isFocused) activeColor else Color.Black.copy(alpha = headerOpacity),
+        color = if (isFocused || isFocusedOverride) activeColor else Color.Black.copy(alpha = headerOpacity),
         border = BorderStroke(
-            width = if (isFocused) 3.dp else 1.dp,
-            color = if (isFocused) Color(0xFFFACC15) else activeColor.copy(alpha = 0.5f)
+            width = if (isFocused || isFocusedOverride) 3.dp else 1.dp,
+            color = if (isFocused || isFocusedOverride) Color(0xFFFACC15) else activeColor.copy(alpha = 0.5f)
         )
     ) {
         Row(
@@ -181,14 +218,14 @@ fun ToolsMenuButton(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = if (isFocused) Color.Black else activeColor,
+                tint = if (isFocused || isFocusedOverride) Color.Black else activeColor,
                 modifier = Modifier.size(18.dp)
             )
             Text(
                 text = label,
-                color = if (isFocused) Color.Black else Color.White,
+                color = if (isFocused || isFocusedOverride) Color.Black else Color.White,
                 fontSize = (13.sp * headerFontScale),
-                fontWeight = if (isFocused) FontWeight.Bold else FontWeight.Medium
+                fontWeight = if (isFocused || isFocusedOverride) FontWeight.Bold else FontWeight.Medium
             )
         }
     }
@@ -202,7 +239,8 @@ fun TopPillButton(
     isHighlighted: Boolean = false,
     onClick: () -> Unit,
     headerOpacity: Float = 0.55f,
-    headerFontScale: Float = 1.0f
+    headerFontScale: Float = 1.0f,
+    focusRequester: FocusRequester? = null
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
@@ -227,7 +265,9 @@ fun TopPillButton(
         modifier = Modifier
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(CircleShape)
-            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick),
+            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
+            .focusRequester(focusRequester ?: remember { FocusRequester() })
+            .focusable(),
         shape = CircleShape,
         color = bgColor,
         border = BorderStroke(
@@ -262,7 +302,8 @@ fun PillActionButton(
     icon: ImageVector,
     onClick: () -> Unit,
     headerOpacity: Float = 0.55f,
-    headerFontScale: Float = 1.0f
+    headerFontScale: Float = 1.0f,
+    focusRequester: FocusRequester? = null
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
@@ -276,7 +317,9 @@ fun PillActionButton(
         modifier = Modifier
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(CircleShape)
-            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick),
+            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
+            .focusRequester(focusRequester ?: remember { FocusRequester() })
+            .focusable(),
         shape = CircleShape,
         color = if (isFocused) Color.White else Color.Black.copy(alpha = headerOpacity),
         border = BorderStroke(
