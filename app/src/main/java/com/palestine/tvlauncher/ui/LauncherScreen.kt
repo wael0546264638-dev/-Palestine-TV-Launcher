@@ -96,7 +96,7 @@ private fun isAnyPrayerAtTime(nowMins: Int, prayers: List<Pair<String, String>>)
 }
 
 @Composable
-fun ArabicClockDisplay(timeZoneId: String, clockStyle: Int) {
+fun ArabicClockDisplay(timeZoneId: String, clockStyle: Int, modifier: Modifier = Modifier) {
     var timeMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
     LaunchedEffect(Unit) {
@@ -123,55 +123,57 @@ fun ArabicClockDisplay(timeZoneId: String, clockStyle: Int) {
         if (cal.get(Calendar.AM_PM) == Calendar.AM) "ص" else "م"
     }
 
-    when (clockStyle) {
-        1 -> Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = Color.Black.copy(alpha = 0.55f),
-            border = BorderStroke(1.5.dp, Color(0xFF38BDF8).copy(alpha = 0.45f))
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.Bottom
+    Box(modifier = modifier) {
+        when (clockStyle) {
+            1 -> Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = Color.Black.copy(alpha = 0.55f),
+                border = BorderStroke(1.5.dp, Color(0xFF38BDF8).copy(alpha = 0.45f))
             ) {
-                Text(hhmm, fontSize = 66.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                Row(
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.Bottom
+                ) {
+                    Text(hhmm, fontSize = 66.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Column(modifier = Modifier.padding(bottom = 10.dp)) {
+                        Text(ss, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color(0xFF38BDF8))
+                        Text(amPm, fontSize = 16.sp, color = Color(0xFFFBBF24))
+                    }
+                }
+            }
+            2 -> {
+                val sec = cal.get(Calendar.SECOND)
+                val min = cal.get(Calendar.MINUTE)
+                val hr = cal.get(Calendar.HOUR)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Canvas(modifier = Modifier.size(116.dp)) {
+                        val r = size.minDimension / 2f
+                        val center = Offset(r, r)
+                        drawCircle(Color.Black.copy(alpha = 0.5f), radius = r)
+                        drawCircle(Color(0xFF38BDF8), radius = r, style = Stroke(width = 3.dp.toPx()))
+                        val hrAngle = Math.toRadians(((hr + min / 60f) * 30f - 90f).toDouble())
+                        val minAngle = Math.toRadians((min * 6f - 90f).toDouble())
+                        val secAngle = Math.toRadians((sec * 6f - 90f).toDouble())
+                        drawLine(Color.White, center, Offset(center.x + (r * 0.5f * cos(hrAngle)).toFloat(), center.y + (r * 0.5f * sin(hrAngle)).toFloat()), strokeWidth = 4.dp.toPx(), cap = StrokeCap.Round)
+                        drawLine(Color(0xFFE2E8F0), center, Offset(center.x + (r * 0.72f * cos(minAngle)).toFloat(), center.y + (r * 0.72f * sin(minAngle)).toFloat()), strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
+                        drawLine(Color(0xFFFBBF24), center, Offset(center.x + (r * 0.82f * cos(secAngle)).toFloat(), center.y + (r * 0.82f * sin(secAngle)).toFloat()), strokeWidth = 1.5.dp.toPx(), cap = StrokeCap.Round)
+                    }
+                    Text(hhmm, fontSize = 54.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                }
+            }
+            3 -> Column(horizontalAlignment = Alignment.End) {
+                val parts = hhmm.split(":")
+                Text(parts.getOrElse(0) { "١٢" }, fontSize = 68.sp, fontWeight = FontWeight.ExtraBold, color = Color.White, lineHeight = 66.sp)
+                Text(parts.getOrElse(1) { "٠٠" }, fontSize = 68.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF38BDF8), lineHeight = 66.sp)
+            }
+            else -> Row(verticalAlignment = Alignment.Bottom) {
+                Text(hhmm, fontSize = 74.sp, fontWeight = FontWeight.Bold, color = Color.White, letterSpacing = (-1).sp)
                 Spacer(modifier = Modifier.width(8.dp))
-                Column(modifier = Modifier.padding(bottom = 10.dp)) {
+                Column(modifier = Modifier.padding(bottom = 12.dp)) {
                     Text(ss, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color(0xFF38BDF8))
-                    Text(amPm, fontSize = 16.sp, color = Color(0xFFFBBF24))
+                    Text(amPm, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFFBBF24))
                 }
-            }
-        }
-        2 -> {
-            val sec = cal.get(Calendar.SECOND)
-            val min = cal.get(Calendar.MINUTE)
-            val hr = cal.get(Calendar.HOUR)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Canvas(modifier = Modifier.size(116.dp)) {
-                    val r = size.minDimension / 2f
-                    val center = Offset(r, r)
-                    drawCircle(Color.Black.copy(alpha = 0.5f), radius = r)
-                    drawCircle(Color(0xFF38BDF8), radius = r, style = Stroke(width = 3.dp.toPx()))
-                    val hrAngle = Math.toRadians(((hr + min / 60f) * 30f - 90f).toDouble())
-                    val minAngle = Math.toRadians((min * 6f - 90f).toDouble())
-                    val secAngle = Math.toRadians((sec * 6f - 90f).toDouble())
-                    drawLine(Color.White, center, Offset(center.x + (r * 0.5f * cos(hrAngle)).toFloat(), center.y + (r * 0.5f * sin(hrAngle)).toFloat()), strokeWidth = 4.dp.toPx(), cap = StrokeCap.Round)
-                    drawLine(Color(0xFFE2E8F0), center, Offset(center.x + (r * 0.72f * cos(minAngle)).toFloat(), center.y + (r * 0.72f * sin(minAngle)).toFloat()), strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
-                    drawLine(Color(0xFFFBBF24), center, Offset(center.x + (r * 0.82f * cos(secAngle)).toFloat(), center.y + (r * 0.82f * sin(secAngle)).toFloat()), strokeWidth = 1.5.dp.toPx(), cap = StrokeCap.Round)
-                }
-                Text(hhmm, fontSize = 54.sp, fontWeight = FontWeight.Bold, color = Color.White)
-            }
-        }
-        3 -> Column(horizontalAlignment = Alignment.End) {
-            val parts = hhmm.split(":")
-            Text(parts.getOrElse(0) { "١٢" }, fontSize = 68.sp, fontWeight = FontWeight.ExtraBold, color = Color.White, lineHeight = 66.sp)
-            Text(parts.getOrElse(1) { "٠٠" }, fontSize = 68.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF38BDF8), lineHeight = 66.sp)
-        }
-        else -> Row(verticalAlignment = Alignment.Bottom) {
-            Text(hhmm, fontSize = 74.sp, fontWeight = FontWeight.Bold, color = Color.White, letterSpacing = (-1).sp)
-            Spacer(modifier = Modifier.width(8.dp))
-            Column(modifier = Modifier.padding(bottom = 12.dp)) {
-                Text(ss, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color(0xFF38BDF8))
-                Text(amPm, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFFBBF24))
             }
         }
     }
@@ -201,14 +203,14 @@ fun LauncherScreen() {
     var isScreensaverMode by remember { mutableStateOf(false) }
     var isScreensaverEditMode by remember { mutableStateOf(false) }
     var isLiveEditMode by remember { mutableStateOf(false) }
-    var showSettingsDrawer by remember { mutableStateOf(false) }
+var showSettingsDrawer by remember { mutableStateOf(false) }
     var showAdhkarDialog by remember { mutableStateOf(false) }
     var showQuranDialog by remember { mutableStateOf(false) }
     var showUpdateDialog by remember { mutableStateOf(false) }
     var tabCardExpanded by remember { mutableStateOf(false) }
     var showAppMenu by remember { mutableStateOf(false) }
-    var menuApp by remember { mutableStateOf<TvAppInfo?>(null) }
     var showAllAppsGrid by remember { mutableStateOf(false) }
+    var showToolsMenu by remember { mutableStateOf(false) }
 
     // FocusRequesters للواجهة الرئيسية
     val mainFocusRequester = remember { FocusRequester() }
@@ -683,6 +685,7 @@ val mediaPlayer = remember { MediaPlayer() }
                     onOpenScreensaver = { isScreensaverMode = true },
                     onOpenSettings = { showSettingsDrawer = true },
                     onTriggerUpdate = { showUpdateDialog = true },
+                    onToggleTools = { showToolsMenu = true },
                     headerFocusRequester = headerFocusRequester,
                     settingsFocusRequester = settingsFocusRequester,
                     toolsFocusRequester = toolsFocusRequester,
@@ -691,6 +694,34 @@ val mediaPlayer = remember { MediaPlayer() }
                     bookFocusRequester = bookFocusRequester,
                     screensaverFocusRequester = screensaverFocusRequester
                 )
+
+                if (showToolsMenu) {
+                    ToolsDropdownMenu(
+                        isWifiConnected = isWifiConnected,
+                        isQuranPlaying = isQuranPlaying,
+                        isQuranBuffering = isQuranBuffering,
+                        config = config,
+                        onOpenWifi = { try { context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) } catch (_: Exception) {} },
+                        onOpenQuranBook = { showQuranDialog = true },
+                        onToggleQuran = {
+                            if (isQuranPlaying || isQuranBuffering) {
+                                manualQuranOverride = false
+                                stopQuranStream()
+                            } else {
+                                manualQuranOverride = true
+                                startQuranStream(getQuranStreamUrls(config.quranStreamUrl))
+                            }
+                        },
+                        onOpenScreensaver = { isScreensaverMode = true },
+                        headerOpacity = 0.55f,
+                        headerFontScale = 1.0f,
+                        wifiFocusRequester = wifiFocusRequester,
+                        bookFocusRequester = bookFocusRequester,
+                        quranFocusRequester = quranFocusRequester,
+                        screensaverFocusRequester = screensaverFocusRequester,
+                        onDismiss = { showToolsMenu = false }
+                    )
+                }
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -714,7 +745,7 @@ val mediaPlayer = remember { MediaPlayer() }
                     )
                 }
 
-                Row(
+Row(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
@@ -731,8 +762,16 @@ val mediaPlayer = remember { MediaPlayer() }
                                          runCatching { favoritesFocusRequester.requestFocus() }
                                          true
                                     }
-                                    else -> false
-                                }
+                                     Key.DirectionLeft -> {
+                                         runCatching { settingsFocusRequester.requestFocus() }
+                                         true
+                                     }
+                                     Key.DirectionRight -> {
+                                         runCatching { toolsFocusRequester.requestFocus() }
+                                         true
+                                     }
+                                     else -> false
+                                 }
                             } else false
                         },
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -773,7 +812,7 @@ val mediaPlayer = remember { MediaPlayer() }
                             },
                         horizontalAlignment = Alignment.End
                     ) {
-                        ArabicClockDisplay(timeZoneId = config.cityTimeZone, clockStyle = config.clockStyle)
+                        ArabicClockDisplay(timeZoneId = config.cityTimeZone, clockStyle = config.clockStyle, modifier = Modifier.padding(start = 24.dp))
                         val dateString = when (config.dateDisplayMode) {
                             0 -> "$hijriDate  |  $gregorianDate"
                             1 -> hijriDate
@@ -820,7 +859,7 @@ val mediaPlayer = remember { MediaPlayer() }
                     }
                 }
 
-                AppDockRow(
+AppDockRow(
                     apps = orderedApps,
                     config = config,
                     modifier = Modifier
@@ -842,8 +881,16 @@ val mediaPlayer = remember { MediaPlayer() }
                                          }
                                          true
                                     }
-                                    else -> false
-                                }
+                                     Key.DirectionLeft -> {
+                                         runCatching { dhikrFocusRequester.requestFocus() }
+                                         true
+                                     }
+                                     Key.DirectionRight -> {
+                                         runCatching { toolsFocusRequester.requestFocus() }
+                                         true
+                                     }
+                                     else -> false
+                                 }
                             } else {
                                 false
                             }
@@ -856,6 +903,9 @@ val mediaPlayer = remember { MediaPlayer() }
                     BackHandler(enabled = showAllAppsGrid) {
                         showAllAppsGrid = false
                         runCatching { favoritesFocusRequester.requestFocus() }
+                    }
+                    BackHandler(enabled = showToolsMenu) {
+                        showToolsMenu = false
                     }
                     DeviceAppsGrid(
                         apps = orderedApps,

@@ -214,7 +214,12 @@ fun InteractiveTabsCard(
 
     Surface(
         modifier = modifier
-            .onFocusChanged { cardHasFocus = it.hasFocus }
+            .onFocusChanged { focusChange ->
+                cardHasFocus = focusChange.hasFocus
+                if (!focusChange.hasFocus && isCardEntered) {
+                    isCardEntered = false
+                }
+            }
             .focusRequester(cardFocusRequester)
             .focusable()
             .onPreviewKeyEvent { event ->
@@ -224,6 +229,9 @@ fun InteractiveTabsCard(
                         if (!isCardEntered && !expanded && effectiveTabs.isNotEmpty()) {
                             isCardEntered = true
                             true
+                        } else if (isCardEntered && !expanded && effectiveTabs.isNotEmpty()) {
+                            onExpand(true)
+                            true
                         } else false
                     }
                     Key.Back -> {
@@ -231,25 +239,28 @@ fun InteractiveTabsCard(
                             isCardEntered = false
                             runCatching { cardFocusRequester.requestFocus() }
                             true
+                        } else if (expanded) {
+                            onExpand(false)
+                            true
                         } else false
                     }
                     Key.DirectionLeft -> {
                         if (isCardEntered && effectiveTabs.isNotEmpty()) {
-                            selectedTab = (selectedTab - 1 + effectiveTabs.size) % effectiveTabs.size
+                            selectedTab = (selectedTab + 1) % effectiveTabs.size
                             runCatching { tabFocusRequesters[selectedTab]?.requestFocus() }
                             true
                         } else if (expanded && effectiveTabs.isNotEmpty()) {
-                            selectedTab = (selectedTab - 1 + effectiveTabs.size) % effectiveTabs.size
+                            selectedTab = (selectedTab + 1) % effectiveTabs.size
                             true
                         } else false
                     }
                     Key.DirectionRight -> {
                         if (isCardEntered && effectiveTabs.isNotEmpty()) {
-                            selectedTab = (selectedTab + 1) % effectiveTabs.size
+                            selectedTab = (selectedTab - 1 + effectiveTabs.size) % effectiveTabs.size
                             runCatching { tabFocusRequesters[selectedTab]?.requestFocus() }
                             true
                         } else if (expanded && effectiveTabs.isNotEmpty()) {
-                            selectedTab = (selectedTab + 1) % effectiveTabs.size
+                            selectedTab = (selectedTab - 1 + effectiveTabs.size) % effectiveTabs.size
                             true
                         } else false
                     }
@@ -281,7 +292,7 @@ fun InteractiveTabsCard(
                     border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f))
                 ) {
                     Text(
-                        text = "◀ ▶ للتبديل  •  ▲ ▼ للتنقل  •  OK للاختيار  •  رجوع للعودة",
+                        text = "▶ ◀ للتبديل  •  ▲ ▼ للتنقل  •  OK للفتح  •  رجوع للخروج",
                         color = Color(0xFFE2E8F0),
                         fontSize = 13.sp,
                         textAlign = TextAlign.Center,
@@ -343,7 +354,7 @@ fun InteractiveTabsCard(
                                             when (event.key) {
                                                 Key.DirectionCenter, Key.Enter -> {
                                                     if (isCardEntered) {
-                                                        onExpandTab(idx)
+                                                        onExpand(true)
                                                         true
                                                     } else false
                                                 }
@@ -356,14 +367,14 @@ fun InteractiveTabsCard(
                                                 }
                                                 Key.DirectionLeft -> {
                                                     if (isCardEntered && effectiveTabs.isNotEmpty()) {
-                                                        selectedTab = (selectedTab - 1 + effectiveTabs.size) % effectiveTabs.size
+                                                        selectedTab = (selectedTab + 1) % effectiveTabs.size
                                                         runCatching { tabFocusRequesters[selectedTab]?.requestFocus() }
                                                         true
                                                     } else false
                                                 }
                                                 Key.DirectionRight -> {
                                                     if (isCardEntered && effectiveTabs.isNotEmpty()) {
-                                                        selectedTab = (selectedTab + 1) % effectiveTabs.size
+                                                        selectedTab = (selectedTab - 1 + effectiveTabs.size) % effectiveTabs.size
                                                         runCatching { tabFocusRequesters[selectedTab]?.requestFocus() }
                                                         true
                                                     } else false

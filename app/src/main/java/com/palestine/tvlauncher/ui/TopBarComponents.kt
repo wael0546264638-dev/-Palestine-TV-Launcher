@@ -48,6 +48,7 @@ fun TopControlBar(
     onOpenScreensaver: () -> Unit,
     onOpenSettings: () -> Unit,
     onTriggerUpdate: () -> Unit,
+    onToggleTools: () -> Unit,
     headerOpacity: Float = 0.55f,
     headerFontScale: Float = 1.0f,
     headerFocusRequester: FocusRequester? = null,
@@ -70,17 +71,8 @@ fun TopControlBar(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .then(if (headerFocusRequester != null) Modifier.focusRequester(headerFocusRequester) else Modifier)
-                    .focusable()
-                    .onPreviewKeyEvent { event ->
-                        if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) {
-                            // Will be handled by parent to move focus down
-                            false
-                        } else {
-                            false
-                        }
-                    },
-                horizontalArrangement = Arrangement.SpaceBetween,
+                    .then(if (headerFocusRequester != null) Modifier.focusRequester(headerFocusRequester) else Modifier),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
@@ -114,16 +106,32 @@ fun TopControlBar(
                         headerFontScale = headerFontScale,
                         focusRequester = settingsFocusRequester
                     )
-                    ToolsMenuButton(
+                    TopPillButton(
                         icon = Icons.Default.Apps,
-                        label = "الأدوات",
+                        label = "التطبيقات",
                         activeColor = Color(0xFF38BDF8),
-                        isFocusedOverride = false,
-                        onClick = {},
+                        isHighlighted = false,
+                        onClick = onToggleTools,
                         headerOpacity = headerOpacity,
                         headerFontScale = headerFontScale,
                         focusRequester = toolsFocusRequester
                     )
+                    ToolsMenuButton(
+                        icon = Icons.Default.Build,
+                        label = "الأدوات",
+                        activeColor = Color(0xFF38BDF8),
+                        isFocusedOverride = false,
+                        onClick = { },
+                        headerOpacity = headerOpacity,
+                        headerFontScale = headerFontScale,
+                        focusRequester = toolsFocusRequester
+                    )
+                }
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     if (config.showTopWifi) {
                         ToolsMenuButton(
                             icon = if (isWifiConnected) Icons.Default.Wifi else Icons.Default.WifiOff,
@@ -226,6 +234,82 @@ fun ToolsMenuButton(
                 color = if (isFocused || isFocusedOverride) Color.Black else Color.White,
                 fontSize = (13.sp * headerFontScale),
                 fontWeight = if (isFocused || isFocusedOverride) FontWeight.Bold else FontWeight.Medium
+            )
+        }
+    }
+}
+
+@Composable
+fun ToolsDropdownMenu(
+    isWifiConnected: Boolean,
+    isQuranPlaying: Boolean,
+    isQuranBuffering: Boolean,
+    config: LauncherConfig,
+    onOpenWifi: () -> Unit,
+    onOpenQuranBook: () -> Unit,
+    onToggleQuran: () -> Unit,
+    onOpenScreensaver: () -> Unit,
+    headerOpacity: Float = 0.55f,
+    headerFontScale: Float = 1.0f,
+    wifiFocusRequester: FocusRequester? = null,
+    bookFocusRequester: FocusRequester? = null,
+    quranFocusRequester: FocusRequester? = null,
+    screensaverFocusRequester: FocusRequester? = null,
+    onDismiss: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 26.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (config.showTopWifi) {
+            ToolsMenuButton(
+                icon = if (isWifiConnected) Icons.Default.Wifi else Icons.Default.WifiOff,
+                label = if (isWifiConnected) "متصل" else "غير متصل",
+                activeColor = Color(0xFF34D399),
+                isFocusedOverride = false,
+                onClick = { onOpenWifi(); onDismiss() },
+                headerOpacity = headerOpacity,
+                headerFontScale = headerFontScale,
+                focusRequester = wifiFocusRequester
+            )
+        }
+        if (config.showTopQuranBook) {
+            ToolsMenuButton(
+                icon = Icons.Default.MenuBook,
+                label = "المصحف الشريف",
+                activeColor = Color(0xFF8B5CF6),
+                isFocusedOverride = false,
+                onClick = { onOpenQuranBook(); onDismiss() },
+                headerOpacity = headerOpacity,
+                headerFontScale = headerFontScale,
+                focusRequester = bookFocusRequester
+            )
+        }
+        if (config.showTopQuranRadio) {
+            ToolsMenuButton(
+                icon = if (isQuranPlaying) Icons.Default.GraphicEq else Icons.Default.Radio,
+                label = when { isQuranBuffering -> "جاري الاتصال..."; isQuranPlaying -> "إذاعة القرآن"; else -> "إذاعة القرآن" },
+                activeColor = Color(0xFF38BDF8),
+                isFocusedOverride = false,
+                onClick = { onToggleQuran(); onDismiss() },
+                headerOpacity = headerOpacity,
+                headerFontScale = headerFontScale,
+                focusRequester = quranFocusRequester
+            )
+        }
+        if (config.showTopScreensaver) {
+            ToolsMenuButton(
+                icon = Icons.Default.Bedtime,
+                label = "شاشة التوقف",
+                activeColor = Color(0xFFF59E0B),
+                isFocusedOverride = false,
+                onClick = { onOpenScreensaver(); onDismiss() },
+                headerOpacity = headerOpacity,
+                headerFontScale = headerFontScale,
+                focusRequester = screensaverFocusRequester
             )
         }
     }

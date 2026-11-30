@@ -93,8 +93,8 @@ fun AppDockRow(
                     app = app,
                     config = config,
                     displayName = config.appCustomNames[app.packageName] ?: app.label,
-onClick = { try { onLaunchApp(app) } catch (_: Exception) {} },
-                onLongClick = { onLongPress?.invoke(app) }
+                    onClick = { try { onLaunchApp(app) } catch (_: Exception) {} },
+                    onLongClick = { onLongPress?.invoke(app) }
                 )
             }
         }
@@ -182,8 +182,8 @@ private fun TvAppTile(
                     )
                 )
                 .border(
-                    width = if (isFocused) 2.5.dp else 1.dp,
-                    color = if (isFocused) effectiveBorderColor else Color.White.copy(alpha = 0.2f),
+                    width = if (isFocused) 3.dp else 1.dp,
+                    color = if (isFocused) Color(0xFFFACC15) else Color.White.copy(alpha = 0.2f),
                     shape = shape
                 )
                 .drawBehind {
@@ -236,15 +236,7 @@ fun DeviceAppsGrid(
         modifier = Modifier
             .fillMaxWidth()
             .height(500.dp)
-            .focusRequester(focusRequester ?: remember { FocusRequester() })
-            .onKeyEvent { event ->
-                if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionUp) {
-                    onBack?.invoke()
-                    true
-                } else {
-                    false
-                }
-            },
+            .focusRequester(focusRequester ?: remember { FocusRequester() }),
         verticalArrangement = Arrangement.spacedBy(14.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
