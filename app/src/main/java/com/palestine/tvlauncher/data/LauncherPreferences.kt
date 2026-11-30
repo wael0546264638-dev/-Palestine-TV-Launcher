@@ -72,6 +72,36 @@ private fun birthdaysFromRaw(raw: String?): List<Birthday> {
     }
 }
 
+private val countryCurrencyMap = mapOf(
+    "فلسطين" to "ILS",
+    "الأردن" to "JOD",
+    "مصر" to "EGP",
+    "السعودية" to "SAR",
+    "الإمارات" to "AED",
+    "قطر" to "QAR",
+    "الكويت" to "KWD",
+    "لبنان" to "LBP",
+    "سوريا" to "SYP",
+    "العراق" to "IQD",
+    "تركيا" to "TRY",
+    "بريطانيا" to "GBP",
+    "فرنسا" to "EUR",
+    "ألمانيا" to "EUR",
+    "إسبانيا" to "EUR",
+    "أمريكا" to "USD",
+    "اليابان" to "JPY"
+)
+
+fun smartDefaultTickerPairs(cityName: String?): Set<String> {
+    val country = (PalestineData.palestineCities + PalestineData.worldCapitals)
+        .firstOrNull { it.name == cityName }?.country
+    val local = countryCurrencyMap[country] ?: "ILS"
+    val ordered = linkedSetOf<String>()
+    if (local != "USD") ordered.add("$local/USD")
+    ordered.addAll(listOf("GOLD", "SILVER", "OIL", "EUR/USD", "GBP/USD", "BTC/USD"))
+    return ordered
+}
+
 data class LauncherConfig(
     val customCardAllTabs: Boolean = false,
     val cityName: String = "أريحا (الزبيدات)",
@@ -148,7 +178,7 @@ data class LauncherConfig(
     val tickerShowPrices: Boolean = true,
     val tickerShowMatches: Boolean = true,
     val tickerElementOrder: List<String> = listOf("prayer", "ramadan", "birthday", "prices", "matches"),
-    val activeTickerPairs: Set<String> = setOf("USD/ILS", "JOD/ILS", "EUR/ILS", "GOLD"),
+    val activeTickerPairs: Set<String> = smartDefaultTickerPairs(null),
 
     // Focus effects
     val focusScaleEnabled: Boolean = true,
@@ -410,7 +440,7 @@ class LauncherPreferences(private val context: Context) {
             appOrder = p[APP_ORDER_RAW]?.split("||")?.filter { it.isNotBlank() } ?: emptyList(),
             autoRotateTabs = p[AUTO_ROTATE] ?: false,
             cardFlipMode = p[CARD_FLIP_MODE] ?: 0,
-            activeTickerPairs = p[TICKER_PAIRS] ?: setOf("USD/ILS", "JOD/ILS", "EUR/ILS", "GOLD"),
+            activeTickerPairs = p[TICKER_PAIRS] ?: smartDefaultTickerPairs(p[CITY_NAME]),
             clockOffsetX = p[CLOCK_X] ?: 0f,
             clockOffsetY = p[CLOCK_Y] ?: 0f,
             clockScale = p[CLOCK_SCALE] ?: 1.0f,

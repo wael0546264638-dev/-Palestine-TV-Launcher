@@ -7,6 +7,9 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.preferencesDataStore
 import com.palestine.tvlauncher.data.PalestineData
 import com.palestine.tvlauncher.data.PalestinianCity
+import com.palestine.tvlauncher.data.LauncherPreferences
+import com.palestine.tvlauncher.data.dataStore
+import com.palestine.tvlauncher.data.smartDefaultTickerPairs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -50,12 +53,7 @@ data class LiveFeedState(
     val forecastDays: List<Pair<String, String>> = emptyList(),
     val news: List<String> = listOf("أهلاً بكم في لانشر فلسطين TV المحدّث"),
     val matches: List<MatchItem> = listOf(MatchItem("دوري أبطال أوروبا - الليلة", "٢٢:٠٠")),
-    val prices: Map<String, Pair<String, Boolean>> = mapOf(
-        "USD/ILS" to ("3.65" to true),
-        "JOD/ILS" to ("5.15" to true),
-        "EUR/ILS" to ("3.95" to false),
-        "GOLD" to ("2640$" to true)
-    )
+    val prices: Map<String, Pair<String, Boolean>> = emptyMap()
 )
 
 data class WeatherHour(val time: String, val temp: String, val precipProb: Int)
@@ -978,22 +976,131 @@ try {
     }
 
     suspend fun fetchInstantPrices(): Map<String, Pair<String, Boolean>> = withContext(Dispatchers.IO) {
+        val symbols: Set<String>
         try {
-            val raw = httpGet("https://er-api.com") ?: return@withContext emptyMap()
-            val rates = JSONObject(raw).getJSONObject("rates")
-            val ils = rates.optDouble("ILS", 3.65)
-            val jod = rates.optDouble("JOD", 0.709)
-            val eur = rates.optDouble("EUR", 0.92)
-            mapOf(
-                "USD/ILS" to (String.format(Locale.US, "%.2f", ils) to true),
-                "JOD/ILS" to (String.format(Locale.US, "%.2f", ils / jod) to true),
-                "EUR/ILS" to (String.format(Locale.US, "%.2f", ils / eur) to false),
-                "GOLD" to ("2640$" to true)
-            )
+            val ctx = appContext ?: return@withContext emptyMap()
+            val prefs = ctx.dataStore.data.first()
+            symbols = prefs[LauncherPreferences.TICKER_PAIRS]
+                ?: smartDefaultTickerPairs(prefs[LauncherPreferences.CITY_NAME])
         } catch (_: Exception) {
-            emptyMap()
+            symbols = smartDefaultTickerPairs(null)
+        }
+        fetchPricesForSymbols(symbols)
+    }
+
+    private suspend fun fetchPricesForSymbols(symbols: Set<String>): Map<String, Pair<String, Boolean>> {
+        val result = LinkedHashMap<String, Pair<String, Boolean>>()
+        if (symbols.isEmpty()) return result
+        val cryptoSymbols = symbols.filter { cryptoId(it) != null }
+        val otherSymbols = symbols.filter { cryptoId(it) == null }
+        if (cryptoSymbols.isNotEmpty()) {
+            try { result.putAll(fetchCryptoPrices(cryptoSymbols)) } catch (_: Exception) { }
+        }
+        for (symbol in otherSymbols) {
+            try {
+                val price = fetchYahooPrice(symbol)
+                if (price != null) result[symbol] = price
+            } catch (_: Exception) { }
+        }
+        result
+    }
+
+    private suspend fun fetchCryptoPrices(symbols: List<String>): Map<String, Pair<String, Boolean>> {
+        val ids = symbols.mapNotNull { cryptoId(it) }.distinct()
+        if (ids.isEmpty()) return emptyMap()
+        val url = "https://api.coingecko.com/api/v3/simple/price?ids=${ids.joinToString(",")}&vs_currencies=usd&include_24hr_change=true"
+        val raw = httpGet(url) ?: return emptyMap()
+        val json = JSONObject(raw)
+        val out = LinkedHashMap<String, Pair<String, Boolean>>()
+        for (symbol in symbols) {
+            val id = cryptoId(symbol) ?: continue
+            val obj = json.optJSONObject(id) ?: continue
+            val price = obj.optDouble("usd", 0.0)
+            val change = obj.optDouble("usd_24h_change", 0.0)
+            if (price > 0.0) out[symbol] = (formatPrice(price) to (change >= 0.0))
+        }
+        return out
+    }
+
+    private suspend fun fetchYahooPrice(symbol: String): Pair<String, Boolean>? {
+        val yahooSymbol = resolveYahooSymbol(symbol)
+        if (yahooSymbol.isBlank()) return null
+        val encoded = URLEncoder.encode(yahooSymbol, "UTF-8")
+        val url = "https://query1.finance.yahoo.com/v8/finance/chart/$encoded?interval=1d&range=1d"
+        val raw = httpGet(url) ?: return null
+        val json = JSONObject(raw)
+        val results = json.optJSONArray("result") ?: return null
+        if (results.length() == 0) return null
+        val meta = results.getJSONObject(0).optJSONObject("meta") ?: return null
+        val price = meta.optDouble("regularMarketPrice", meta.optDouble("previousClose", 0.0))
+        if (price <= 0.0) return null
+        val previous = meta.optDouble("previousClose", price)
+        return formatPrice(price) to (price >= previous)
+    }
+
+    private fun resolveYahooSymbol(symbol: String): String {
+        val trimmed = symbol.trim()
+        if (trimmed.isEmpty()) return trimmed
+        return when (trimmed.uppercase(Locale.US)) {
+            "GOLD" -> "XAUUSD=X"
+            "SILVER" -> "XAGUSD=X"
+            "OIL" -> "CL=F"
+            "BRENT" -> "BZ=F"
+            else -> {
+                if (trimmed.contains("/")) {
+                    val parts = trimmed.split("/")
+                    if (parts.size == 2 && parts[0].isNotBlank() && parts[1].isNotBlank()) {
+                        "${parts[0].uppercase(Locale.US)}${parts[1].uppercase(Locale.US)}=X"
+                    } else trimmed
+                } else trimmed
+            }
         }
     }
+
+    private fun cryptoId(symbol: String): String? {
+        val base = symbol.substringBefore("/").trim().lowercase(Locale.US)
+        return cryptoBaseToId[base]
+    }
+
+    private fun formatPrice(value: Double): String = when {
+        value >= 100.0 -> String.format(Locale.US, "%.2f", value)
+        value >= 1.0 -> String.format(Locale.US, "%.3f", value)
+        else -> String.format(Locale.US, "%.5f", value)
+    }
+
+    private val cryptoBaseToId: Map<String, String> = mapOf(
+        "btc" to "bitcoin",
+        "eth" to "ethereum",
+        "xrp" to "ripple",
+        "ltc" to "litecoin",
+        "bch" to "bitcoin-cash",
+        "ada" to "cardano",
+        "sol" to "solana",
+        "doge" to "dogecoin",
+        "dot" to "polkadot",
+        "bnb" to "binancecoin",
+        "usdt" to "tether",
+        "usdc" to "usd-coin",
+        "trx" to "tron",
+        "avax" to "avalanche-2",
+        "link" to "chainlink",
+        "matic" to "matic-network",
+        "xlm" to "stellar",
+        "xmr" to "monero",
+        "etc" to "ethereum-classic",
+        "aave" to "aave",
+        "uni" to "uniswap",
+        "atom" to "cosmos",
+        "near" to "near",
+        "apt" to "aptos",
+        "arb" to "arbitrum",
+        "op" to "optimism",
+        "shib" to "shiba-inu",
+        "pepe" to "pepe",
+        "ton" to "the-open-network",
+        "sui" to "sui",
+        "render" to "render-token"
+    )
 
     suspend fun checkGitHubUpdate(currentVersion: String): GitHubUpdateInfo? = withContext(Dispatchers.IO) {
         try {
