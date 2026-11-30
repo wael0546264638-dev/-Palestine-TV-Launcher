@@ -341,11 +341,11 @@ fun FullQuranDialog(onDismiss: () -> Unit) {
                         .onKeyEvent {
                             when (it.key) {
                                 Key.DirectionRight -> {
-                                    headerFocusIndex.value = (headerFocusIndex.value + 1) coerceAtMost headerButtons.lastIndex
+                                    headerFocusIndex.value = (headerFocusIndex.value + 1).coerceAtMost(headerButtons.lastIndex)
                                     true
                                 }
                                 Key.DirectionLeft -> {
-                                    headerFocusIndex.value = (headerFocusIndex.value - 1) coerceAtLeast 0
+                                    headerFocusIndex.value = (headerFocusIndex.value - 1).coerceAtLeast(0)
                                     true
                                 }
                                 Key.DirectionDown -> {
@@ -375,11 +375,11 @@ fun FullQuranDialog(onDismiss: () -> Unit) {
                                     .onKeyEvent {
                                         when (it.key) {
                                             Key.DirectionRight -> {
-                                                headerFocusIndex.value = (index + 1) coerceAtMost headerButtons.lastIndex
+                                                headerFocusIndex.value = (index + 1).coerceAtMost(headerButtons.lastIndex)
                                                 true
                                             }
                                             Key.DirectionLeft -> {
-                                                headerFocusIndex.value = (index - 1) coerceAtLeast 0
+                                                headerFocusIndex.value = (index - 1).coerceAtLeast(0)
                                                 true
                                             }
                                             Key.DirectionDown -> {
