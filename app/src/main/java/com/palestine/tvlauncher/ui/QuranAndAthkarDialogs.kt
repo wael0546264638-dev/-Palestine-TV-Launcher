@@ -51,6 +51,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.FocusManager
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
@@ -95,7 +100,8 @@ private suspend fun fetchSurahUthmaniFromAlQuranCloud(surahNumber: Int): List<Ve
             connectTimeout = 10000
             readTimeout = 10000
             instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android TV; PalestineTVLauncher)")
+            setRequestProperty("User-Agent", "Mozilla/5.0")
+            setRequestProperty("Accept", "application/json")
         }
         if (conn.responseCode in 200..299) conn.inputStream.bufferedReader().use { it.readText() } else null
     } catch (_: Exception) {
@@ -104,8 +110,8 @@ private suspend fun fetchSurahUthmaniFromAlQuranCloud(surahNumber: Int): List<Ve
 
     val raw = httpGet("https://api.alquran.cloud/v1/surah/$surahNumber/quran-uthmani") ?: return@withContext null
     val json = try { JSONObject(raw) } catch (_: Exception) { return@withContext null }
-    val data = json.optJSONObject("data") ?: return@withContext null
-    val ayahs = data.optJSONArray("ayahs") ?: return@withContext null
+    val data = json.getJSONObject("data")
+    val ayahs = data.getJSONArray("ayahs")
     val surahName = data.optString("name", "")
 
     val surah3 = "%03d".format(surahNumber)
@@ -132,7 +138,8 @@ private suspend fun fetchSurahTafsirMuyassar(surahNumber: Int): Map<Int, String>
         val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
             connectTimeout = 10000
             readTimeout = 10000
-            setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android TV; PalestineTVLauncher)")
+            setRequestProperty("User-Agent", "Mozilla/5.0")
+            setRequestProperty("Accept", "application/json")
         }
         if (conn.responseCode in 200..299) conn.inputStream.bufferedReader().use { it.readText() } else null
     } catch (_: Exception) {
@@ -141,8 +148,8 @@ private suspend fun fetchSurahTafsirMuyassar(surahNumber: Int): Map<Int, String>
 
     val raw = httpGet("https://api.alquran.cloud/v1/surah/$surahNumber/ar.muyassar") ?: return@withContext emptyMap()
     val json = try { JSONObject(raw) } catch (_: Exception) { return@withContext emptyMap() }
-    val data = json.optJSONObject("data") ?: return@withContext emptyMap()
-    val ayahs = data.optJSONArray("ayahs") ?: return@withContext emptyMap()
+    val data = json.getJSONObject("data")
+    val ayahs = data.getJSONArray("ayahs")
     val map = mutableMapOf<Int, String>()
     for (i in 0 until ayahs.length()) {
         val a = ayahs.getJSONObject(i)
@@ -196,9 +203,10 @@ fun FullQuranDialog(onDismiss: () -> Unit) {
     var isLoading by remember { mutableStateOf(true) }
     var fontSizeSp by remember { mutableFloatStateOf(24f) }
     var showTafsir by remember { mutableStateOf(false) }
+    var showAthkar by remember { mutableStateOf(false) }
+    val headerFocus = remember { FocusRequester() }
     val surahListFocus = remember { FocusRequester() }
     val versesFocus = remember { FocusRequester() }
-    val headerFocus = remember { FocusRequester() }
     var focusedVerseIndex by remember { mutableIntStateOf(-1) }
     var lastPlayedVerseIndex by remember { mutableIntStateOf(-1) }
 
@@ -287,7 +295,7 @@ fun FullQuranDialog(onDismiss: () -> Unit) {
     }
 
     LaunchedEffect(Unit) {
-        surahListFocus.requestFocus()
+        headerFocus.requestFocus()
     }
 
     LaunchedEffect(selectedSurahNum) {
@@ -297,6 +305,15 @@ fun FullQuranDialog(onDismiss: () -> Unit) {
     LaunchedEffect(showTafsir) {
         loadTafsirForCurrentSurah()
     }
+
+    val headerFocusIndex = remember { mutableIntStateOf(0) }
+    val headerButtons = listOf(
+        "التفسير الميسّر" to { showTafsir = !showTafsir },
+        "تكبير الخط +" to { fontSizeSp = (fontSizeSp + 2f).coerceAtMost(36f) },
+        "تصغير الخط -" to { fontSizeSp = (fontSizeSp - 2f).coerceAtLeast(18f) },
+        "الأذكار" to { showAthkar = true },
+        "إغلاق" to { stopAudio(); onDismiss() }
+    )
 
     Dialog(
         onDismissRequest = {
@@ -311,57 +328,98 @@ fun FullQuranDialog(onDismiss: () -> Unit) {
             color = quranBgColor,
             border = BorderStroke(width = 2.dp, color = quranFocusBorder.copy(alpha = 0.4f))
         ) {
-            Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+            Column(modifier = Modifier.fillMaxSize()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .focusRequester(headerFocus)
+                        .focusable()
+                        .onFocusChanged { }
+                        .onKeyEvent {
+                            when (it.key) {
+                                Key.DpadRight -> {
+                                    headerFocusIndex.value = (headerFocusIndex.value + 1) coerceAtMost headerButtons.lastIndex
+                                    true
+                                }
+                                Key.DpadLeft -> {
+                                    headerFocusIndex.value = (headerFocusIndex.value - 1) coerceAtLeast 0
+                                    true
+                                }
+                                Key.DpadDown -> {
+                                    surahListFocus.requestFocus()
+                                    true
+                                }
+                                else -> false
+                            }
+                        }
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                    contentAlignment = Alignment.Center
                 ) {
                     Row(
-                        modifier = Modifier
-                            .focusRequester(headerFocus)
-                            .fillMaxWidth()
-                            .focusable()
-                            .onFocusChanged { },
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxSize(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Default.MenuBook, contentDescription = null, tint = quranTextGold, modifier = Modifier.size(28.dp))
-                        Text(
-                            text = surahs.firstOrNull { it.number == selectedSurahNum }?.let { "${it.name}  •  ${PalestineData.toArabicDigits(it.ayahCount.toString())} آية" } ?: "المصحف الشريف الكامل (١١٤ سورة)",
-                            color = quranTextPrimary,
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    Row(
-                        modifier = Modifier
-                            .focusRequester(headerFocus)
-                            .focusable()
-                            .onFocusChanged { },
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        QuranControlPill("تصغير الخط -", Icons.Default.Remove) { fontSizeSp = (fontSizeSp - 2f).coerceAtLeast(18f) }
-                        QuranControlPill("تكبير الخط +", Icons.Default.Add) { fontSizeSp = (fontSizeSp + 2f).coerceAtMost(36f) }
-                        QuranControlPill(
-                            text = if (showTafsir) "إخفاء التفسير" else "إظهار التفسير",
-                            icon = if (showTafsir) Icons.Default.VisibilityOff else Icons.Default.Visibility
-                        ) { showTafsir = !showTafsir }
-                        QuranControlPill("إغلاق", Icons.Default.Close) { stopAudio(); onDismiss() }
+                        headerButtons.forEachIndexed { index, (text, action) ->
+                            val isFocused = headerFocusIndex.value == index
+                            Surface(
+                                modifier = Modifier
+                                    .focusable()
+                                    .onFocusChanged { headerFocusIndex.value = index }
+                                    .fillMaxHeight()
+                                    .padding(horizontal = 4.dp)
+                                    .clickable { action() }
+                                    .onKeyEvent {
+                                        when (it.key) {
+                                            Key.DpadRight -> {
+                                                headerFocusIndex.value = (index + 1) coerceAtMost headerButtons.lastIndex
+                                                true
+                                            }
+                                            Key.DpadLeft -> {
+                                                headerFocusIndex.value = (index - 1) coerceAtLeast 0
+                                                true
+                                            }
+                                            Key.DpadDown -> {
+                                                surahListFocus.requestFocus()
+                                                true
+                                            }
+                                            else -> false
+                                        }
+                                    },
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (isFocused) quranFocusBorder else quranSurfaceBg.copy(alpha = 0.8f),
+                                border = BorderStroke(
+                                    if (isFocused) 3.dp else 1.5.dp,
+                                    if (isFocused) quranFocusBorder else quranSurfaceBorder
+                                )
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = text,
+                                        color = if (isFocused) quranBgColor else quranTextPrimary,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
-
-                Spacer(modifier = Modifier.height(12.dp))
 
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .fillMaxHeight(),
+                        .weight(1f)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Surface(
                         modifier = Modifier
-                            .width(260.dp)
+                            .width(250.dp)
                             .fillMaxHeight()
                             .clip(RoundedCornerShape(16.dp)),
                         shape = RoundedCornerShape(16.dp),
@@ -394,7 +452,20 @@ fun FullQuranDialog(onDismiss: () -> Unit) {
                                                 spotShadowColor = quranFocusBorder.copy(alpha = 0.4f)
                                             }
                                         }
-                                        .clickable(interactionSource = interaction, indication = null) { selectedSurahNum = s.number },
+                                        .clickable(interactionSource = interaction, indication = null) { selectedSurahNum = s.number }
+                                        .onKeyEvent {
+                                            when (it.key) {
+                                                Key.DpadLeft -> {
+                                                    headerFocus.requestFocus()
+                                                    true
+                                                }
+                                                Key.DpadRight -> {
+                                                    versesFocus.requestFocus()
+                                                    true
+                                                }
+                                                else -> false
+                                            }
+                                        },
                                     shape = RoundedCornerShape(12.dp),
                                     color = when {
                                         surahIsFocused -> quranCardFocusedBg
@@ -460,7 +531,18 @@ fun FullQuranDialog(onDismiss: () -> Unit) {
                                     .fillMaxSize()
                                     .padding(16.dp)
                                     .verticalScroll(scrollState)
-                                    .focusRequester(versesFocus),
+                                    .focusRequester(versesFocus)
+                                    .focusable()
+                                    .onFocusChanged { }
+                                    .onKeyEvent {
+                                        when (it.key) {
+                                            Key.DpadLeft -> {
+                                                surahListFocus.requestFocus()
+                                                true
+                                            }
+                                            else -> false
+                                        }
+                                    },
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 items(verses, key = { it.number }) { verse ->
@@ -485,9 +567,19 @@ fun FullQuranDialog(onDismiss: () -> Unit) {
                                             .fillMaxWidth()
                                             .clip(RoundedCornerShape(14.dp))
                                             .focusable()
+                                            .onFocusChanged { focusedVerseIndex = verseIndex }
                                             .clickable(interactionSource = interaction, indication = null) {
                                                 verse.audioUrl?.let { url ->
                                                     playVerseAudio(url, verseIndex)
+                                                }
+                                            }
+                                            .onKeyEvent {
+                                                when (it.key) {
+                                                    Key.DpadLeft -> {
+                                                        surahListFocus.requestFocus()
+                                                        true
+                                                    }
+                                                    else -> false
                                                 }
                                             }
                                             .graphicsLayer {
@@ -661,7 +753,13 @@ fun AthkarDialog(onDismiss: () -> Unit) {
                                         spotShadowColor = quranFocusBorder.copy(alpha = 0.4f)
                                     }
                                 }
-                                .clickable(interactionSource = interaction, indication = null) { },
+                                .clickable(interactionSource = interaction, indication = null) { }
+                                .onKeyEvent {
+                                    when (it.key) {
+                                        Key.DpadUp, Key.DpadDown -> false
+                                        else -> false
+                                    }
+                                },
                             shape = RoundedCornerShape(12.dp),
                             color = if (isFocused) quranCardFocusedBg else Color.Transparent,
                             border = BorderStroke(
