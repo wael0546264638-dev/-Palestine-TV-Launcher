@@ -163,8 +163,9 @@ fun InteractiveTabsCard(
 
     LaunchedEffect(isCardEntered) {
         if (isCardEntered && effectiveTabs.isNotEmpty()) {
+            delay(80)
             val idx = selectedTab.coerceIn(0, effectiveTabs.lastIndex)
-            tabFocusRequesters[idx]?.requestFocus()
+            runCatching { tabFocusRequesters[idx]?.requestFocus() }
         }
     }
 
@@ -220,8 +221,6 @@ fun InteractiveTabsCard(
                     Key.DirectionCenter, Key.Enter -> {
                         if (!isCardEntered && !expanded && effectiveTabs.isNotEmpty()) {
                             isCardEntered = true
-                            val idx = selectedTab.coerceIn(0, effectiveTabs.lastIndex)
-                            tabFocusRequesters[idx]?.requestFocus()
                             true
                         } else false
                     }
@@ -390,7 +389,7 @@ fun InteractiveTabsCard(
                         ) {
                             Text(
                                 text = tab.title,
-                                color = if (focused || active) Color(0xFF0F172A) else Color.White,
+                                color = Color.White,
                                 fontSize = 13.sp,
                                 fontWeight = if (active || focused) FontWeight.Bold else FontWeight.Medium,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
@@ -788,7 +787,11 @@ fun InteractiveTabsCard(
             }
             LinearProgressIndicator(
                 progress = progress,
-                modifier = Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(50)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(3.dp)
+                    .clip(RoundedCornerShape(50))
+                    .graphicsLayer { scaleX = -1f },
                 color = Color(0xFF0EA5E9),
                 trackColor = Color.White.copy(alpha = 0.12f)
             )
