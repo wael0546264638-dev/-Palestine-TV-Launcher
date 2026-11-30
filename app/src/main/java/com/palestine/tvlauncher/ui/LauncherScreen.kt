@@ -209,6 +209,7 @@ var showSettingsDrawer by remember { mutableStateOf(false) }
     var showUpdateDialog by remember { mutableStateOf(false) }
     var tabCardExpanded by remember { mutableStateOf(false) }
     var showAppMenu by remember { mutableStateOf(false) }
+    var menuApp by remember { mutableStateOf<AppEntry?>(null) }
     var showAllAppsGrid by remember { mutableStateOf(false) }
     var showToolsMenu by remember { mutableStateOf(false) }
 

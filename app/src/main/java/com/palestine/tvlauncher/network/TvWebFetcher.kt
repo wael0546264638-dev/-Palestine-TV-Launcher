@@ -3,7 +3,9 @@ package com.palestine.tvlauncher.network
 import android.content.Context
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import kotlinx.coroutines.CancellableContinuation
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -35,7 +37,7 @@ object TvWebFetcher {
                         }
                     }
                 }
-                override fun onReceivedError(view: WebView?, request, error) {
+                override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
                     super.onReceivedError(view, request, error)
                     contRef?.resume(null)
                 }
