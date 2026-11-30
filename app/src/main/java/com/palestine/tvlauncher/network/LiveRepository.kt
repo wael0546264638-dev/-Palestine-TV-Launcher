@@ -976,7 +976,7 @@ try {
     }
 
     suspend fun fetchInstantPrices(): Map<String, Pair<String, Boolean>> = withContext(Dispatchers.IO) {
-        val symbols: Set<String>
+        var symbols: Set<String>
         try {
             val ctx = appContext ?: return@withContext emptyMap()
             val prefs = ctx.dataStore.data.first()
@@ -1002,7 +1002,7 @@ try {
                 if (price != null) result[symbol] = price
             } catch (_: Exception) { }
         }
-        result
+        return result
     }
 
     private suspend fun fetchCryptoPrices(symbols: List<String>): Map<String, Pair<String, Boolean>> {
