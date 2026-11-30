@@ -52,6 +52,9 @@ private fun tickerArabicName(pair: String): String {
         else -> if (key.contains("/")) key.replace("/", " / ") else key
     }
 }
+
+@Composable
+fun BottomTickerBar(
     config: LauncherConfig,
     prayerInfo: PalestineData.PrayerDisplay,
     liveFeed: LiveFeedState

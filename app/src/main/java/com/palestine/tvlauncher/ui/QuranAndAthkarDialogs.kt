@@ -56,6 +56,8 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
@@ -338,15 +340,15 @@ fun FullQuranDialog(onDismiss: () -> Unit) {
                         .onFocusChanged { }
                         .onKeyEvent {
                             when (it.key) {
-                                Key.DpadRight -> {
+                                Key.DirectionRight -> {
                                     headerFocusIndex.value = (headerFocusIndex.value + 1) coerceAtMost headerButtons.lastIndex
                                     true
                                 }
-                                Key.DpadLeft -> {
+                                Key.DirectionLeft -> {
                                     headerFocusIndex.value = (headerFocusIndex.value - 1) coerceAtLeast 0
                                     true
                                 }
-                                Key.DpadDown -> {
+                                Key.DirectionDown -> {
                                     surahListFocus.requestFocus()
                                     true
                                 }
@@ -372,15 +374,15 @@ fun FullQuranDialog(onDismiss: () -> Unit) {
                                     .clickable { action() }
                                     .onKeyEvent {
                                         when (it.key) {
-                                            Key.DpadRight -> {
+                                            Key.DirectionRight -> {
                                                 headerFocusIndex.value = (index + 1) coerceAtMost headerButtons.lastIndex
                                                 true
                                             }
-                                            Key.DpadLeft -> {
+                                            Key.DirectionLeft -> {
                                                 headerFocusIndex.value = (index - 1) coerceAtLeast 0
                                                 true
                                             }
-                                            Key.DpadDown -> {
+                                            Key.DirectionDown -> {
                                                 surahListFocus.requestFocus()
                                                 true
                                             }
@@ -455,11 +457,11 @@ fun FullQuranDialog(onDismiss: () -> Unit) {
                                         .clickable(interactionSource = interaction, indication = null) { selectedSurahNum = s.number }
                                         .onKeyEvent {
                                             when (it.key) {
-                                                Key.DpadLeft -> {
+                                                Key.DirectionLeft -> {
                                                     headerFocus.requestFocus()
                                                     true
                                                 }
-                                                Key.DpadRight -> {
+                                                Key.DirectionRight -> {
                                                     versesFocus.requestFocus()
                                                     true
                                                 }
@@ -536,7 +538,7 @@ fun FullQuranDialog(onDismiss: () -> Unit) {
                                     .onFocusChanged { }
                                     .onKeyEvent {
                                         when (it.key) {
-                                            Key.DpadLeft -> {
+                                            Key.DirectionLeft -> {
                                                 surahListFocus.requestFocus()
                                                 true
                                             }
@@ -575,7 +577,7 @@ fun FullQuranDialog(onDismiss: () -> Unit) {
                                             }
                                             .onKeyEvent {
                                                 when (it.key) {
-                                                    Key.DpadLeft -> {
+                                                    Key.DirectionLeft -> {
                                                         surahListFocus.requestFocus()
                                                         true
                                                     }
@@ -756,7 +758,7 @@ fun AthkarDialog(onDismiss: () -> Unit) {
                                 .clickable(interactionSource = interaction, indication = null) { }
                                 .onKeyEvent {
                                     when (it.key) {
-                                        Key.DpadUp, Key.DpadDown -> false
+                                        Key.DirectionUp, Key.DirectionDown -> false
                                         else -> false
                                     }
                                 },
