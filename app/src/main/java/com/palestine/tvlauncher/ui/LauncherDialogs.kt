@@ -66,10 +66,12 @@ import kotlinx.coroutines.launch
 import java.util.*
 import java.util.UUID
 
-private val settingsMainBg = Color(0xFF0B1120)
-private val settingsCardBg = Color(0xFF1E293B)
-private val focusBorderWhite = Color(0xFFFFFFFF)
+private val settingsMainBg = Color(0xF0090D16)
+private val settingsCardBg = Color(0xFF131B2E)
+private val settingsGlassBorder = Color(0x3394A3B8)
 val focusBorderGold = Color(0xFFFACC15)
+private val activeOptionFill = Color(0xFF0284C7)
+private val softAccentText = Color(0xFFE2E8F0)
 
 @Composable
 fun SettingsCategoryBox(title: String, content: @Composable () -> Unit) {
@@ -77,7 +79,7 @@ fun SettingsCategoryBox(title: String, content: @Composable () -> Unit) {
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         color = settingsCardBg,
-        border = BorderStroke(1.dp, focusBorderWhite.copy(alpha = 0.1f))
+        border = BorderStroke(1.dp, settingsGlassBorder)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
@@ -102,36 +104,89 @@ fun SettingOptionPill(
                 .focusable()
                 .onFocusChanged { pillFocused = it.isFocused }
                 .clickable(interactionSource = interaction, indication = null) { onClick() }
-                .padding(horizontal = 12.dp, vertical = 8.dp)
                 .graphicsLayer {
-                    if (isFocused) {
-                        scaleX = 1.05f
-                        scaleY = 1.05f
-                    }
-                },
+                    val s = if (isFocused) 1.04f else 1f
+                    scaleX = s
+                    scaleY = s
+                }
+                .shadow(
+                    elevation = if (isFocused) 10.dp else 0.dp,
+                    shape = RoundedCornerShape(12.dp),
+                    ambientColor = focusBorderGold,
+                    spotColor = focusBorderGold
+                ),
             shape = RoundedCornerShape(12.dp),
             color = when {
-                isFocused -> Color(0xFF2563EB)
-                selected -> Color(0xFF334155)
+                isFocused -> settingsCardBg
+                selected -> activeOptionFill
                 else -> settingsCardBg
             },
             border = BorderStroke(
-                width = if (isFocused) 2.5.dp else if (selected) 1.5.dp else 1.dp,
+                width = if (isFocused) 3.dp else 1.dp,
                 color = when {
                     isFocused -> focusBorderGold
-                    selected -> Color(0xFF2563EB)
-                    else -> focusBorderWhite.copy(alpha = 0.1f)
+                    else -> settingsGlassBorder
                 }
             )
         ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                if (selected && !isFocused) {
+                    Text("✓", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                }
+                Text(
+                    text = text,
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    fontWeight = if (selected || isFocused) FontWeight.Bold else FontWeight.Medium
+                )
+            }
+        }
+    }
+
+@Composable
+fun StepButton(symbol: String, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    var btnFocused by remember { mutableStateOf(false) }
+    val isFocused = focused || btnFocused
+    Surface(
+        modifier = Modifier
+            .size(36.dp)
+            .focusable()
+            .onFocusChanged { btnFocused = it.isFocused }
+            .clickable(interactionSource = interaction, indication = null) { onClick() }
+            .graphicsLayer {
+                val s = if (isFocused) 1.12f else 1f
+                scaleX = s
+                scaleY = s
+            }
+            .shadow(
+                elevation = if (isFocused) 10.dp else 0.dp,
+                shape = CircleShape,
+                ambientColor = focusBorderGold,
+                spotColor = focusBorderGold
+            ),
+        shape = CircleShape,
+        color = if (isFocused) activeOptionFill else settingsCardBg,
+        border = BorderStroke(
+            width = if (isFocused) 3.dp else 1.dp,
+            color = if (isFocused) focusBorderGold else settingsGlassBorder
+        )
+    ) {
+        Box(contentAlignment = Alignment.Center) {
             Text(
-                text = text,
-                color = if (isFocused) Color(0xFF0F172A) else if (selected) Color(0xFF38BDF8) else Color.White,
-                fontSize = 13.sp,
-                fontWeight = if (selected || isFocused) FontWeight.Bold else FontWeight.Medium
+                text = symbol,
+                color = Color.White,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold
             )
         }
     }
+}
 
 @Composable
 fun StepAdjustRow(
@@ -149,9 +204,9 @@ fun StepAdjustRow(
             Text(title, color = Color.White, fontSize = 14.sp)
             Text(valueLabel, color = Color(0xFFFBBF24), fontWeight = FontWeight.Bold, fontSize = 14.sp)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            SettingOptionPill("−", false, onClick = onDecrease)
-            SettingOptionPill("+", false, onClick = onIncrease)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StepButton("−", onClick = onDecrease)
+            StepButton("+", onClick = onIncrease)
         }
     }
 }
@@ -170,7 +225,6 @@ fun SettingsModalDrawer(
     var searchQuery by remember { mutableStateOf("") }
     var searchResults by remember { mutableStateOf<List<PalestinianCity>>(emptyList()) }
     var locationStatus by remember { mutableStateOf("الموقع الحالي: ${config.cityName}") }
-    val allPairs = listOf("USD/ILS", "JOD/ILS", "EUR/ILS", "GOLD")
     val closeFocus = remember { FocusRequester() }
     var quranRadios by remember { mutableStateOf<List<QuranRadio>>(emptyList()) }
     var isLoadingRadios by remember { mutableStateOf(false) }
@@ -194,14 +248,17 @@ fun SettingsModalDrawer(
     ) {
         BackHandler(onBack = { if (selectedSection != null) selectedSection = null else onDismiss() })
         Box(
-            modifier = Modifier.fillMaxSize().background(settingsMainBg),
-            contentAlignment = Alignment.CenterEnd
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.TopStart
         ) {
             Surface(
-                modifier = Modifier.fillMaxHeight().fillMaxWidth(0.56f),
-                shape = RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp),
-                color = settingsCardBg,
-                border = BorderStroke(1.5.dp, focusBorderWhite.copy(alpha = 0.2f))
+                modifier = Modifier
+                    .padding(top = 64.dp, start = 24.dp, bottom = 24.dp)
+                    .widthIn(min = 480.dp, max = 520.dp)
+                    .fillMaxHeight(),
+                shape = RoundedCornerShape(24.dp),
+                color = settingsMainBg,
+                border = BorderStroke(1.5.dp, settingsGlassBorder)
             ) {
                 Column(modifier = Modifier.fillMaxSize().padding(20.dp)) {
                     Row(
@@ -239,7 +296,6 @@ fun SettingsModalDrawer(
                             onSearchResultsChange = { searchResults = it },
                             locationStatus = locationStatus,
                             onLocationStatusChange = { locationStatus = it },
-                            allPairs = allPairs,
                             quranRadios = quranRadios,
                             isLoadingRadios = isLoadingRadios,
                             onIsLoadingRadiosChange = { isLoadingRadios = it },
@@ -268,7 +324,7 @@ fun MainSectionsView(onSectionClick: (String) -> Unit, modifier: Modifier = Modi
         "حالة الجهاز" to Icons.Default.Memory
     )
     Column(modifier = modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Text("اختر قسم الإعدادات", color = Color(0xFF38BDF8), fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Text("اختر قسم الإعدادات", color = softAccentText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         Spacer(modifier = Modifier.height(20.dp))
         LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             items(sections) { (title, icon) ->
@@ -276,7 +332,7 @@ fun MainSectionsView(onSectionClick: (String) -> Unit, modifier: Modifier = Modi
                 val focused by interaction.collectIsFocusedAsState()
                 var sectionFocused by remember { mutableStateOf(false) }
                 val isSectionFocused = focused || sectionFocused
-                val scale = if (isSectionFocused) 1.08f else 1f
+                val scale = if (isSectionFocused) 1.04f else 1f
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -284,12 +340,18 @@ fun MainSectionsView(onSectionClick: (String) -> Unit, modifier: Modifier = Modi
                         .focusable()
                         .onFocusChanged { sectionFocused = it.isFocused }
                         .clickable(interactionSource = interaction, indication = null) { onSectionClick(title) }
-                        .graphicsLayer { scaleX = scale; scaleY = scale },
+                        .graphicsLayer { scaleX = scale; scaleY = scale }
+                        .shadow(
+                            elevation = if (isSectionFocused) 10.dp else 0.dp,
+                            shape = RoundedCornerShape(16.dp),
+                            ambientColor = focusBorderGold,
+                            spotColor = focusBorderGold
+                        ),
                     shape = RoundedCornerShape(16.dp),
                     color = settingsCardBg,
                     border = BorderStroke(
-                        width = if (isSectionFocused) 2.dp else 1.dp,
-                        color = if (isSectionFocused) focusBorderGold else focusBorderWhite.copy(alpha = 0.1f)
+                        width = if (isSectionFocused) 3.dp else 1.dp,
+                        color = if (isSectionFocused) focusBorderGold else settingsGlassBorder
                     )
                 ) {
                     Row(
@@ -298,8 +360,8 @@ fun MainSectionsView(onSectionClick: (String) -> Unit, modifier: Modifier = Modi
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(icon, contentDescription = null, tint = Color(0xFF38BDF8), modifier = Modifier.size(28.dp))
-                            Text(title, color = Color.White, fontSize = 18.sp, fontWeight = if (focused) FontWeight.Bold else FontWeight.Medium)
+                            Icon(icon, contentDescription = null, tint = if (isSectionFocused) focusBorderGold else softAccentText, modifier = Modifier.size(28.dp))
+                            Text(title, color = Color.White, fontSize = 18.sp, fontWeight = if (isSectionFocused) FontWeight.Bold else FontWeight.Medium)
                         }
                         Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Color(0xFF94A3B8), modifier = Modifier.size(24.dp))
                     }
@@ -323,7 +385,6 @@ fun SectionContentView(
     onSearchResultsChange: (List<PalestinianCity>) -> Unit,
     locationStatus: String,
     onLocationStatusChange: (String) -> Unit,
-    allPairs: List<String>,
     quranRadios: List<QuranRadio>,
     isLoadingRadios: Boolean,
     onIsLoadingRadiosChange: (Boolean) -> Unit,
@@ -337,7 +398,7 @@ fun SectionContentView(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(12.dp),
             color = settingsCardBg,
-            border = BorderStroke(1.dp, focusBorderWhite.copy(alpha = 0.1f))
+            border = BorderStroke(1.dp, settingsGlassBorder)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
@@ -370,7 +431,7 @@ fun SectionContentView(
                     item { CardTabsSection(config = config, prefs = prefs, scope = scope) }
                     item { ExpansionTabsSection(config = config, prefs = prefs, scope = scope) }
                 }
-                "شريط التطبيقات" -> item { AppBarSection(config = config, prefs = prefs, scope = scope, allPairs = allPairs, onOpenLiveEditor = onOpenLiveEditor, onOpenScreensaverEditor = onOpenScreensaverEditor) }
+                "شريط التطبيقات" -> item { AppBarSection(config = config, prefs = prefs, scope = scope, onOpenLiveEditor = onOpenLiveEditor, onOpenScreensaverEditor = onOpenScreensaverEditor) }
                 "الأذان والعبادات" -> {
                     item { QuranRadioSection(config = config, prefs = prefs, scope = scope, quranRadios = quranRadios, isLoadingRadios = isLoadingRadios, onIsLoadingRadiosChange = onIsLoadingRadiosChange) }
                     item { AdhanSection(config = config, prefs = prefs, scope = scope, context = context) }
@@ -775,12 +836,7 @@ fun TabOrderEditor(
                 }
             }
         }
-        Button(
-            onClick = { onOrderChange(currentOrder) },
-            colors = ButtonDefaults.buttonColors(containerColor = settingsCardBg)
-        ) {
-            Text("حفظ الترتيب", color = Color(0xFF34D399))
-        }
+        SettingOptionPill("حفظ الترتيب", false) { onOrderChange(currentOrder) }
     }
 }
 
@@ -837,7 +893,6 @@ fun AppBarSection(
     config: LauncherConfig,
     prefs: LauncherPreferences,
     scope: kotlinx.coroutines.CoroutineScope,
-    allPairs: List<String>,
     onOpenLiveEditor: () -> Unit,
     onOpenScreensaverEditor: () -> Unit
 ) {
@@ -905,15 +960,69 @@ fun AppBarSection(
             onIncrease = { scope.launch { prefs.updateConfig { it[LauncherPreferences.APP_FOCUS_SCALE_FACTOR] = (config.appFocusScaleFactor + 0.05f).coerceIn(1.0f, 1.6f) } } }
         )
     }
-    SettingsCategoryBox("الشريط المتحرك والتحكم (سابق)") {
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(allPairs) { pair ->
-                val active = config.activeTickerPairs.contains(pair)
-                SettingOptionPill(pair, active) {
-                    val newSet = if (active) config.activeTickerPairs - pair else config.activeTickerPairs + pair
+    SettingsCategoryBox("أزواج شريط الفوركس (إضافة وإزالة بحرية)") {
+        var pairsList by remember { mutableStateOf(config.activeTickerPairs.toList()) }
+        LaunchedEffect(config.activeTickerPairs) {
+            pairsList = config.activeTickerPairs.toList()
+        }
+        var newPair by remember { mutableStateOf("") }
+        var newPairFocused by remember { mutableStateOf(false) }
+        var newPairEditing by remember { mutableStateOf(false) }
+        val newPairFocusRequester = remember { FocusRequester() }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(modifier = Modifier.weight(1f)) {
+                OutlinedTextField(
+                    value = newPair,
+                    onValueChange = { newPair = it.uppercase().filter { c -> c.isLetterOrDigit() || c == '/' || c == '-' || c == '.' } },
+                    placeholder = { Text("رمز جديد مثل USD/ILS أو GOLD", color = Color.Gray) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(newPairFocusRequester)
+                        .onFocusChanged { newPairFocused = it.isFocused }
+                        .onPreviewKeyEvent { event ->
+                            if (event.type == KeyEventType.KeyDown) {
+                                when (event.key) {
+                                    Key.DirectionCenter, Key.Enter -> { if (newPairFocused && !newPairEditing) { newPairEditing = true; true } else false }
+                                    Key.Back -> { if (newPairEditing) { newPairEditing = false; true } else false }
+                                    else -> false
+                                }
+                            } else false
+                        },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = if (newPairEditing) ImeAction.Done else ImeAction.None, keyboardType = KeyboardType.Text),
+                    visualTransformation = VisualTransformation { TransformedText(it, OffsetMapping.Identity) },
+                    enabled = newPairEditing,
+                    readOnly = !newPairEditing
+                )
+            }
+            SettingOptionPill("إضافة", false) {
+                val sym = newPair.trim().uppercase()
+                if (sym.isNotEmpty() && sym !in config.activeTickerPairs) {
+                    val newSet = config.activeTickerPairs + sym
                     scope.launch { prefs.updateConfig { it[LauncherPreferences.TICKER_PAIRS] = newSet } }
                 }
+                newPair = ""
+                newPairEditing = false
             }
+        }
+        if (pairsList.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                pairsList.forEach { pair ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        SettingOptionPill(pair, true) { }
+                        StepButton("✕") {
+                            val newSet = config.activeTickerPairs - pair
+                            scope.launch { prefs.updateConfig { it[LauncherPreferences.TICKER_PAIRS] = newSet } }
+                        }
+                    }
+                }
+            }
+        } else {
+            Text("لا توجد أزواج مضافة", color = Color(0xFF94A3B8), fontSize = 13.sp)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SettingOptionPill("تحريك العناصر بالريموت", false, onClick = onOpenLiveEditor)
@@ -1102,13 +1211,8 @@ fun TickerElementsSection(
                 }
             }
         }
-        Button(
-            onClick = {
-                scope.launch { prefs.updateConfig { it[LauncherPreferences.TICKER_ELEMENT_ORDER] = order.joinToString("::") } }
-            },
-            colors = ButtonDefaults.buttonColors(containerColor = settingsCardBg)
-        ) {
-            Text("حفظ الترتيب", color = Color(0xFF34D399))
+        SettingOptionPill("حفظ الترتيب", false) {
+            scope.launch { prefs.updateConfig { it[LauncherPreferences.TICKER_ELEMENT_ORDER] = order.joinToString("::") } }
         }
     }
 }
@@ -1134,7 +1238,7 @@ fun FavoriteTeamSection(
                 }
             }
             if (config.favoriteTeamId.isNotBlank()) {
-                Text("المحدد: ${config.favoriteTeamName.ifBlank { "الفريق المفضل" }} (${config.favoriteTeamLeague.ifBlank { "" }})", color = Color(0xFF38BDF8), fontSize = 13.sp)
+                Text("المحدد: ${config.favoriteTeamName.ifBlank { "الفريق المفضل" }} (${config.favoriteTeamLeague.ifBlank { "" }})", color = softAccentText, fontSize = 13.sp)
                 SettingOptionPill("إلغاء التحديد", false) {
                     scope.launch { prefs.updateConfig {
                         it[LauncherPreferences.FAVORITE_TEAM_ID] = ""
@@ -1250,7 +1354,7 @@ fun BottomBarSection(
             }
             Text(
                 text = if (config.bottomBarsSwapped) "الأخبار أعلاه والمناسبات أدناه" else "المناسبات أعلاه والأخبار أدناه",
-                color = Color(0xFF38BDF8),
+                color = softAccentText,
                 fontSize = 13.sp
             )
         }
@@ -1295,13 +1399,8 @@ fun BottomBarSection(
                     }
                 }
             }
-            Button(
-                onClick = {
-                    scope.launch { prefs.updateConfig { it[LauncherPreferences.BOTTOM_BAR_ELEMENT_ORDER] = currentOrder.joinToString("::") } }
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = settingsCardBg)
-            ) {
-                Text("حفظ الترتيب", color = Color(0xFF34D399))
+            SettingOptionPill("حفظ الترتيب", false) {
+                scope.launch { prefs.updateConfig { it[LauncherPreferences.BOTTOM_BAR_ELEMENT_ORDER] = currentOrder.joinToString("::") } }
             }
         }
     }
@@ -1439,7 +1538,7 @@ fun BottomBarSection(
             }
         }
         if (eventMonthName.isNotBlank()) {
-            Text("الشهر المحدد: $eventMonthName", color = Color(0xFF38BDF8), fontSize = 12.sp)
+            Text("الشهر المحدد: $eventMonthName", color = softAccentText, fontSize = 12.sp)
         }
 
         if (config.customEvents.isNotEmpty()) {
@@ -1701,7 +1800,7 @@ fun DeviceStatusSection(
             } catch (e: Exception) {}
         }
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("حالة جهاز TV Box:", color = Color(0xFF38BDF8))
+            Text("حالة جهاز TV Box:", color = softAccentText)
             Text(PalestineData.toArabicDigits("الذاكرة المتاحة: $avail MB / $total MB"), color = Color.White)
             Text(PalestineData.toArabicDigits("المساحة المتبقية: $gb GB"), color = Color.White)
         }
