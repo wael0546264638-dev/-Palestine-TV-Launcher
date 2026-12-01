@@ -1,5 +1,5 @@
 package com.palestine.tvlauncher.ui
-import com.palestine.tvlauncher.data.LiveWallpaperCategory
+import com.palestine.tvlauncher.network.LiveWallpaperCategory
 import com.palestine.tvlauncher.network.*
 
 import android.app.ActivityManager
@@ -622,7 +622,7 @@ fun LiveWallpaperLibrarySection(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SettingOptionPill("تغيير الخلفية الآن", false) {
                 scope.launch {
-                    val cat = LiveRepository.LiveWallpaperCategory.fromTitle(config.liveWallpaperCategory)
+                    val cat = LiveWallpaperCategory.fromTitle(config.liveWallpaperCategory)
                     val list = LiveRepository.fetchLiveWallpapers(context, cat)
                     if (list.isNotEmpty()) {
                         val next = (config.wallpaperIndex + 1) % list.size

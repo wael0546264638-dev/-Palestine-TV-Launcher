@@ -402,18 +402,16 @@ object LiveRepository {
     }
 }
 
-enum class LiveWallpaperCategory(val title: String, val commonsCategory: String?, val key: String) {
-    ALL("الكل المتنوع", "Category:Featured_pictures_on_Wikimedia_Commons", "all"),
-    NATURE("الطبيعة والمناظر الخلابة", "Category:Nature", "nature"),
-    MOSQUES("المساجد والعمارة الإسلامية", "Category:Islamic architecture", "mosques"),
-    SPACE("الفضاء والنجوم", "Category:Outer space", "space"),
-    BING("صور Bing اليومية", null, "bing"),
-    REDDIT("صور ريديت", null, "reddit"),
-    CITIES_NIGHT("المدن والليل", "Category:Cities at night", "cities_night");
+enum class LiveWallpaperCategory(val title: String) {
+    NATURE("طبيعة"),
+    SPACE("فضاء"),
+    ISLAMIC("إسلامي"),
+    CITY("مدن"),
+    ABSTRACT("تجريدي");
 
     companion object {
         fun fromTitle(title: String): LiveWallpaperCategory =
-            values().firstOrNull { it.title == title } ?: ALL
+            values().firstOrNull { it.title == title } ?: NATURE
     }
 }
 

@@ -1,6 +1,6 @@
 package com.palestine.tvlauncher.ui
 
-import com.palestine.tvlauncher.data.LiveWallpaperCategory
+import com.palestine.tvlauncher.network.LiveWallpaperCategory
 
 import android.content.Context
 import android.content.Intent
@@ -626,7 +626,7 @@ val mediaPlayer = remember { MediaPlayer() }
 
     var liveWallpapers by remember { mutableStateOf<List<String>>(emptyList()) }
     LaunchedEffect(config.liveWallpaperCategory) {
-        val cat = LiveRepository.LiveWallpaperCategory.fromTitle(config.liveWallpaperCategory)
+        val cat = LiveWallpaperCategory.fromTitle(config.liveWallpaperCategory)
         liveWallpapers = LiveRepository.fetchLiveWallpapers(context, cat)
     }
 
