@@ -28,6 +28,8 @@ import androidx.compose.material.icons.filled.ViewCompact
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -62,6 +64,11 @@ import com.palestine.tvlauncher.data.PalestineData
 import com.palestine.tvlauncher.network.GitHubUpdateInfo
 import com.palestine.tvlauncher.network.LiveFeedState
 import com.palestine.tvlauncher.network.LiveRepository
+import com.palestine.tvlauncher.network.WeatherDetail
+import com.palestine.tvlauncher.network.NewsArticle
+import com.palestine.tvlauncher.network.EspnMatch
+import com.palestine.tvlauncher.network.EspnStanding
+import com.palestine.tvlauncher.network.QuranRadio
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay

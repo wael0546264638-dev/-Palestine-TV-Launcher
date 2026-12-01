@@ -51,7 +51,7 @@ object LiveRepository {
         "بدون خلفية (داكن)" to ""
     )
 
-    private fun httpGet(urlStr: String): String? {
+    private suspend fun httpGet(urlStr: String): String? {
         return try {
             val url = URL(urlStr)
             val conn = url.openConnection() as HttpsURLConnection
@@ -186,7 +186,6 @@ object LiveRepository {
             }
         } catch (_: Exception) { }
     }
-}
 
     // ---------- Cached fetch helpers ----------
     private const val CACHE_TTL_MS = 30 * 60 * 1000L
@@ -401,6 +400,7 @@ object LiveRepository {
         } catch (_: Exception) {}
         return out
     }
+}
 
 enum class LiveWallpaperCategory(val title: String, val commonsCategory: String?, val key: String) {
     ALL("الكل المتنوع", "Category:Featured_pictures_on_Wikimedia_Commons", "all"),
