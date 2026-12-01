@@ -1,4 +1,5 @@
 package com.palestine.tvlauncher.ui
+import com.palestine.tvlauncher.data.LiveWallpaperCategory
 import com.palestine.tvlauncher.network.*
 
 import android.app.ActivityManager
@@ -602,7 +603,7 @@ fun LiveWallpaperLibrarySection(
     SettingsCategoryBox("مكتبة الخلفيات الحية المتجددة") {
         Text("اختر المكتبة الحية:", color = Color(0xFFCBD5E1), fontSize = 13.sp)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(LiveRepository.LiveWallpaperCategory.values()) { cat ->
+            items(LiveWallpaperCategory.values()) { cat ->
                 val selected = config.liveWallpaperCategory == cat.title
                 SettingOptionPill(cat.title, selected) {
                     scope.launch {

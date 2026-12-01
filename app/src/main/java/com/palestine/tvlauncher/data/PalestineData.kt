@@ -14,6 +14,14 @@ data class PalestinianCity(
 
 data class LiveWallpaperOption(val id: String, val title: String)
 
+enum class LiveWallpaperCategory(val title: String) {
+    NATURE("طبيعة"),
+    SPACE("فضاء"),
+    ISLAMIC("إسلامي"),
+    CITY("مدن"),
+    ABSTRACT("تجريدي")
+}
+
 val liveWallpapers: List<LiveWallpaperOption> = listOf(
     LiveWallpaperOption("none", "بدون"),
     LiveWallpaperOption("smooth_motion", "تحرك ناعم"),
