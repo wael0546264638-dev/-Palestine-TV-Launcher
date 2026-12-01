@@ -72,36 +72,6 @@ private fun birthdaysFromRaw(raw: String?): List<Birthday> {
     }
 }
 
-private val countryCurrencyMap = mapOf(
-    "فلسطين" to "ILS",
-    "الأردن" to "JOD",
-    "مصر" to "EGP",
-    "السعودية" to "SAR",
-    "الإمارات" to "AED",
-    "قطر" to "QAR",
-    "الكويت" to "KWD",
-    "لبنان" to "LBP",
-    "سوريا" to "SYP",
-    "العراق" to "IQD",
-    "تركيا" to "TRY",
-    "بريطانيا" to "GBP",
-    "فرنسا" to "EUR",
-    "ألمانيا" to "EUR",
-    "إسبانيا" to "EUR",
-    "أمريكا" to "USD",
-    "اليابان" to "JPY"
-)
-
-fun smartDefaultTickerPairs(cityName: String?): Set<String> {
-    val country = (PalestineData.palestineCities + PalestineData.worldCapitals)
-        .firstOrNull { it.name == cityName }?.country
-    val local = countryCurrencyMap[country] ?: "ILS"
-    val ordered = linkedSetOf<String>()
-    if (local != "USD") ordered.add("$local/USD")
-    ordered.addAll(listOf("GOLD", "SILVER", "OIL", "EUR/USD", "GBP/USD", "BTC/USD"))
-    return ordered
-}
-
 data class LauncherConfig(
     val customCardAllTabs: Boolean = false,
     val cityName: String = "أريحا (الزبيدات)",
@@ -175,11 +145,6 @@ data class LauncherConfig(
     val tickerShowBirthday: Boolean = true,
     val tickerShowRamadanCountdown: Boolean = true,
     val tickerShowBirthdayCountdown: Boolean = true,
-    val tickerShowPrices: Boolean = true,
-    val tickerShowMatches: Boolean = true,
-    val tickerElementOrder: List<String> = listOf("prayer", "ramadan", "birthday", "prices", "matches"),
-    val activeTickerPairs: Set<String> = smartDefaultTickerPairs(null),
-
     // Focus effects
     val focusScaleEnabled: Boolean = true,
     val focusScaleFactor: Float = 1.08f,
@@ -218,13 +183,6 @@ data class LauncherConfig(
 
     val customEvents: List<CustomEvent> = emptyList(),
     val birthdays: List<Birthday> = emptyList(),
-
-    // Favorite team
-    val favoriteTeamId: String = "",
-    val favoriteTeamName: String = "",
-    val favoriteTeamLeague: String = "",
-    val favoriteTeams: List<FavoriteTeam> = emptyList(),
-    val disabledNewsSources: Set<String> = emptySet(),
 
     // إظهار وإخفاء وترتيب التبويبات بشكل مستقل للبطاقة الرئيسية ونافذة التوسعة
     val cardTabOrder: List<String> = cardTabs.map { it.key },
@@ -304,7 +262,6 @@ class LauncherPreferences(private val context: Context) {
         val APP_ORDER_RAW = stringPreferencesKey("app_order_raw")
         val AUTO_ROTATE = booleanPreferencesKey("auto_rotate")
         val CARD_FLIP_MODE = intPreferencesKey("card_flip_mode")
-        val TICKER_PAIRS = stringSetPreferencesKey("ticker_pairs")
         val CLOCK_X = floatPreferencesKey("clock_x")
         val CLOCK_Y = floatPreferencesKey("clock_y")
         val CLOCK_SCALE = floatPreferencesKey("clock_scale")
@@ -337,10 +294,6 @@ class LauncherPreferences(private val context: Context) {
         val TICKER_SHOW_BIRTHDAY2 = booleanPreferencesKey("ticker_show_birthday2")
         val TICKER_SHOW_RAMADAN = booleanPreferencesKey("ticker_show_ramadan")
         val TICKER_SHOW_BIRTHDAY = booleanPreferencesKey("ticker_show_birthday")
-        val TICKER_SHOW_PRICES = booleanPreferencesKey("ticker_show_prices")
-        val TICKER_SHOW_MATCHES = booleanPreferencesKey("ticker_show_matches")
-        val TICKER_ELEMENT_ORDER = stringPreferencesKey("ticker_element_order")
-
         // Focus effects
         val FOCUS_SCALE_ENABLED = booleanPreferencesKey("focus_scale_enabled")
         val FOCUS_SCALE_FACTOR = floatPreferencesKey("focus_scale_factor")
@@ -376,12 +329,6 @@ class LauncherPreferences(private val context: Context) {
         val BOTTOM_BARS_SWAPPED = booleanPreferencesKey("bottom_bars_swapped")
         val CUSTOM_EVENTS_RAW = stringPreferencesKey("custom_events_raw")
         val BIRTHDAYS_RAW = stringPreferencesKey("birthdays_raw")
-
-        // Favorite team
-        val FAVORITE_TEAM_ID = stringPreferencesKey("favorite_team_id")
-        val FAVORITE_TEAM_NAME = stringPreferencesKey("favorite_team_name")
-        val FAVORITE_TEAM_LEAGUE = stringPreferencesKey("favorite_team_league")
-        val DISABLED_NEWS_SOURCES = stringSetPreferencesKey("disabled_news_sources")
 
         // Tab visibility & order (card vs expansion)
         val CARD_TAB_ORDER = stringPreferencesKey("card_tab_order")
@@ -440,7 +387,6 @@ class LauncherPreferences(private val context: Context) {
             appOrder = p[APP_ORDER_RAW]?.split("||")?.filter { it.isNotBlank() } ?: emptyList(),
             autoRotateTabs = p[AUTO_ROTATE] ?: false,
             cardFlipMode = p[CARD_FLIP_MODE] ?: 0,
-            activeTickerPairs = p[TICKER_PAIRS] ?: smartDefaultTickerPairs(p[CITY_NAME]),
             clockOffsetX = p[CLOCK_X] ?: 0f,
             clockOffsetY = p[CLOCK_Y] ?: 0f,
             clockScale = p[CLOCK_SCALE] ?: 1.0f,
@@ -471,10 +417,6 @@ class LauncherPreferences(private val context: Context) {
             tickerShowNextPrayer = p[TICKER_SHOW_NEXT_PRAYER] ?: true,
             tickerShowRamadan = p[TICKER_SHOW_RAMADAN] ?: true,
             tickerShowBirthday = p[TICKER_SHOW_BIRTHDAY] ?: true,
-            tickerShowPrices = p[TICKER_SHOW_PRICES] ?: true,
-            tickerShowMatches = p[TICKER_SHOW_MATCHES] ?: true,
-            tickerElementOrder = if (p[TICKER_ELEMENT_ORDER]?.isBlank() == true) listOf("prayer", "ramadan", "birthday", "prices", "matches") else p[TICKER_ELEMENT_ORDER]?.split("::")?.filter { it.isNotBlank() }?.take(5) ?: listOf("prayer", "ramadan", "birthday", "prices", "matches"),
-
             focusScaleEnabled = p[FOCUS_SCALE_ENABLED] ?: true,
             focusScaleFactor = p[FOCUS_SCALE_FACTOR] ?: 1.08f,
             focusGlowEnabled = p[FOCUS_GLOW_ENABLED] ?: true,
@@ -506,12 +448,6 @@ class LauncherPreferences(private val context: Context) {
             bottomBarsSwapped = p[BOTTOM_BARS_SWAPPED] ?: false,
             customEvents = customEventsFromRaw(p[CUSTOM_EVENTS_RAW]),
             birthdays = birthdaysFromRaw(p[BIRTHDAYS_RAW]),
-
-            favoriteTeamId = p[FAVORITE_TEAM_ID] ?: "",
-            favoriteTeamName = p[FAVORITE_TEAM_NAME] ?: "",
-            favoriteTeamLeague = p[FAVORITE_TEAM_LEAGUE] ?: "",
-            favoriteTeams = emptyList(),
-            disabledNewsSources = p[DISABLED_NEWS_SOURCES] ?: emptySet(),
 
             cardTabOrder = tabOrderFromRaw(p[CARD_TAB_ORDER]),
             cardTabVisible = p[CARD_TAB_VISIBLE] ?: cardTabs.map { it.key }.toSet(),
@@ -545,17 +481,6 @@ class LauncherPreferences(private val context: Context) {
 
     suspend fun saveLastQuranRadioUrl(url: String) {
         context.dataStore.edit { it[LAST_QURAN_RADIO_URL] = url }
-    }
-
-    suspend fun toggleNewsSource(sourceId: String, enabled: Boolean) {
-        context.dataStore.edit { prefs ->
-            val current = prefs[DISABLED_NEWS_SOURCES] ?: emptySet()
-            prefs[DISABLED_NEWS_SOURCES] = if (enabled) {
-                current - sourceId
-            } else {
-                current + sourceId
-            }
-        }
     }
 
     suspend fun saveLiveWallpaperCategory(category: String) {

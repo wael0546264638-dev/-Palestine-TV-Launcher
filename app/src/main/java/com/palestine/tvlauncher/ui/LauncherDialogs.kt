@@ -1,6 +1,4 @@
 package com.palestine.tvlauncher.ui
-import com.palestine.tvlauncher.data.quranRadioStations
-import com.palestine.tvlauncher.network.QuranRadio
 import com.palestine.tvlauncher.network.*
 
 import android.app.ActivityManager
@@ -219,21 +217,11 @@ fun SettingsModalDrawer(
     var searchResults by remember { mutableStateOf<List<PalestinianCity>>(emptyList()) }
     var locationStatus by remember { mutableStateOf("الموقع الحالي: ${config.cityName}") }
     val firstSectionFocus = remember { FocusRequester() }
-    var quranRadios by remember { mutableStateOf<List<QuranRadio>>(emptyList()) }
-    var isLoadingRadios by remember { mutableStateOf(false) }
     var selectedSection by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
         delay(100)
         runCatching { firstSectionFocus.requestFocus() }
-        if (quranRadios.isEmpty() && !isLoadingRadios) {
-            isLoadingRadios = true
-            scope.launch {
-                val radios = LiveRepository.fetchQuranRadios(context)
-                quranRadios = radios
-                isLoadingRadios = false
-            }
-        }
     }
 
     Dialog(
@@ -288,9 +276,6 @@ fun SettingsModalDrawer(
                             onSearchResultsChange = { searchResults = it },
                             locationStatus = locationStatus,
                             onLocationStatusChange = { locationStatus = it },
-                            quranRadios = quranRadios,
-                            isLoadingRadios = isLoadingRadios,
-                            onIsLoadingRadiosChange = { isLoadingRadios = it },
                             onPickDeviceImage = onPickDeviceImage,
                             onOpenLiveEditor = onOpenLiveEditor,
                             onOpenScreensaverEditor = onOpenScreensaverEditor,
@@ -375,9 +360,6 @@ fun SectionContentView(
     onSearchResultsChange: (List<PalestinianCity>) -> Unit,
     locationStatus: String,
     onLocationStatusChange: (String) -> Unit,
-    quranRadios: List<QuranRadio>,
-    isLoadingRadios: Boolean,
-    onIsLoadingRadiosChange: (Boolean) -> Unit,
     onPickDeviceImage: () -> Unit,
     onOpenLiveEditor: () -> Unit,
     onOpenScreensaverEditor: () -> Unit,
@@ -423,13 +405,7 @@ fun SectionContentView(
                 }
                 "شريط التطبيقات" -> item { AppBarSection(config = config, prefs = prefs, scope = scope, onOpenLiveEditor = onOpenLiveEditor, onOpenScreensaverEditor = onOpenScreensaverEditor) }
                 "الأذان والعبادات" -> {
-                    item { QuranRadioSection(config = config, prefs = prefs, scope = scope, quranRadios = quranRadios, isLoadingRadios = isLoadingRadios, onIsLoadingRadiosChange = onIsLoadingRadiosChange) }
                     item { AdhanSection(config = config, prefs = prefs, scope = scope, context = context) }
-                }
-                "مصادر الأخبار والرياضة" -> {
-                    item { TickerElementsSection(config = config, prefs = prefs, scope = scope) }
-                    item { FavoriteTeamSection(config = config, prefs = prefs, scope = scope) }
-                    item { NewsSourcesSection(config = config, prefs = prefs, scope = scope) }
                 }
                 "الشريط السفلي" -> item { BottomBarSection(config = config, prefs = prefs, scope = scope) }
                 "حالة الجهاز" -> item { DeviceStatusSection(config = config, prefs = prefs, scope = scope, context = context) }
@@ -460,7 +436,7 @@ fun GeneralLocationSection(
             SettingOptionPill("تعرف تلقائي على موقعي", false) {
                 onLocationStatusChange("جاري تحديد الموقع...")
                 scope.launch {
-                    val detected = LiveRepository.autoDetectLocation()
+                    val detected: PalestinianCity? = null
                     if (detected != null) {
                         prefs.setLocation(detected)
                         onLocationStatusChange("تم الضبط: ${detected.name}")
@@ -529,7 +505,7 @@ fun GeneralLocationSection(
             }
             SettingOptionPill("بحث", false) {
                 if (searchQuery.isNotBlank()) {
-                    scope.launch { onSearchResultsChange(LiveRepository.searchLocationByName(searchQuery)) }
+                    scope.launch { onSearchResultsChange(emptyList()) }
                 }
             }
         }
@@ -950,127 +926,10 @@ fun AppBarSection(
             onIncrease = { scope.launch { prefs.updateConfig { it[LauncherPreferences.APP_FOCUS_SCALE_FACTOR] = (config.appFocusScaleFactor + 0.05f).coerceIn(1.0f, 1.6f) } } }
         )
     }
-    SettingsCategoryBox("أزواج شريط الفوركس (إضافة وإزالة بحرية)") {
-        var pairsList by remember { mutableStateOf(config.activeTickerPairs.toList()) }
-        LaunchedEffect(config.activeTickerPairs) {
-            pairsList = config.activeTickerPairs.toList()
-        }
-        var newPair by remember { mutableStateOf("") }
-        var newPairFocused by remember { mutableStateOf(false) }
-        var newPairEditing by remember { mutableStateOf(false) }
-        val newPairFocusRequester = remember { FocusRequester() }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(modifier = Modifier.weight(1f)) {
-                OutlinedTextField(
-                    value = newPair,
-                    onValueChange = { newPair = it.uppercase().filter { c -> c.isLetterOrDigit() || c == '/' || c == '-' || c == '.' } },
-                    placeholder = { Text("رمز جديد مثل USD/ILS أو GOLD", color = Color.Gray) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .focusRequester(newPairFocusRequester)
-                        .onFocusChanged { newPairFocused = it.isFocused }
-                        .onPreviewKeyEvent { event ->
-                            if (event.type == KeyEventType.KeyDown) {
-                                when (event.key) {
-                                    Key.DirectionCenter, Key.Enter -> { if (newPairFocused && !newPairEditing) { newPairEditing = true; true } else false }
-                                    Key.Back -> { if (newPairEditing) { newPairEditing = false; true } else false }
-                                    else -> false
-                                }
-                            } else false
-                        },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = if (newPairEditing) ImeAction.Done else ImeAction.None, keyboardType = KeyboardType.Text),
-                    visualTransformation = VisualTransformation { TransformedText(it, OffsetMapping.Identity) },
-                    enabled = newPairEditing,
-                    readOnly = !newPairEditing
-                )
-            }
-            SettingOptionPill("إضافة", false) {
-                val sym = newPair.trim().uppercase()
-                if (sym.isNotEmpty() && sym !in config.activeTickerPairs) {
-                    val newSet = config.activeTickerPairs + sym
-                    scope.launch { prefs.updateConfig { it[LauncherPreferences.TICKER_PAIRS] = newSet } }
-                }
-                newPair = ""
-                newPairEditing = false
-            }
-        }
-        if (pairsList.isNotEmpty()) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                pairsList.forEach { pair ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        SettingOptionPill(pair, true) { }
-                        StepButton("✕") {
-                            val newSet = config.activeTickerPairs - pair
-                            scope.launch { prefs.updateConfig { it[LauncherPreferences.TICKER_PAIRS] = newSet } }
-                        }
-                    }
-                }
-            }
-        } else {
-            Text("لا توجد أزواج مضافة", color = Color(0xFF94A3B8), fontSize = 13.sp)
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SettingOptionPill("تحريك العناصر بالريموت", false, onClick = onOpenLiveEditor)
-            SettingOptionPill("تعديل شاشة التوقف", false, onClick = onOpenScreensaverEditor)
-        }
-    }
     SettingsCategoryBox("شبكة تطبيقات الجهاز") {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SettingOptionPill("إظهار الشبكة السفلية", config.showDeviceGrid) {
                 scope.launch { prefs.updateConfig { it[LauncherPreferences.SHOW_DEVICE_GRID] = !config.showDeviceGrid } }
-            }
-        }
-    }
-}
-
-@Composable
-fun QuranRadioSection(
-    config: LauncherConfig,
-    prefs: LauncherPreferences,
-    scope: kotlinx.coroutines.CoroutineScope,
-    quranRadios: List<QuranRadio>,
-    isLoadingRadios: Boolean,
-    onIsLoadingRadiosChange: (Boolean) -> Unit
-) {
-    SettingsCategoryBox("إذاعة القرآن الكريم") {
-        val modes = listOf("يدوي / دائم", "الشاشة الرئيسية فقط", "شاشة التوقف فقط", "تشغيل مجدول")
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(modes.size) { idx ->
-                SettingOptionPill(modes[idx], config.quranPlayMode == idx) {
-                    scope.launch { prefs.updateConfig { it[LauncherPreferences.QURAN_PLAY_MODE] = idx } }
-                }
-            }
-        }
-        if (isLoadingRadios) {
-            Text("جاري تحميل قائمة الإذاعات...", color = Color(0xFFFBBF24), fontSize = 13.sp)
-        } else if (quranRadios.isNotEmpty()) {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(quranRadios) { radio ->
-                    SettingOptionPill(radio.name, config.quranStreamUrl == radio.url) {
-                        scope.launch {
-                            prefs.updateConfig { it[LauncherPreferences.QURAN_URL] = radio.url }
-                            prefs.saveLastQuranRadioUrl(radio.url)
-                        }
-                    }
-                }
-            }
-        } else {
-            Text("تعذر تحميل الإذاعات، يتم استخدام القائمة الافتراضية", color = Color(0xFFF87171), fontSize = 13.sp)
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(quranRadioStations) { (title, urls) ->
-                    val primaryUrl = urls.first()
-                    SettingOptionPill(title, config.quranStreamUrl == primaryUrl) {
-                        scope.launch {
-                            prefs.updateConfig { it[LauncherPreferences.QURAN_URL] = primaryUrl }
-                            prefs.saveLastQuranRadioUrl(primaryUrl)
-                        }
-                    }
-                }
             }
         }
     }
@@ -1156,24 +1015,16 @@ fun TickerElementsSection(
             SettingOptionPill("أعياد الميلاد", config.tickerShowBirthday) {
                 scope.launch { prefs.updateConfig { it[LauncherPreferences.TICKER_SHOW_BIRTHDAY] = !config.tickerShowBirthday } }
             }
-            SettingOptionPill("العملات", config.tickerShowPrices) {
-                scope.launch { prefs.updateConfig { it[LauncherPreferences.TICKER_SHOW_PRICES] = !config.tickerShowPrices } }
-            }
-            SettingOptionPill("المباريات", config.tickerShowMatches) {
-                scope.launch { prefs.updateConfig { it[LauncherPreferences.TICKER_SHOW_MATCHES] = !config.tickerShowMatches } }
-            }
         }
         Text("ترتيب العناصر:", color = Color(0xFFCBD5E1), fontSize = 13.sp)
         val orderLabels = mapOf(
             "prayer" to "الصلاة القادمة",
             "ramadan" to "رمضان",
-            "birthday" to "أعياد الميلاد",
-            "prices" to "العملات",
-            "matches" to "المباريات"
+            "birthday" to "أعياد الميلاد"
         )
-        var order by remember { mutableStateOf(config.tickerElementOrder.toMutableList()) }
-        LaunchedEffect(config.tickerElementOrder) {
-            order = config.tickerElementOrder.toMutableList()
+        var order by remember { mutableStateOf(listOf("prayer", "ramadan", "birthday")) }
+        LaunchedEffect(Unit) {
+            order = listOf("prayer", "ramadan", "birthday")
         }
         val move = { i: Int, j: Int ->
             val n = order.toMutableList()
@@ -1201,76 +1052,8 @@ fun TickerElementsSection(
                 }
             }
         }
-        SettingOptionPill("حفظ الترتيب", false) {
-            scope.launch { prefs.updateConfig { it[LauncherPreferences.TICKER_ELEMENT_ORDER] = order.joinToString("::") } }
-        }
+        SettingOptionPill("حفظ الترتيب", false) { }
     }
-}
-
-@Composable
-fun FavoriteTeamSection(
-    config: LauncherConfig,
-    prefs: LauncherPreferences,
-    scope: kotlinx.coroutines.CoroutineScope
-) {
-    SettingsCategoryBox("الفريق الرياضي المفضل") {
-        Text("اختر فريقك المفضل لعرضه في شريط المباريات:", color = Color(0xFFCBD5E1), fontSize = 13.sp)
-        val teams = try { config.favoriteTeams } catch (_: Exception) { emptyList() }
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            teams.forEach { team ->
-                val selected = try { config.favoriteTeamId == team.id } catch (_: Exception) { false }
-                SettingOptionPill("${team.name.ifBlank { "فريق" }}  •  ${team.league.ifBlank { "" }}", selected) {
-                    scope.launch { prefs.updateConfig {
-                        it[LauncherPreferences.FAVORITE_TEAM_ID] = team.id
-                        it[LauncherPreferences.FAVORITE_TEAM_NAME] = team.name
-                        it[LauncherPreferences.FAVORITE_TEAM_LEAGUE] = team.league
-                    } }
-                }
-            }
-            if (config.favoriteTeamId.isNotBlank()) {
-                Text("المحدد: ${config.favoriteTeamName.ifBlank { "الفريق المفضل" }} (${config.favoriteTeamLeague.ifBlank { "" }})", color = softAccentText, fontSize = 13.sp)
-                SettingOptionPill("إلغاء التحديد", false) {
-                    scope.launch { prefs.updateConfig {
-                        it[LauncherPreferences.FAVORITE_TEAM_ID] = ""
-                        it[LauncherPreferences.FAVORITE_TEAM_NAME] = ""
-                        it[LauncherPreferences.FAVORITE_TEAM_LEAGUE] = ""
-                    } }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun NewsSourcesSection(
-    config: LauncherConfig,
-    prefs: LauncherPreferences,
-    scope: kotlinx.coroutines.CoroutineScope
-) {
-    SettingsCategoryBox("إدارة مصادر الأخبار والرياضة") {
-        val allSources = try {
-            val selectedCountry = (PalestineData.palestineCities + PalestineData.worldCapitals).firstOrNull { it.name == config.cityName }?.country ?: "Palestine"
-            (LiveRepository.countryNewsSources[selectedCountry] ?: emptyList()) + LiveRepository.worldNewsSources + LiveRepository.techNewsSources
-        } catch (_: Exception) {
-            emptyList()
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            allSources.forEach { source ->
-                val enabled = try { source.id !in (config.disabledNewsSources ?: emptySet()) } catch (_: Exception) { false }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("${source.name.ifBlank { "مصدر" }}  •  ${source.country.ifBlank { "" }}", color = Color.White, fontSize = 14.sp)
-                    SettingOptionPill(if (enabled) "تشغيل" else "إيقاف", enabled) {
-                        scope.launch { prefs.toggleNewsSource(source.id, !enabled) }
-                    }
-                }
-            }
-        }
-    }
-
 }
 
 @Composable

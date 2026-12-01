@@ -62,9 +62,9 @@ fun BottomTickerBar(
     val nowMillis = remember { mutableStateOf(System.currentTimeMillis()) }
     startMinuteTicker(nowMillis)
 
-    val tickerLine = remember(config.activeTickerPairs, liveFeed.prices) {
+    val tickerLine = remember(liveFeed.prices) {
         val built = buildAnnotatedString {
-            config.activeTickerPairs.forEach { pair ->
+            emptySet<String>().forEach { pair ->
                 val info = liveFeed.prices[pair]
                 if (info != null) {
                     val arrow = if (info.second) "▲" else "▼"

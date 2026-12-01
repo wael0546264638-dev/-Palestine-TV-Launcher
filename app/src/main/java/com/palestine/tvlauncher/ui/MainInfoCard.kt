@@ -1,6 +1,4 @@
 package com.palestine.tvlauncher.ui
-import com.palestine.tvlauncher.data.quranRadioStations
-import com.palestine.tvlauncher.network.QuranRadio
 import com.palestine.tvlauncher.network.*
 
 import android.app.ActivityManager
@@ -65,8 +63,6 @@ import com.palestine.tvlauncher.data.CustomEvent
 import com.palestine.tvlauncher.data.Birthday
 import com.palestine.tvlauncher.network.LiveFeedState
 import com.palestine.tvlauncher.network.LiveRepository
-import com.palestine.tvlauncher.network.SurahHeader
-import com.palestine.tvlauncher.network.Verse
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -127,30 +123,17 @@ fun InteractiveTabsCard(
 
     LaunchedEffect(Unit) {
         scope.launch {
-            todaysHadith = LiveRepository.fetchTodaysHadith(context)
+            todaysHadith = null
         }
         scope.launch {
-            weatherDetail = LiveRepository.fetchCityWeatherDetailed(config.cityLat, config.cityLon, config.cityTimeZone)
+            weatherDetail = null
         }
         scope.launch {
-            val cityCountry = (PalestineData.palestineCities + PalestineData.worldCapitals).firstOrNull { it.name == config.cityName }?.country ?: "فلسطين"
-            val countryKey = when (cityCountry) {
-                "فلسطين" -> "Palestine"
-                "الأردن" -> "Jordan"
-                "مصر" -> "Egypt"
-                "السعودية" -> "Saudi Arabia"
-                else -> cityCountry
-            }
-            val sources = LiveRepository.sourcesForCountry(countryKey, config.disabledNewsSources)
-            val allArticles = mutableListOf<NewsArticle>()
-            for (source in sources.take(5)) {
-                allArticles.addAll(LiveRepository.fetchNewsArticles(source))
-            }
-            newsArticles = allArticles
+            newsArticles = emptyList()
         }
         scope.launch {
-            espnStandings = LiveRepository.fetchEspnLeagueTable()
-            espnMatches = LiveRepository.fetchEspnTeamMatches(config.favoriteTeamId)
+            espnStandings = emptyList()
+            espnMatches = emptyList()
         }
     }
 
@@ -570,7 +553,7 @@ fun InteractiveTabsCard(
                               }
                           }
                           Spacer(modifier = Modifier.height(12.dp))
-                          Text("مباريات ${config.favoriteTeamName.ifBlank { "الفريق المفضل" }}", color = Color(0xFF38BDF8), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                          Text("مباريات الفريق المفضل", color = Color(0xFF38BDF8), fontSize = 16.sp, fontWeight = FontWeight.Bold)
                           if (espnMatches.isNotEmpty()) {
                               LazyColumn {
                                   items(espnMatches) { match ->
@@ -602,7 +585,7 @@ fun InteractiveTabsCard(
                           Text(gregorianDate, color = Color.White, fontSize = 20.sp)
                       }
                       "verse" -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                          Text(PalestineData.dailyVerses.first(), color = Color.White, fontSize = 18.sp, textAlign = TextAlign.Center)
+                          Text("﴿وَلَقَدْ يَسَّرْنَا الْقُرْآنَ لِلذِّكْرِ فَهَلْ مِنْ مُدَّكِرٍ﴾", color = Color.White, fontSize = 18.sp, textAlign = TextAlign.Center)
                       }
                       "hadith" -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                           val hadith = todaysHadith

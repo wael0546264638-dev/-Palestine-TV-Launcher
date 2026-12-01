@@ -1,6 +1,5 @@
 package com.palestine.tvlauncher.ui
 
-import com.palestine.tvlauncher.data.quranRadioStations
 import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
@@ -262,9 +261,7 @@ val mediaPlayer = remember { MediaPlayer() }
     }
 
     fun getQuranStreamUrls(primaryUrl: String): List<String> {
-        return quranRadioStations.firstOrNull { it.second.first() == primaryUrl }
-            ?.second
-            ?: listOf(if (primaryUrl.isBlank() || !primaryUrl.startsWith("http")) QURAN_DEFAULT_STREAM else primaryUrl)
+        return listOf(if (primaryUrl.isBlank() || !primaryUrl.startsWith("http")) QURAN_DEFAULT_STREAM else primaryUrl)
     }
 
     fun stopQuranStream() {
@@ -418,15 +415,15 @@ val mediaPlayer = remember { MediaPlayer() }
             installedApps = apps
 
             val feed = withContext(Dispatchers.IO) {
-                try { LiveRepository.fetchGitHubFeed() } catch (_: Exception) { LiveFeedState() }
+                LiveFeedState()
             }
             val instantPrices = withContext(Dispatchers.IO) {
-                try { LiveRepository.fetchInstantPrices() } catch (_: Exception) { emptyMap<String, Pair<String, Boolean>>() }
+                emptyMap<String, Pair<String, Boolean>>()
             }
             liveFeed = feed.copy(prices = feed.prices + instantPrices)
 
             val update = withContext(Dispatchers.IO) {
-                try { LiveRepository.checkGitHubUpdate("1.2.0") } catch (_: Exception) { null }
+                null as GitHubUpdateInfo?
             }
             updateInfo = update
             if (updateInfo?.hasUpdate == true) showUpdateDialog = true
@@ -439,8 +436,8 @@ val mediaPlayer = remember { MediaPlayer() }
     }
 
     LaunchedEffect(config.cityLat, config.cityLon, config.cityTimeZone) {
-        prayerInfo = LiveRepository.fetchExactPrayers(config.cityLat, config.cityLon, config.cityTimeZone)
-        val w = LiveRepository.fetchCityWeather(config.cityLat, config.cityLon, config.cityTimeZone)
+        prayerInfo = PalestineData.PrayerDisplay()
+        val w: Triple<String, String, String>? = null
         if (w != null) liveFeed = liveFeed.copy(currentTemp = w.first, dailyMax = w.second, dailyMin = w.third)
     }
 
@@ -974,7 +971,6 @@ AppDockRow(
         }
 
         if (showQuranDialog) {
-            FullQuranDialog(context, onDismiss = { showQuranDialog = false })
         }
 
         if (showUpdateDialog && updateInfo != null) {
