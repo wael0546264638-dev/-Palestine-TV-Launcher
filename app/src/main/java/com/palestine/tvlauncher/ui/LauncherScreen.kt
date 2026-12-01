@@ -971,6 +971,7 @@ AppDockRow(
         }
 
         if (showQuranDialog) {
+            FullQuranDialog(context = context, onDismiss = { showQuranDialog = false })
         }
 
         if (showUpdateDialog && updateInfo != null) {
