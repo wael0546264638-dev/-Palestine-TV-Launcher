@@ -180,9 +180,6 @@ data class LauncherConfig(
     val tickerElementOrder: List<String> = listOf("prayer", "ramadan", "birthday", "prices", "matches"),
     val activeTickerPairs: Set<String> = smartDefaultTickerPairs(null),
 
-    // Data fetch mode: 0 = الدمج الذكي (افتراضي), 1 = سريع مباشر فقط, 2 = متصفح الويب دائمًا
-    val dataFetchMode: Int = 0,
-
     // Focus effects
     val focusScaleEnabled: Boolean = true,
     val focusScaleFactor: Float = 1.08f,
@@ -274,7 +271,6 @@ class LauncherPreferences(private val context: Context) {
         val CITY_TZ = stringPreferencesKey("city_tz")
         val CLOCK_STYLE = intPreferencesKey("clock_style")
         val DATE_MODE = intPreferencesKey("date_mode")
-    val DATA_FETCH_MODE = intPreferencesKey("data_fetch_mode")
         val QURAN_PLAY_MODE = intPreferencesKey("quran_play_mode")
         val QURAN_URL = stringPreferencesKey("quran_url")
         val LAST_QURAN_RADIO_URL = stringPreferencesKey("last_quran_radio_url")
@@ -413,7 +409,6 @@ class LauncherPreferences(private val context: Context) {
             cityTimeZone = p[CITY_TZ] ?: "Asia/Hebron",
             clockStyle = p[CLOCK_STYLE] ?: 0,
             dateDisplayMode = p[DATE_MODE] ?: 0,
-            dataFetchMode = p[DATA_FETCH_MODE] ?: 0,
             quranPlayMode = p[QURAN_PLAY_MODE] ?: 0,
             quranStreamUrl = p[QURAN_URL] ?: "https://stream.radiojar.com/8s5u5tpdtwzuv",
             lastSelectedQuranRadioUrl = p[LAST_QURAN_RADIO_URL] ?: "",

@@ -500,25 +500,8 @@ object LiveRepository {
         }
     }
 
-    private suspend fun dataFetchMode(context: Context): Int = withContext(Dispatchers.IO) {
-        try { context.dataStore.data.first()[LauncherPreferences.DATA_FETCH_MODE] ?: 0 } catch (_: Exception) { 0 }
-    }
-
-    private suspend fun webFetch(context: Context, url: String): String? = withContext(Dispatchers.Main) {
-        TvWebFetcher.fetch(url, context)
-    }
-
     private suspend fun readSmart(context: Context, url: String, direct: suspend () -> String?): String? = withContext(Dispatchers.IO) {
-        val mode = dataFetchMode(context)
-        when (mode) {
-            2 -> return@withContext webFetch(context, url)
-            else -> {
-                val directResult = direct()
-                if (directResult != null) return@withContext directResult
-                if (mode == 0) return@withContext webFetch(context, url)
-                null
-            }
-        }
+        direct()
     }
 
     suspend fun fetchAll114Surahs(): List<SurahHeader> = withContext(Dispatchers.IO) {
