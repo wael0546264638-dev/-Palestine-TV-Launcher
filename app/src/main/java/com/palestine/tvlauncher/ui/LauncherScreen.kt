@@ -187,6 +187,8 @@ fun LauncherScreen() {
     val prefs = remember { LauncherPreferences(context) }
     val scope = rememberCoroutineScope()
 
+    LiveRepository.init(context)
+
     val config by prefs.configFlow.collectAsState(initial = LauncherConfig())
     var installedApps by remember { mutableStateOf<List<TvAppInfo>>(emptyList()) }
     val effectiveOrder = if (config.appOrder.isNotEmpty()) config.appOrder else installedApps.map { it.packageName }
@@ -221,6 +223,7 @@ var showSettingsDrawer by remember { mutableStateOf(false) }
     var menuApp by remember { mutableStateOf<TvAppInfo?>(null) }
     var showAllAppsGrid by remember { mutableStateOf(false) }
     var showToolsMenu by remember { mutableStateOf(false) }
+    val screensaverFocusRequester = remember { FocusRequester() }
     LaunchedEffect(showToolsMenu) {
         if (showToolsMenu) {
             delay(80)
@@ -239,7 +242,6 @@ var showSettingsDrawer by remember { mutableStateOf(false) }
     val wifiFocusRequester = remember { FocusRequester() }
     val quranFocusRequester = remember { FocusRequester() }
     val bookFocusRequester = remember { FocusRequester() }
-    val screensaverFocusRequester = remember { FocusRequester() }
     val favoritesFocusRequester = remember { FocusRequester() }
     val gridFocusRequester = remember { FocusRequester() }
     val dhikrFocusRequester = remember { FocusRequester() }

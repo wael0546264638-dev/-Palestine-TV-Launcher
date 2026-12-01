@@ -385,7 +385,7 @@ object LiveRepository {
 
     suspend fun fetchCrypto(): List<Triple<String, String, String>> {
         readCachedString("crypto")?.let { cached -> try { return parseCrypto(cached) } catch (_: Exception) {} }
-        val raw = httpGet("https://api.binance.com/api/v3/ticker/24hr?symbols=["BTCUSDT","ETHUSDT","SOLUSDT"]") ?: return emptyList()
+        val raw = httpGet("https://api.binance.com/api/v3/ticker/24hr?symbols=%5B%22BTCUSDT%22,%22ETHUSDT%22,%22SOLUSDT%22%5D") ?: return emptyList()
         cacheString("crypto", raw)
         return parseCrypto(raw)
     }
