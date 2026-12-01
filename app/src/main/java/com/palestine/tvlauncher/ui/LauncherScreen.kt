@@ -221,7 +221,12 @@ var showSettingsDrawer by remember { mutableStateOf(false) }
     var menuApp by remember { mutableStateOf<TvAppInfo?>(null) }
     var showAllAppsGrid by remember { mutableStateOf(false) }
     var showToolsMenu by remember { mutableStateOf(false) }
-
+    LaunchedEffect(showToolsMenu) {
+        if (showToolsMenu) {
+            delay(80)
+            runCatching { screensaverFocusRequester.requestFocus() }
+        }
+    }
     BackHandler(enabled = showToolsMenu) {
         showToolsMenu = false
     }

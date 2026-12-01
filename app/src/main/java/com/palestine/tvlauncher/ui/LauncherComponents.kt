@@ -113,7 +113,7 @@ private fun TvAppTile(
     val interactionSource = remember { MutableInteractionSource() }
     var isFocused by remember { mutableStateOf(false) }
     val focusScale by animateFloatAsState(
-        targetValue = if (isFocused) 1.07f else 1.0f,
+        targetValue = if (isFocused) 1.12f else 1.0f,
         animationSpec = tween(100),
         label = "app_tile_scale"
     )
@@ -182,7 +182,7 @@ private fun TvAppTile(
                     )
                 )
                 .border(
-                    width = if (isFocused) 3.dp else 1.dp,
+                    width = if (isFocused) 4.dp else 1.dp,
                     color = if (isFocused) Color(0xFFFACC15) else Color.White.copy(alpha = 0.2f),
                     shape = shape
                 )
