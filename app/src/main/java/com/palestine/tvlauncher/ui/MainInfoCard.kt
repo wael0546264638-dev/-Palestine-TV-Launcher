@@ -80,11 +80,18 @@ fun InteractiveTabsCard(
     liveFeed: LiveFeedState,
     hijriDate: String,
     gregorianDate: String,
+    weatherDetail: WeatherDetail? = null,
+    newsArticles: List<NewsArticle> = emptyList(),
+    espnMatches: List<EspnMatch> = emptyList(),
+    espnStandings: List<EspnStanding> = emptyList(),
+    forexRates: Map<String, Double> = emptyMap(),
+    cryptoPrices: List<Triple<String, String, String>> = emptyList(),
+    quranRadios: List<QuranRadio> = emptyList(),
     onAddTask: (String) -> Unit,
     onRemoveTask: (String) -> Unit,
     onAddReminder: (FamilyReminder) -> Unit,
     onExpand: (Boolean) -> Unit = {},
-    onExpandTab: (Int) -> Unit = {},
+    onExpandTab: (String) -> Unit = {},
     expanded: Boolean = false
 ) {
     val context = LocalContext.current
@@ -116,26 +123,6 @@ fun InteractiveTabsCard(
 
     val scope = rememberCoroutineScope()
     var todaysHadith by remember { mutableStateOf<HadithItem?>(null) }
-    var weatherDetail by remember { mutableStateOf<WeatherDetail?>(null) }
-    var newsArticles by remember { mutableStateOf<List<NewsArticle>>(emptyList()) }
-    var espnStandings by remember { mutableStateOf<List<EspnStanding>>(emptyList()) }
-    var espnMatches by remember { mutableStateOf<List<EspnMatch>>(emptyList()) }
-
-    LaunchedEffect(Unit) {
-        scope.launch {
-            todaysHadith = null
-        }
-        scope.launch {
-            weatherDetail = null
-        }
-        scope.launch {
-            newsArticles = emptyList()
-        }
-        scope.launch {
-            espnStandings = emptyList()
-            espnMatches = emptyList()
-        }
-    }
 
     LaunchedEffect(expanded) {
         if (expanded) {
@@ -337,7 +324,7 @@ fun InteractiveTabsCard(
                                             when (event.key) {
                                                 Key.DirectionCenter, Key.Enter -> {
                                                     if (isCardEntered) {
-                                                        onExpand(true)
+                                                        onExpandTab(effectiveTabs.getOrElse(selectedTab) { null }?.key ?: "")
                                                         true
                                                     } else false
                                                 }

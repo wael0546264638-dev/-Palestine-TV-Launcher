@@ -407,7 +407,15 @@ fun SectionContentView(
                 "الأذان والعبادات" -> {
                     item { AdhanSection(config = config, prefs = prefs, scope = scope, context = context) }
                 }
-                "الشريط السفلي" -> item { BottomBarSection(config = config, prefs = prefs, scope = scope) }
+                "مصادر الأخبار والرياضة" -> {
+                    item { NewsSourcesSection(config = config, prefs = prefs, scope = scope) }
+                    item { FavoriteTeamSection(config = config, prefs = prefs, scope = scope) }
+                }
+                "الشريط السفلي" -> {
+                    item { BottomBarSection(config = config, prefs = prefs, scope = scope) }
+                    item { ForexPairsSection(config = config, prefs = prefs, scope = scope) }
+                    item { QuranRadiosSection(config = config, prefs = prefs, scope = scope, context = context) }
+                }
                 "حالة الجهاز" -> item { DeviceStatusSection(config = config, prefs = prefs, scope = scope, context = context) }
             }
         }
@@ -1543,11 +1551,173 @@ fun BottomBarSection(
         } else {
             Text("لا توجد أعياد ميلاد مضافة", color = Color(0xFF94A3B8), fontSize = 13.sp)
         }
+        }
     }
 }
 
-
+@Composable
+fun NewsSourcesSection(
+    config: LauncherConfig,
+    prefs: LauncherPreferences,
+    scope: kotlinx.coroutines.CoroutineScope
+) {
+    SettingsCategoryBox("اختيار دولة مصدر الأخبار") {
+        val countries = listOf("PS" to "فلسطين (معا)", "JO" to "الأردن (رؤيا)", "SA" to "السعودية (العربية)", "EG" to "مصر (اليوم السابع)")
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(countries) { (code, label) ->
+                SettingOptionPill(label, config.countryCode == code) {
+                    scope.launch {
+                        prefs.updateConfig { it[LauncherPreferences.COUNTRY_CODE] = code }
+                    }
+                }
+            }
+        }
+        Text("يتطلب تحديث البطاقة أو إعادة فتح اللانشر لتطبيق التغيير", color = Color(0xFF94A3B8), fontSize = 12.sp)
+    }
 }
+
+@Composable
+fun FavoriteTeamSection(
+    config: LauncherConfig,
+    prefs: LauncherPreferences,
+    scope: kotlinx.coroutines.CoroutineScope
+) {
+    SettingsCategoryBox("اختيار الفريق المفضل للمباريات") {
+        val teams = listOf(
+            "Arsenal" to "أرسنال",
+            "Liverpool" to "ليفربول",
+            "Manchester City" to "مانشستر سيتي",
+            "Manchester United" to "مانشستر يونايتد",
+            "Chelsea" to "تشيلسي",
+            "Tottenham" to "توتنهام",
+            "Real Madrid" to "ريال مدريد",
+            "Barcelona" to "برشلونة",
+            "Bayern Munich" to "بايرن ميونخ",
+            "Paris Saint-Germain" to "باريس سان جيرمان",
+            "Juventus" to "يوفنتوس",
+            "Inter Milan" to "إنتر ميلان",
+            "AC Milan" to "ميلان",
+            "Borussia Dortmund" to "بوروسيا دورتموند",
+            "Atletico Madrid" to "أتلتيكو مدريد"
+        )
+        var searchQuery by remember { mutableStateOf("") }
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            item {
+                var searchFocused by remember { mutableStateOf(false) }
+                var searchEditing by remember { mutableStateOf(false) }
+                val searchFocusRequester = remember { FocusRequester() }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusable()
+                        .onFocusChanged { searchFocused = it.isFocused }
+                ) {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        placeholder = { Text("ابحث عن فريق...", color = Color.Gray) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(searchFocusRequester)
+                            .onFocusChanged { searchFocused = it.isFocused }
+                            .onPreviewKeyEvent { event ->
+                                if (event.type == KeyEventType.KeyDown) {
+                                    when (event.key) {
+                                        Key.DirectionCenter, Key.Enter -> { if (searchFocused && !searchEditing) { searchEditing = true; true } else false }
+                                        Key.Back -> { if (searchEditing) { searchEditing = false; true } else false }
+                                        else -> false
+                                    }
+                                } else false
+                            },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = if (searchEditing) ImeAction.Search else ImeAction.None, keyboardType = KeyboardType.Text),
+                        visualTransformation = VisualTransformation { TransformedText(it, OffsetMapping.Identity) },
+                        enabled = searchEditing,
+                        readOnly = !searchEditing
+                    )
+                }
+            }
+            items(teams.filter { it.second.contains(searchQuery, ignoreCase = true) || it.first.contains(searchQuery, ignoreCase = true) }) { (id, label) ->
+                SettingOptionPill(label, config.favoriteTeam == id) {
+                    scope.launch {
+                        prefs.updateConfig { it[LauncherPreferences.FAVORITE_TEAM] = id }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ForexPairsSection(
+    config: LauncherConfig,
+    prefs: LauncherPreferences,
+    scope: kotlinx.coroutines.CoroutineScope
+) {
+    SettingsCategoryBox("أزواج العملات والأسعار في شريط الفوركس") {
+        val allPairs = listOf(
+            "USD/ILS", "EUR/USD", "GBP/USD", "USD/JPY", "USD/CHF", "AUD/USD", "USD/CAD", "NZD/USD",
+            "GOLD", "SILVER", "OIL", "BRENT",
+            "BTC", "ETH", "SOL", "XRP", "ADA", "DOT", "MATIC", "LINK"
+        )
+        val categories = mapOf(
+            "العملات المحلية والعالمية" to listOf("USD/ILS", "EUR/USD", "GBP/USD", "USD/JPY", "USD/CHF", "AUD/USD", "USD/CAD", "NZD/USD"),
+            "المعادن والطاقة" to listOf("GOLD", "SILVER", "OIL", "BRENT"),
+            "العملات الرقمية" to listOf("BTC", "ETH", "SOL", "XRP", "ADA", "DOT", "MATIC", "LINK")
+        )
+        
+        categories.forEach { (category, pairs) ->
+            Text(category, color = Color(0xFFCBD5E1), fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(pairs) { pair ->
+                    SettingOptionPill(pair, true) { }
+                }
+            }
+        }
+        Text("ملاحظة: يتم عرض جميع الأزواج المتاحة من API تلقائياً", color = Color(0xFF94A3B8), fontSize = 12.sp)
+    }
+}
+
+@Composable
+fun QuranRadiosSection(
+    config: LauncherConfig,
+    prefs: LauncherPreferences,
+    scope: kotlinx.coroutines.CoroutineScope,
+    context: Context
+) {
+    SettingsCategoryBox("إذاعات القرآن الكريم المباشرة") {
+        var radios by remember { mutableStateOf<List<QuranRadio>>(emptyList()) }
+        var loading by remember { mutableStateOf(true) }
+        var selectedRadioUrl by remember { mutableStateOf(config.quranStreamUrl) }
+
+        LaunchedEffect(Unit) {
+            loading = true
+            scope.launch {
+                val list = LiveRepository.fetchQuranRadios()
+                radios = list
+                loading = false
+            }
+        }
+
+        if (loading) {
+            Text("جاري تحميل الإذاعات...", color = Color(0xFF38BDF8), fontSize = 14.sp)
+        } else if (radios.isEmpty()) {
+            Text("لا توجد إذاعات متاحة", color = Color(0xFF94A3B8), fontSize = 14.sp)
+        } else {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(radios) { radio ->
+                    SettingOptionPill(radio.name, config.quranStreamUrl == radio.url) {
+                        scope.launch {
+                            selectedRadioUrl = radio.url
+                            prefs.updateConfig { it[LauncherPreferences.QURAN_URL] = radio.url }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 
 @Composable
 fun DeviceStatusSection(

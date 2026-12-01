@@ -32,6 +32,7 @@ import com.palestine.tvlauncher.data.PalestineData
 import com.palestine.tvlauncher.data.CustomEvent
 import com.palestine.tvlauncher.data.Birthday
 import com.palestine.tvlauncher.network.LiveFeedState
+import com.palestine.tvlauncher.network.LiveRepository
 import android.icu.util.IslamicCalendar
 import java.util.Calendar
 
@@ -42,13 +43,22 @@ private fun tickerArabicName(pair: String): String {
         "SILVER" -> "الفضة"
         "OIL" -> "النفط"
         "BRENT" -> "برنت"
-        "BTC", "BTC/USD" -> "بتكوين"
-        "ETH", "ETH/USD" -> "إيثيريوم"
-        "XRP", "XRP/USD" -> "ريبل"
+        "BTC", "BTCUSDT" -> "بتكوين"
+        "ETH", "ETHUSDT" -> "إيثيريوم"
+        "XRP", "XRPUSDT" -> "ريبل"
+        "SOL", "SOLUSDT" -> "سولانا"
+        "ADA", "ADAUSDT" -> "كاردانو"
+        "DOT", "DOTUSDT" -> "بولكادوت"
+        "MATIC", "MATICUSDT" -> "بوليغون"
+        "LINK", "LINKUSDT" -> "تشينلينك"
         "USD/ILS", "ILS/USD" -> "دولار/شيكل"
         "EUR/USD" -> "يورو/دولار"
         "GBP/USD" -> "جنيه/دولار"
         "USD/JPY" -> "دولار/ين"
+        "USD/CHF" -> "دولار/فرنك"
+        "AUD/USD" -> "دولار أسترالي/دولار"
+        "USD/CAD" -> "دولار/كندي"
+        "NZD/USD" -> "دولار نيوزيلندي/دولار"
         else -> if (key.contains("/")) key.replace("/", " / ") else key
     }
 }
@@ -57,21 +67,50 @@ private fun tickerArabicName(pair: String): String {
 fun BottomTickerBar(
     config: LauncherConfig,
     prayerInfo: PalestineData.PrayerDisplay,
-    liveFeed: LiveFeedState
+    liveFeed: LiveFeedState,
+    forexRates: Map<String, Double> = emptyMap(),
+    cryptoPrices: List<Triple<String, String, String>> = emptyList()
 ) {
     val nowMillis = remember { mutableStateOf(System.currentTimeMillis()) }
     startMinuteTicker(nowMillis)
 
-    val tickerLine = remember(liveFeed.prices) {
+    val tickerLine = remember(forexRates, cryptoPrices) {
         val built = buildAnnotatedString {
-            emptySet<String>().forEach { pair ->
-                val info = liveFeed.prices[pair]
-                if (info != null) {
-                    val arrow = if (info.second) "▲" else "▼"
-                    val arrowColor = if (info.second) Color(0xFF34D399) else Color(0xFFEF4444)
+            val pairs = mutableListOf<String>()
+            
+            // Add forex pairs in order
+            val forexOrder = listOf("USD/ILS", "EUR/USD", "GBP/USD", "USD/JPY", "USD/CHF", "AUD/USD", "USD/CAD", "NZD/USD", "GOLD", "SILVER", "OIL", "BRENT")
+            forexOrder.forEach { pair ->
+                forexRates[pair]?.let { rate ->
+                    pairs.add(pair)
+                }
+            }
+            
+            // Add crypto pairs
+            cryptoPrices.forEach { (symbol, price, change) ->
+                pairs.add(symbol)
+            }
+            
+            pairs.forEach { pair ->
+                val info: Pair<String, Boolean>? = when {
+                    forexRates.containsKey(pair) -> {
+                        val rate = forexRates[pair]!!
+                        Pair(PalestineData.toArabicDigits(String.format("%.4f", rate)), false)
+                    }
+                    cryptoPrices.any { it.first == pair } -> {
+                        val crypto = cryptoPrices.first { it.first == pair }
+                        val changePercent = crypto.third.toDoubleOrNull() ?: 0.0
+                        Pair(PalestineData.toArabicDigits(crypto.second), changePercent >= 0)
+                    }
+                    else -> null
+                }
+                
+                info?.let { (value, isUp) ->
+                    val arrow = if (isUp) "▲" else "▼"
+                    val arrowColor = if (isUp) Color(0xFF34D399) else Color(0xFFEF4444)
                     val arabicName = tickerArabicName(pair)
                     withStyle(SpanStyle(color = Color.White, fontWeight = FontWeight.Bold)) {
-                        append("   |   $arabicName ($pair): ${info.first} ")
+                        append("   |   $arabicName ($pair): $value ")
                     }
                     withStyle(SpanStyle(color = arrowColor, fontWeight = FontWeight.Bold)) {
                         append(arrow)

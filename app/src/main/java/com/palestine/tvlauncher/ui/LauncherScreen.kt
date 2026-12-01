@@ -49,6 +49,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import com.palestine.tvlauncher.R
 import com.palestine.tvlauncher.data.TvAppInfo
@@ -192,6 +194,13 @@ fun LauncherScreen() {
     var liveFeed by remember { mutableStateOf(LiveFeedState()) }
     var prayerInfo by remember { mutableStateOf(PalestineData.PrayerDisplay()) }
     var updateInfo by remember { mutableStateOf<GitHubUpdateInfo?>(null) }
+    var weatherDetail by remember { mutableStateOf<WeatherDetail?>(null) }
+    var newsArticles by remember { mutableStateOf<List<NewsArticle>>(emptyList()) }
+    var espnMatches by remember { mutableStateOf<List<EspnMatch>>(emptyList()) }
+    var espnStandings by remember { mutableStateOf<List<EspnStanding>>(emptyList()) }
+    var forexRates by remember { mutableStateOf<Map<String, Double>>(emptyMap()) }
+    var cryptoPrices by remember { mutableStateOf<List<Triple<String, String, String>>>(emptyList()) }
+    var quranRadios by remember { mutableStateOf<List<QuranRadio>>(emptyList()) }
 
     var isWifiConnected by remember { mutableStateOf(true) }
     var isVpnActive by remember { mutableStateOf(false) }
@@ -207,6 +216,7 @@ var showSettingsDrawer by remember { mutableStateOf(false) }
     var showQuranDialog by remember { mutableStateOf(false) }
     var showUpdateDialog by remember { mutableStateOf(false) }
     var tabCardExpanded by remember { mutableStateOf(false) }
+    var expandedDialog by remember { mutableStateOf<String?>(null) }
     var showAppMenu by remember { mutableStateOf(false) }
     var menuApp by remember { mutableStateOf<TvAppInfo?>(null) }
     var showAllAppsGrid by remember { mutableStateOf(false) }
@@ -435,10 +445,84 @@ val mediaPlayer = remember { MediaPlayer() }
         }
     }
 
-    LaunchedEffect(config.cityLat, config.cityLon, config.cityTimeZone) {
-        prayerInfo = PalestineData.PrayerDisplay()
-        val w: Triple<String, String, String>? = null
-        if (w != null) liveFeed = liveFeed.copy(currentTemp = w.first, dailyMax = w.second, dailyMin = w.third)
+    LaunchedEffect(config.cityLat, config.cityLon, config.cityTimeZone, config.countryCode, config.favoriteTeam) {
+        // Fetch prayer timings
+        scope.launch {
+            val timings = LiveRepository.fetchPrayerTimings(config.cityLat, config.cityLon)
+            if (timings != null) {
+                val prayerDisplay = PalestineData.PrayerDisplay(
+                    fajr = PalestineData.toArabicDigits(timings["Fajr"] ?: "00:00"),
+                    sunrise = PalestineData.toArabicDigits(timings["Sunrise"] ?: "00:00"),
+                    dhuhr = PalestineData.toArabicDigits(timings["Dhuhr"] ?: "00:00"),
+                    asr = PalestineData.toArabicDigits(timings["Asr"] ?: "00:00"),
+                    maghrib = PalestineData.toArabicDigits(timings["Maghrib"] ?: "00:00"),
+                    isha = PalestineData.toArabicDigits(timings["Isha"] ?: "00:00"),
+                )
+                val computed = PalestineData.computeNextPrayer(prayerDisplay, config.cityTimeZone)
+                prayerInfo = computed
+            }
+        }
+
+        // Fetch weather
+        scope.launch {
+            val weather = LiveRepository.fetchWeather(config.cityLat, config.cityLon)
+            weatherDetail = weather
+            if (weather != null) {
+                liveFeed = liveFeed.copy(
+                    currentTemp = weather.currentTemp,
+                    dailyMax = weather.daily.firstOrNull()?.max ?: "",
+                    dailyMin = weather.daily.firstOrNull()?.min ?: ""
+                )
+            }
+        }
+
+        // Fetch matches for favorite team
+        if (config.favoriteTeam.isNotBlank()) {
+            scope.launch {
+                val matches = LiveRepository.fetchEspnScoreboard()
+                val teamMatches = matches.filter { 
+                    it.homeTeam.contains(config.favoriteTeam, ignoreCase = true) || 
+                    it.awayTeam.contains(config.favoriteTeam, ignoreCase = true)
+                }
+                espnMatches = teamMatches
+                val standings = LiveRepository.fetchEspnStandings()
+                espnStandings = standings
+            }
+        }
+
+        // Fetch news
+        scope.launch {
+            val news = LiveRepository.fetchNews(config.countryCode)
+            newsArticles = news
+        }
+
+        // Fetch forex rates
+        scope.launch {
+            val rates = LiveRepository.fetchForex()
+            forexRates = rates
+            // Update liveFeed prices with forex data
+            val priceMap = rates.map { (pair, rate) ->
+                pair to Pair(PalestineData.toArabicDigits(String.format("%.4f", rate)), false)
+            }.toMap()
+            liveFeed = liveFeed.copy(prices = liveFeed.prices + priceMap)
+        }
+
+        // Fetch crypto prices
+        scope.launch {
+            val crypto = LiveRepository.fetchCrypto()
+            cryptoPrices = crypto
+            val cryptoMap = crypto.map { (symbol, price, change) ->
+                val changePercent = change.toDoubleOrNull() ?: 0.0
+                symbol to Pair(PalestineData.toArabicDigits(price), changePercent >= 0)
+            }.toMap()
+            liveFeed = liveFeed.copy(prices = liveFeed.prices + cryptoMap)
+        }
+
+        // Fetch Quran radios
+        scope.launch {
+            val radios = LiveRepository.fetchQuranRadios()
+            quranRadios = radios
+        }
     }
 
     // تهيئة مدير الأذان وتحديث مواقيت الصلاة
@@ -634,12 +718,20 @@ val mediaPlayer = remember { MediaPlayer() }
                 liveFeed = liveFeed,
                 hijriDate = hijriDate,
                 gregorianDate = gregorianDate,
+                weatherDetail = weatherDetail,
+                newsArticles = newsArticles,
+                espnMatches = espnMatches,
+                espnStandings = espnStandings,
+                forexRates = forexRates,
+                cryptoPrices = cryptoPrices,
+                quranRadios = quranRadios,
                 onAddTask = { task -> scope.launch { prefs.saveTasks(config.tasks + task) } },
                 onRemoveTask = { task -> scope.launch { prefs.saveTasks(config.tasks - task) } },
                 onAddReminder = { rem -> scope.launch { prefs.saveReminders(config.reminders + rem) } },
-                onExpand = { tabCardExpanded = it },
-                expanded = true
-            )
+                        onExpandTab = { key -> expandedDialog = key },
+                        onExpand = { tabCardExpanded = it },
+                        expanded = true
+                    )
         } else if (isScreensaverMode) {
             ScreensaverView(
                 timeZoneId = config.cityTimeZone,
@@ -781,11 +873,19 @@ val mediaPlayer = remember { MediaPlayer() }
                         liveFeed = liveFeed,
                         hijriDate = hijriDate,
                         gregorianDate = gregorianDate,
+                        weatherDetail = weatherDetail,
+                        newsArticles = newsArticles,
+                        espnMatches = espnMatches,
+                        espnStandings = espnStandings,
+                        forexRates = forexRates,
+                        cryptoPrices = cryptoPrices,
+                        quranRadios = quranRadios,
                         onAddTask = { task -> scope.launch { prefs.saveTasks(config.tasks + task) } },
                         onRemoveTask = { task -> scope.launch { prefs.saveTasks(config.tasks - task) } },
                         onAddReminder = { rem -> scope.launch { prefs.saveReminders(config.reminders + rem) } },
-                        onExpand = { tabCardExpanded = it }
-                    )
+                    onExpandTab = { key -> expandedDialog = key },
+                    onExpand = { tabCardExpanded = it }
+                )
 
 
                     Spacer(modifier = Modifier.width(18.dp))
@@ -915,16 +1015,16 @@ AppDockRow(
 
                 if (config.showBottomTicker && config.showBottomEvents) {
                     if (config.bottomBarsSwapped) {
-                        BottomTickerBar(config = config, prayerInfo = prayerInfo, liveFeed = liveFeed)
+                        BottomTickerBar(config = config, prayerInfo = prayerInfo, liveFeed = liveFeed, forexRates = forexRates, cryptoPrices = cryptoPrices)
                         Spacer(modifier = Modifier.height(8.dp))
                         BottomEventsBar(config = config, prayerInfo = prayerInfo)
                     } else {
                         BottomEventsBar(config = config, prayerInfo = prayerInfo)
                         Spacer(modifier = Modifier.height(8.dp))
-                        BottomTickerBar(config = config, prayerInfo = prayerInfo, liveFeed = liveFeed)
+                        BottomTickerBar(config = config, prayerInfo = prayerInfo, liveFeed = liveFeed, forexRates = forexRates, cryptoPrices = cryptoPrices)
                     }
                 } else if (config.showBottomTicker) {
-                    BottomTickerBar(config = config, prayerInfo = prayerInfo, liveFeed = liveFeed)
+                    BottomTickerBar(config = config, prayerInfo = prayerInfo, liveFeed = liveFeed, forexRates = forexRates, cryptoPrices = cryptoPrices)
                 } else if (config.showBottomEvents) {
                     Spacer(modifier = Modifier.height(8.dp))
                     BottomEventsBar(config = config, prayerInfo = prayerInfo)
@@ -972,6 +1072,42 @@ AppDockRow(
 
         if (showQuranDialog) {
             FullQuranDialog(context = context, onDismiss = { showQuranDialog = false })
+        }
+
+        if (expandedDialog != null) {
+            Dialog(
+                onDismissRequest = { expandedDialog = null },
+                properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = true, dismissOnClickOutside = true)
+            ) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.TopCenter
+                ) {
+                    when (expandedDialog) {
+                        "prayer" -> PrayerExpandedDialog(
+                            prayerInfo = prayerInfo, config = config,
+                            onDismiss = { expandedDialog = null }
+                        )
+                        "weather" -> WeatherExpandedDialog(
+                            weatherDetail = weatherDetail, config = config,
+                            onDismiss = { expandedDialog = null }
+                        )
+                        "matches" -> MatchesExpandedDialog(
+                            espnMatches = espnMatches, espnStandings = espnStandings,
+                            config = config, onDismiss = { expandedDialog = null }
+                        )
+                        "news" -> NewsExpandedDialog(
+                            newsArticles = newsArticles, config = config,
+                            onDismiss = { expandedDialog = null }
+                        )
+                        "prices" -> MarketExpandedDialog(
+                            forexRates = forexRates, cryptoPrices = cryptoPrices,
+                            onDismiss = { expandedDialog = null }
+                        )
+                        else -> {}
+                    }
+                }
+            }
         }
 
         if (showUpdateDialog && updateInfo != null) {

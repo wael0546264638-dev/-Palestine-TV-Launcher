@@ -64,6 +64,7 @@ import kotlinx.coroutines.launch
 import java.util.*
 import java.util.UUID
 
+
 @Composable
 fun LiveLayoutEditorOverlay(
     config: LauncherConfig,
@@ -175,5 +176,765 @@ fun ScreensaverView(
                 Text("الأسهم: تحريك  |  OK/رجوع: حفظ", color = Color(0xFF94A3B8), fontSize = 13.sp)
             }
         }
+    }
+}
+
+
+@Composable
+fun PrayerExpandedDialog(
+    prayerInfo: PalestineData.PrayerDisplay,
+    config: LauncherConfig,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focusRequester.requestFocus() }
+
+    val prayers = listOf(
+        "الفجر" to prayerInfo.fajr,
+        "الشروق" to prayerInfo.sunrise,
+        "الظهر" to prayerInfo.dhuhr,
+        "العصر" to prayerInfo.asr,
+        "المغرب" to prayerInfo.maghrib,
+        "العشاء" to prayerInfo.isha
+    )
+
+    val iqamaOffsets = mapOf(
+        "الفجر" to 20, "الظهر" to 15, "العصر" to 15, "المغرب" to 10, "العشاء" to 15
+    )
+
+    val qiblaDirection = when {
+        config.cityLat > 21.3891 && config.cityLon < 39.8579 -> "شمال غرب"
+        config.cityLat < 21.3891 && config.cityLon < 39.8579 -> "جنوب غرب"
+        config.cityLat > 21.3891 && config.cityLon > 39.8579 -> "شمال شرق"
+        else -> "جنوب شرق"
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .focusRequester(focusRequester)
+            .focusable()
+            .onPreviewKeyEvent { event ->
+                if (event.type == KeyEventType.KeyDown && event.key == Key.Back) {
+                    onDismiss()
+                    true
+                } else false
+            },
+        contentAlignment = Alignment.TopCenter
+    ) {
+        Surface(
+            modifier = Modifier.padding(top = 18.dp).width(IntrinsicSize.Min),
+            shape = RoundedCornerShape(18.dp),
+            color = Color(0xFF0F172A).copy(alpha = 0.95f),
+            border = BorderStroke(1.5.dp, Color(0xFF38BDF8))
+        ) {
+            Column(modifier = Modifier.padding(24.dp).width(600.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("مواقيت الصلاة والإقامة والقبلة", color = Color(0xFF38BDF8), fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    Text("رجوع: إغلاق", color = Color(0xFF94A3B8), fontSize = 13.sp)
+                }
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // Qibla Info
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color(0xFF1E293B).copy(alpha = 0.8f),
+                    border = BorderStroke(1.dp, Color(0xFF38BDF8).copy(alpha = 0.5f))
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.Explore, contentDescription = null, tint = Color(0xFF38BDF8), modifier = Modifier.size(24.dp))
+                                Column {
+                                    Text("الاتجاه نحو الكعبة", color = Color(0xFF38BDF8), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                    Text("الاتجاه التقريبي: $qiblaDirection", color = Color.White, fontSize = 13.sp)
+                                }
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text("ملاحظة: الاتجاه تقريبي، يرجى التحقق من تطبيق بوصلة دقيق", color = Color(0xFF94A3B8), fontSize = 11.sp)
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // Prayer Times with Iqama
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    prayers.forEach { (name, time) ->
+                        val isNext = prayerInfo.nextPrayerName == name
+                        val iqama = iqamaOffsets[name] ?: 15
+                        val parts = time.replace('٠', '0').replace('١', '1').replace('٢', '2')
+                            .replace('٣', '3').replace('٤', '4').replace('٥', '5')
+                            .replace('٦', '6').replace('٧', '7').replace('٨', '8').replace('٩', '9')
+                            .split(":")
+                        val iqamaTime = if (parts.size >= 2) {
+                            val h = parts[0].toIntOrNull() ?: 0
+                            val m = parts[1].toIntOrNull() ?: 0
+                            val total = h * 60 + m + iqama
+                            val ih = total / 60
+                            val im = total % 60
+                            String.format("%02d:%02d", ih, im)
+                        } else "--:--"
+
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .then(
+                                    if (isNext) Modifier
+                                        .background(
+                                            Brush.horizontalGradient(
+                                                listOf(
+                                                    Color(0xFFFBBF24).copy(alpha = 0.45f),
+                                                    Color(0xFFF59E0B).copy(alpha = 0.25f),
+                                                    Color(0xFFEF4444).copy(alpha = 0.15f)
+                                                )
+                                            )
+                                        )
+                                        .border(2.5.dp, Color(0xFFFBBF24), RoundedCornerShape(12.dp))
+                                    else Modifier
+                                )
+                                .padding(horizontal = 16.dp, vertical = if (isNext) 12.dp else 10.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (isNext) Color.Transparent else Color.White.copy(alpha = 0.05f)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    if (isNext) {
+                                        Box(
+                                            modifier = Modifier.size(28.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                Icons.Default.NotificationsActive,
+                                                contentDescription = null,
+                                                tint = Color(0xFFFBBF24),
+                                                modifier = Modifier.size(22.dp)
+                                            )
+                                        }
+                                    }
+                                    Column {
+                                        Text(
+                                            PalestineData.toArabicDigits(name),
+                                            color = if (isNext) Color(0xFFFBBF24) else Color.White,
+                                            fontWeight = if (isNext) FontWeight.Bold else FontWeight.Medium,
+                                            fontSize = 18.sp
+                                        )
+                                        if (isNext) {
+                                            Text("الصلاة القادمة", color = Color(0xFFFBBF24), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text(
+                                        PalestineData.toArabicDigits("أذان: $time"),
+                                        color = if (isNext) Color(0xFFFBBF24) else Color(0xFFE2E8F0),
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 18.sp
+                                    )
+                                    Text(
+                                        PalestineData.toArabicDigits("إقامة: $iqamaTime (بعد $iqama دقيقة)"),
+                                        color = Color(0xFF90CAF9),
+                                        fontSize = 13.sp
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+                Text("المدينة: ${config.cityName}  |  المنطقة الزمنية: ${config.cityTimeZone}", color = Color(0xFF94A3B8), fontSize = 12.sp, textAlign = TextAlign.Center)
+            }
+        }
+    }
+}
+
+@Composable
+fun WeatherExpandedDialog(
+    weatherDetail: WeatherDetail?,
+    config: LauncherConfig,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focusRequester.requestFocus() }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .focusRequester(focusRequester)
+            .focusable()
+            .onPreviewKeyEvent { event ->
+                if (event.type == KeyEventType.KeyDown && event.key == Key.Back) {
+                    onDismiss()
+                    true
+                } else false
+            },
+        contentAlignment = Alignment.TopCenter
+    ) {
+        Surface(
+            modifier = Modifier.padding(top = 18.dp).width(IntrinsicSize.Min),
+            shape = RoundedCornerShape(18.dp),
+            color = Color(0xFF0F172A).copy(alpha = 0.95f),
+            border = BorderStroke(1.5.dp, Color(0xFF38BDF8))
+        ) {
+            Column(modifier = Modifier.padding(24.dp).width(700.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("تفاصيل الطقس الكاملة - ${config.cityName}", color = Color(0xFF38BDF8), fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    Text("رجوع: إغلاق", color = Color(0xFF94A3B8), fontSize = 13.sp)
+                }
+                Spacer(modifier = Modifier.height(16.dp))
+
+                if (weatherDetail != null) {
+                    val detail = weatherDetail
+
+                    // Current Weather
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        color = Color(0xFF1E293B).copy(alpha = 0.8f),
+                        border = BorderStroke(1.dp, Color(0xFF38BDF8).copy(alpha = 0.5f))
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column {
+                                    Text("الحالة الحالية", color = Color(0xFF38BDF8), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                                    Text(PalestineData.toArabicDigits("درجة الحرارة: ${detail.currentTemp}"), color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                                }
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text(PalestineData.toArabicDigits("العظمى: ${detail.daily.firstOrNull()?.max ?: "--"}°"), color = Color(0xFFEF4444), fontSize = 16.sp)
+                                    Text(PalestineData.toArabicDigits("الصغرى: ${detail.daily.firstOrNull()?.min ?: "--"}°"), color = Color(0xFF34D399), fontSize = 16.sp)
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                                WeatherInfoItem("الرطوبة", "${detail.hourly.firstOrNull()?.temp ?: "--"}%")
+                                WeatherInfoItem("احتمالية المطر", "${detail.precipitationProbability}%")
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // Hourly Forecast
+                    Text("توقعات الساعات القادمة (24 ساعة)", color = Color(0xFF38BDF8), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Spacer(modifier = Modifier.height(8.dp))
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(detail.hourly.take(24)) { hour ->
+                            val time = hour.time.substringAfterLast("T").take(5)
+                            Surface(
+                                modifier = Modifier.width(80.dp).height(120.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                color = Color(0xFF1E293B).copy(alpha = 0.8f),
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.1f))
+                            ) {
+                                Column(
+                                    modifier = Modifier.fillMaxSize().padding(12.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(PalestineData.toArabicDigits(time), color = Color.White, fontSize = 12.sp)
+                                    Text(PalestineData.toArabicDigits("${hour.temp}°"), color = Color(0xFF38BDF8), fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                                    Text("مطر ${hour.precipProb}%", color = Color(0xFF64B5F6), fontSize = 11.sp)
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // 7-Day Forecast
+                    Text("توقعات 7 أيام", color = Color(0xFF38BDF8), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Spacer(modifier = Modifier.height(8.dp))
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(detail.daily) { day ->
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(12.dp),
+                                color = Color(0xFF1E293B).copy(alpha = 0.8f),
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.1f))
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(16.dp, 12.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(PalestineData.toArabicDigits(day.date), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                                        Text(PalestineData.toArabicDigits("العظمى ${day.max}°"), color = Color(0xFFEF4444), fontSize = 16.sp)
+                                        Text(PalestineData.toArabicDigits("الصغرى ${day.min}°"), color = Color(0xFF34D399), fontSize = 16.sp)
+                                        Text("مطر ${day.precipProb}%", color = Color(0xFF64B5F6), fontSize = 14.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    Box(Modifier.fillMaxWidth().height(300.dp), contentAlignment = Alignment.Center) {
+                        Text("جاري تحميل تفاصيل الطقس...", color = Color(0xFF38BDF8), fontSize = 18.sp)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun WeatherInfoItem(label: String, value: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(label, color = Color(0xFF94A3B8), fontSize = 12.sp)
+        Text(PalestineData.toArabicDigits(value), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+fun MatchesExpandedDialog(
+    espnMatches: List<EspnMatch>,
+    espnStandings: List<EspnStanding>,
+    config: LauncherConfig,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focusRequester.requestFocus() }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .focusRequester(focusRequester)
+            .focusable()
+            .onPreviewKeyEvent { event ->
+                if (event.type == KeyEventType.KeyDown && event.key == Key.Back) {
+                    onDismiss()
+                    true
+                } else false
+            },
+        contentAlignment = Alignment.TopCenter
+    ) {
+        Surface(
+            modifier = Modifier.padding(top = 18.dp).width(IntrinsicSize.Min),
+            shape = RoundedCornerShape(18.dp),
+            color = Color(0xFF0F172A).copy(alpha = 0.95f),
+            border = BorderStroke(1.5.dp, Color(0xFF38BDF8))
+        ) {
+            Column(modifier = Modifier.padding(24.dp).width(700.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("مباريات الفريق المفضل وجدول الترتيب", color = Color(0xFF38BDF8), fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    Text("رجوع: إغلاق", color = Color(0xFF94A3B8), fontSize = 13.sp)
+                }
+                Spacer(modifier = Modifier.height(16.dp))
+
+                if (config.favoriteTeam.isNotBlank()) {
+                    Text("الفريق المفضل: ${config.favoriteTeam}", color = Color(0xFF38BDF8), fontSize = 14.sp)
+                    Spacer(modifier = Modifier.height(12.dp))
+                }
+
+                // Today's Matches
+                if (espnMatches.isNotEmpty()) {
+                    Text("مباريات اليوم", color = Color(0xFF38BDF8), fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Spacer(modifier = Modifier.height(8.dp))
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.height(250.dp)) {
+                        items(espnMatches) { match ->
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(12.dp),
+                                color = Color(0xFF1E293B).copy(alpha = 0.8f),
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.1f))
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column {
+                                        Text(match.homeTeam, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                                        Text(match.awayTeam, color = Color(0xFF94A3B8), fontSize = 14.sp)
+                                    }
+                                    Column(horizontalAlignment = Alignment.End) {
+                                        Text("${match.homeScore ?: "-"} - ${match.awayScore ?: "- "}", color = Color(0xFF38BDF8), fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                                        Text(match.status, color = Color(0xFF64B5F6), fontSize = 12.sp)
+                                        Text(match.league, color = Color(0xFF94A3B8), fontSize = 11.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(16.dp))
+                } else {
+                    Text("لا توجد مباريات في الوقت الحالي", color = Color(0xFF94A3B8), fontSize = 16.sp)
+                    Spacer(modifier = Modifier.height(16.dp))
+                }
+
+                // Standings
+                if (espnStandings.isNotEmpty()) {
+                    Text("جدول الترتيب", color = Color(0xFF38BDF8), fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Spacer(modifier = Modifier.height(8.dp))
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.height(300.dp)) {
+                        items(espnStandings.take(20)) { standing ->
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (standing.position <= 4) Color(0xFF34D399).copy(alpha = 0.15f)
+                                    else if (standing.position >= espnStandings.size - 3) Color(0xFFEF4444).copy(alpha = 0.15f)
+                                    else Color(0xFF1E293B).copy(alpha = 0.8f),
+                                border = BorderStroke(1.dp, when {
+                                    standing.position <= 4 -> Color(0xFF34D399).copy(alpha = 0.5f)
+                                    standing.position >= espnStandings.size - 3 -> Color(0xFFEF4444).copy(alpha = 0.5f)
+                                    else -> Color.White.copy(alpha = 0.1f)
+                                })
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(12.dp, 8.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(PalestineData.toArabicDigits("${standing.position}."), color = when {
+                                        standing.position <= 4 -> Color(0xFF34D399)
+                                        standing.position >= espnStandings.size - 3 -> Color(0xFFEF4444)
+                                        else -> Color.White
+                                    }, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                    Text(standing.team, color = Color.White, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                                    Text(PalestineData.toArabicDigits("لعب ${standing.played}  ف ${standing.won}  ت ${standing.drawn}  خ ${standing.lost}"), color = Color(0xFF94A3B8), fontSize = 12.sp)
+                                    Text(PalestineData.toArabicDigits("${standing.points} نقطة"), color = Color(0xFFFBBF24), fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun NewsExpandedDialog(
+    newsArticles: List<NewsArticle>,
+    config: LauncherConfig,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focusRequester.requestFocus() }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .focusRequester(focusRequester)
+            .focusable()
+            .onPreviewKeyEvent { event ->
+                if (event.type == KeyEventType.KeyDown && event.key == Key.Back) {
+                    onDismiss()
+                    true
+                } else false
+            },
+        contentAlignment = Alignment.TopCenter
+    ) {
+        Surface(
+            modifier = Modifier.padding(top = 18.dp).width(IntrinsicSize.Min),
+            shape = RoundedCornerShape(18.dp),
+            color = Color(0xFF0F172A).copy(alpha = 0.95f),
+            border = BorderStroke(1.5.dp, Color(0xFF38BDF8))
+        ) {
+            Column(modifier = Modifier.padding(24.dp).width(800.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("أحدث الأخبار - ${when (config.countryCode) { "PS" -> "فلسطين"; "JO" -> "الأردن"; "SA" -> "السعودية"; "EG" -> "مصر"; else -> config.countryCode }}", color = Color(0xFF38BDF8), fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    Text("رجوع: إغلاق", color = Color(0xFF94A3B8), fontSize = 13.sp)
+                }
+                Spacer(modifier = Modifier.height(16.dp))
+
+                if (newsArticles.isNotEmpty()) {
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        items(newsArticles.take(20)) { article ->
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(12.dp),
+                                color = Color(0xFF1E293B).copy(alpha = 0.8f),
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.1f))
+                            ) {
+                                Column(modifier = Modifier.padding(16.dp)) {
+                                    Text("${article.source} - ${article.title}", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    if (article.description.isNotBlank()) {
+                                        Text(article.description, color = Color(0xFFCBD5E1), fontSize = 14.sp)
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                    }
+                                    Row(horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                        Text("المصدر: ${article.source}", color = Color(0xFF38BDF8), fontSize = 12.sp)
+                                        Text(PalestineData.toArabicDigits(article.pubDate.takeIf { it.isNotBlank() } ?: "تاريخ النشر غير محدد"), color = Color(0xFF94A3B8), fontSize = 12.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    Box(Modifier.fillMaxWidth().height(200.dp), contentAlignment = Alignment.Center) {
+                        Text("جاري تحميل الأخبار...", color = Color(0xFF38BDF8), fontSize = 18.sp)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun MarketExpandedDialog(
+    forexRates: Map<String, Double>,
+    cryptoPrices: List<Triple<String, String, String>>,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focusRequester.requestFocus() }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .focusRequester(focusRequester)
+            .focusable()
+            .onPreviewKeyEvent { event ->
+                if (event.type == KeyEventType.KeyDown && event.key == Key.Back) {
+                    onDismiss()
+                    true
+                } else false
+            },
+        contentAlignment = Alignment.TopCenter
+    ) {
+        Surface(
+            modifier = Modifier.padding(top = 18.dp).width(IntrinsicSize.Min),
+            shape = RoundedCornerShape(18.dp),
+            color = Color(0xFF0F172A).copy(alpha = 0.95f),
+            border = BorderStroke(1.5.dp, Color(0xFF38BDF8))
+        ) {
+            Column(modifier = Modifier.padding(24.dp).width(700.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("لوحة الأسواق - العملات والمعادن والعملات الرقمية", color = Color(0xFF38BDF8), fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    Text("رجوع: إغلاق", color = Color(0xFF94A3B8), fontSize = 13.sp)
+                }
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // Forex
+                Text("أزواج العملات", color = Color(0xFF38BDF8), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Spacer(modifier = Modifier.height(8.dp))
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.height(200.dp)) {
+                    items(listOf("USD/ILS", "EUR/USD", "GBP/USD", "USD/JPY", "USD/CHF", "AUD/USD", "USD/CAD", "NZD/USD")) { pair ->
+                        forexRates[pair]?.let { rate ->
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(8.dp),
+                                color = Color(0xFF1E293B).copy(alpha = 0.8f),
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.1f))
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(16.dp, 10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(pair, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                                    Text(PalestineData.toArabicDigits(String.format("%.4f", rate)), color = Color(0xFF38BDF8), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // Metals & Energy
+                Text("المعادن والطاقة", color = Color(0xFF38BDF8), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Spacer(modifier = Modifier.height(8.dp))
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.height(150.dp)) {
+                    items(listOf("GOLD", "SILVER", "OIL", "BRENT")) { symbol ->
+                        forexRates[symbol]?.let { rate ->
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(8.dp),
+                                color = Color(0xFF1E293B).copy(alpha = 0.8f),
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.1f))
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(16.dp, 10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(tickerArabicName(symbol), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                                    Text(PalestineData.toArabicDigits(String.format("%.2f", rate)), color = Color(0xFFFBBF24), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // Crypto
+                Text("العملات الرقمية", color = Color(0xFF38BDF8), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Spacer(modifier = Modifier.height(8.dp))
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.height(200.dp)) {
+                    items(cryptoPrices) { (symbol, price, change) ->
+                        val changePercent = change.toDoubleOrNull() ?: 0.0
+                        val isUp = changePercent >= 0
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(8.dp),
+                            color = Color(0xFF1E293B).copy(alpha = 0.8f),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.1f))
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(16.dp, 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(symbol, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                    Text("$price \$", color = Color(0xFF38BDF8), fontSize = 14.sp)
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(PalestineData.toArabicDigits("${if (isUp) "+" else ""}$change%"), color = if (isUp) Color(0xFF34D399) else Color(0xFFEF4444), fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                    Text(if (isUp) "▲" else "▼", color = if (isUp) Color(0xFF34D399) else Color(0xFFEF4444), fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun QuranRadiosExpandedDialog(
+    quranRadios: List<QuranRadio>,
+    config: LauncherConfig,
+    prefs: LauncherPreferences,
+    scope: CoroutineScope,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focusRequester.requestFocus() }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .focusRequester(focusRequester)
+            .focusable()
+            .onPreviewKeyEvent { event ->
+                if (event.type == KeyEventType.KeyDown && event.key == Key.Back) {
+                    onDismiss()
+                    true
+                } else false
+            },
+        contentAlignment = Alignment.TopCenter
+    ) {
+        Surface(
+            modifier = Modifier.padding(top = 18.dp).width(IntrinsicSize.Min),
+            shape = RoundedCornerShape(18.dp),
+            color = Color(0xFF0F172A).copy(alpha = 0.95f),
+            border = BorderStroke(1.5.dp, Color(0xFF38BDF8))
+        ) {
+            Column(modifier = Modifier.padding(24.dp).width(600.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("إذاعات القرآن الكريم المباشرة", color = Color(0xFF38BDF8), fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    Text("رجوع: إغلاق", color = Color(0xFF94A3B8), fontSize = 13.sp)
+                }
+                Spacer(modifier = Modifier.height(16.dp))
+
+                if (quranRadios.isNotEmpty()) {
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(quranRadios) { radio ->
+                            val isSelected = config.quranStreamUrl == radio.url
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (isSelected) Color(0xFF38BDF8).copy(alpha = 0.2f) else Color(0xFF1E293B).copy(alpha = 0.8f),
+                                border = BorderStroke(1.dp, if (isSelected) Color(0xFF38BDF8) else Color.White.copy(alpha = 0.1f))
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(16.dp, 12.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Default.GraphicEq, contentDescription = null, tint = if (isSelected) Color(0xFF38BDF8) else Color(0xFF94A3B8), modifier = Modifier.size(24.dp))
+                                        Text(radio.name, color = if (isSelected) Color(0xFF38BDF8) else Color.White, fontSize = 16.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium)
+                                    }
+                                    if (isSelected) {
+                                        Text("✓ نشط", color = Color(0xFF34D399), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    Box(Modifier.fillMaxWidth().height(100.dp), contentAlignment = Alignment.Center) {
+                        Text("لا توجد إذاعات متاحة", color = Color(0xFF94A3B8), fontSize = 16.sp)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun tickerArabicName(pair: String): String {
+    val key = pair.trim().uppercase()
+    return when (key) {
+        "GOLD" -> "الذهب"
+        "SILVER" -> "الفضة"
+        "OIL" -> "النفط"
+        "BRENT" -> "برنت"
+        "BTC", "BTCUSDT" -> "بتكوين"
+        "ETH", "ETHUSDT" -> "إيثيريوم"
+        "XRP", "XRPUSDT" -> "ريبل"
+        "SOL", "SOLUSDT" -> "سولانا"
+        "ADA", "ADAUSDT" -> "كاردانو"
+        "DOT", "DOTUSDT" -> "بولكادوت"
+        "MATIC", "MATICUSDT" -> "بوليغون"
+        "LINK", "LINKUSDT" -> "تشينلينك"
+        "USD/ILS", "ILS/USD" -> "دولار/شيكل"
+        "EUR/USD" -> "يورو/دولار"
+        "GBP/USD" -> "جنيه/دولار"
+        "USD/JPY" -> "دولار/ين"
+        "USD/CHF" -> "دولار/فرنك"
+        "AUD/USD" -> "دولار أسترالي/دولار"
+        "USD/CAD" -> "دولار/كندي"
+        "NZD/USD" -> "دولار نيوزيلندي/دولار"
+        else -> if (key.contains("/")) key.replace("/", " / ") else key
     }
 }
