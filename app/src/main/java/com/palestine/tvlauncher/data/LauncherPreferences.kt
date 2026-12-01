@@ -78,6 +78,9 @@ data class LauncherConfig(
     val cityLat: Double = 32.1642,
     val cityLon: Double = 35.5397,
     val cityTimeZone: String = "Asia/Hebron",
+    val countryCode: String = "PS",
+    val favoriteTeam: String = "",
+    val autoLocation: Boolean = false,
     val clockStyle: Int = 0,
     val dateDisplayMode: Int = 0,
     val quranPlayMode: Int = 0,
@@ -227,6 +230,9 @@ class LauncherPreferences(private val context: Context) {
         val CITY_LAT = doublePreferencesKey("city_lat")
         val CITY_LON = doublePreferencesKey("city_lon")
         val CITY_TZ = stringPreferencesKey("city_tz")
+        val COUNTRY_CODE = stringPreferencesKey("country_code")
+        val FAVORITE_TEAM = stringPreferencesKey("favorite_team")
+        val AUTO_LOCATION = booleanPreferencesKey("auto_location")
         val CLOCK_STYLE = intPreferencesKey("clock_style")
         val DATE_MODE = intPreferencesKey("date_mode")
         val QURAN_PLAY_MODE = intPreferencesKey("quran_play_mode")
@@ -354,6 +360,9 @@ class LauncherPreferences(private val context: Context) {
             cityLat = p[CITY_LAT] ?: 32.1642,
             cityLon = p[CITY_LON] ?: 35.5397,
             cityTimeZone = p[CITY_TZ] ?: "Asia/Hebron",
+            countryCode = p[COUNTRY_CODE] ?: "PS",
+            favoriteTeam = p[FAVORITE_TEAM] ?: "",
+            autoLocation = p[AUTO_LOCATION] ?: false,
             clockStyle = p[CLOCK_STYLE] ?: 0,
             dateDisplayMode = p[DATE_MODE] ?: 0,
             quranPlayMode = p[QURAN_PLAY_MODE] ?: 0,
@@ -482,6 +491,10 @@ class LauncherPreferences(private val context: Context) {
     suspend fun saveLastQuranRadioUrl(url: String) {
         context.dataStore.edit { it[LAST_QURAN_RADIO_URL] = url }
     }
+
+    suspend fun setCountry(code: String) { context.dataStore.edit { it[COUNTRY_CODE] = code } }
+    suspend fun setFavoriteTeam(team: String) { context.dataStore.edit { it[FAVORITE_TEAM] = team } }
+    suspend fun setAutoLocation(enabled: Boolean) { context.dataStore.edit { it[AUTO_LOCATION] = enabled } }
 
     suspend fun saveLiveWallpaperCategory(category: String) {
         context.dataStore.edit { it[LIVE_WALLPAPER_CATEGORY] = category }
