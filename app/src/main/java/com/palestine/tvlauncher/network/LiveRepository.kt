@@ -402,12 +402,15 @@ object LiveRepository {
     }
 }
 
-enum class LiveWallpaperCategory(val title: String) {
-    NATURE("طبيعة"),
-    SPACE("فضاء"),
-    ISLAMIC("إسلامي"),
-    CITY("مدن"),
-    ABSTRACT("تجريدي");
+enum class LiveWallpaperCategory(val title: String, val key: String, val commonsCategory: String? = null) {
+    ALL("الكل", "all"),
+    BING("Bing", "bing"),
+    REDDIT("Reddit", "reddit"),
+    NATURE("طبيعة", "nature", "Category:Nature_photographs"),
+    SPACE("فضاء", "space", "Category:Space_photographs"),
+    ISLAMIC("إسلامي", "islamic", "Category:Islamic_art"),
+    CITY("مدن", "city", "Category:Cityscapes"),
+    ABSTRACT("تجريدي", "abstract", "Category:Abstract_art");
 
     companion object {
         fun fromTitle(title: String): LiveWallpaperCategory =
