@@ -257,7 +257,7 @@ fun ToolsDropdownMenu(
                 label = when { isQuranBuffering -> "جاري الاتصال..."; isQuranPlaying -> "إذاعة القرآن"; else -> "إذاعة القرآن" },
                 activeColor = Color(0xFF38BDF8),
                 isFocusedOverride = false,
-                onClick = { onToggleQuran(); onDismiss() },
+                onClick = { onToggleQuran() },
                 headerOpacity = headerOpacity,
                 headerFontScale = headerFontScale,
                 focusRequester = quranFocusRequester

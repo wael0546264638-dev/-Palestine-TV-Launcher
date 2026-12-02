@@ -48,6 +48,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -831,6 +832,7 @@ val mediaPlayer = remember { MediaPlayer() }
             ) {
                 Box(modifier = Modifier.onKeyEvent { event ->
                     if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) {
+                        showToolsMenu = false
                         runCatching { dhikrFocusRequester.requestFocus() }
                         true
                     } else false
@@ -991,11 +993,17 @@ val mediaPlayer = remember { MediaPlayer() }
                             else -> ""
                         }
                         if (dateString.isNotEmpty()) {
+                            val isSingleDate = config.dateDisplayMode == 1 || config.dateDisplayMode == 2
                             Text(
                                 text = dateString,
                                 fontSize = 18.sp,
                                 color = Color(0xFFE2E8F0),
-                                modifier = Modifier.padding(top = 6.dp)
+                                textAlign = if (isSingleDate) TextAlign.Center else TextAlign.Unspecified,
+                                modifier = if (isSingleDate) {
+                                    Modifier.fillMaxWidth().padding(top = 6.dp)
+                                } else {
+                                    Modifier.padding(top = 6.dp)
+                                }
                             )
                         }
 
