@@ -35,6 +35,8 @@ import com.palestine.tvlauncher.network.LiveFeedState
 import com.palestine.tvlauncher.network.LiveRepository
 import android.icu.util.IslamicCalendar
 import java.util.Calendar
+import java.util.Locale
+import java.util.TimeZone
 
 private fun tickerArabicName(pair: String): String {
     val key = pair.trim().uppercase()
@@ -43,10 +45,13 @@ private fun tickerArabicName(pair: String): String {
         "SILVER" -> "الفضة"
         "OIL" -> "النفط"
         "BRENT" -> "برنت"
-        "BTC", "BTCUSDT" -> "بتكوين"
-        "ETH", "ETHUSDT" -> "إيثيريوم"
-        "XRP", "XRPUSDT" -> "ريبل"
-        "SOL", "SOLUSDT" -> "سولانا"
+        "SPX" -> "S&P 500"
+        "NASDAQ" -> "ناسداك"
+        "DJI" -> "داو جونز"
+        "BTC", "BTCUSDT", "BTC-USD" -> "بتكوين"
+        "ETH", "ETHUSDT", "ETH-USD" -> "إيثيريوم"
+        "XRP", "XRPUSDT", "XRP-USD" -> "ريبل"
+        "SOL", "SOLUSDT", "SOL-USD" -> "سولانا"
         "ADA", "ADAUSDT" -> "كاردانو"
         "DOT", "DOTUSDT" -> "بولكادوت"
         "MATIC", "MATICUSDT" -> "بوليغون"
@@ -59,6 +64,12 @@ private fun tickerArabicName(pair: String): String {
         "AUD/USD" -> "دولار أسترالي/دولار"
         "USD/CAD" -> "دولار/كندي"
         "NZD/USD" -> "دولار نيوزيلندي/دولار"
+        "USD/SAR" -> "دولار/ريال سعودي"
+        "USD/AED" -> "دولار/درهم"
+        "USD/JOD" -> "دولار/دينار أردني"
+        "USD/QAR" -> "دولار/ريال قطري"
+        "USD/BHD" -> "دولار/دينار بحريني"
+        "USD/OMR" -> "دولار/ريال عماني"
         else -> if (key.contains("/")) key.replace("/", " / ") else key
     }
 }
@@ -68,43 +79,43 @@ fun BottomTickerBar(
     config: LauncherConfig,
     prayerInfo: PalestineData.PrayerDisplay,
     liveFeed: LiveFeedState,
-    forexRates: Map<String, Double> = emptyMap(),
+    forexRates: Map<String, Pair<Double, Boolean>> = emptyMap(),
     cryptoPrices: List<Triple<String, String, String>> = emptyList()
 ) {
     val nowMillis = remember { mutableStateOf(System.currentTimeMillis()) }
     startMinuteTicker(nowMillis)
 
-    val tickerLine = remember(forexRates, cryptoPrices) {
+    val tickerLine = remember(forexRates, cryptoPrices, liveFeed.prices, config.forexPairs) {
         val built = buildAnnotatedString {
-            val pairs = mutableListOf<String>()
-            
-            // Add forex pairs in order
-            val forexOrder = listOf("USD/ILS", "EUR/USD", "GBP/USD", "USD/JPY", "USD/CHF", "AUD/USD", "USD/CAD", "NZD/USD", "GOLD", "SILVER", "OIL", "BRENT")
-            forexOrder.forEach { pair ->
-                forexRates[pair]?.let { rate ->
-                    pairs.add(pair)
-                }
+            val selected: (String) -> Boolean = { key ->
+                config.forexPairs.isEmpty() || config.forexPairs.contains(key)
             }
-            
-            // Add crypto pairs
-            cryptoPrices.forEach { (symbol, price, change) ->
-                pairs.add(symbol)
-            }
-            
-            pairs.forEach { pair ->
+            // العملات والمعادن والمؤشرات كاملة بالترتيب
+            val forexOrder = listOf(
+                "USD/ILS", "EUR/USD", "GBP/USD", "USD/JPY", "USD/CHF", "AUD/USD", "USD/CAD", "NZD/USD",
+                "USD/SAR", "USD/AED", "USD/JOD", "USD/QAR", "USD/BHD", "USD/OMR",
+                "GOLD", "SILVER", "BRENT",
+                "SPX", "NASDAQ", "DJI"
+            )
+            val orderedKeys = mutableListOf<String>()
+            forexOrder.forEach { if (selected(it)) orderedKeys.add(it) }
+            cryptoPrices.forEach { (symbol, _, _) -> if (selected(symbol)) orderedKeys.add(symbol) }
+
+            orderedKeys.forEach { pair ->
                 val info: Pair<String, Boolean>? = when {
                     forexRates.containsKey(pair) -> {
-                        val rate = forexRates[pair]!!
-                        Pair(PalestineData.toArabicDigits(String.format("%.4f", rate)), false)
+                        val (rate, isUp) = forexRates[pair]!!
+                        Pair(PalestineData.toArabicDigits(String.format(Locale.US, "%.4f", rate)), isUp)
                     }
                     cryptoPrices.any { it.first == pair } -> {
                         val crypto = cryptoPrices.first { it.first == pair }
                         val changePercent = crypto.third.toDoubleOrNull() ?: 0.0
                         Pair(PalestineData.toArabicDigits(crypto.second), changePercent >= 0)
                     }
+                    liveFeed.prices.containsKey(pair) -> liveFeed.prices[pair]
                     else -> null
                 }
-                
+
                 info?.let { (value, isUp) ->
                     val arrow = if (isUp) "▲" else "▼"
                     val arrowColor = if (isUp) Color(0xFF34D399) else Color(0xFFEF4444)
@@ -195,9 +206,9 @@ private fun startMinuteTicker(nowMillis: MutableState<Long>) {
     }
 }
 
-fun computeNextPrayerRemaining(prayerInfo: PalestineData.PrayerDisplay, nowMillis: Long): Pair<String, Int>? {
+fun computeNextPrayerRemaining(prayerInfo: PalestineData.PrayerDisplay, nowMillis: Long, timeZoneId: String = "Asia/Hebron"): Pair<String, Int>? {
     return runCatching {
-        val cal = Calendar.getInstance()
+        val cal = Calendar.getInstance(TimeZone.getTimeZone(timeZoneId))
         cal.timeInMillis = nowMillis
         val nowMins = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
 
@@ -386,8 +397,8 @@ fun BottomEventsBar(
     startMinuteTicker(nowMillis)
 
     val prayerText = if (config.bottomBarShowNextPrayer) {
-        val next = remember(prayerInfo, nowMillis.value) {
-            computeNextPrayerRemaining(prayerInfo, nowMillis.value)
+        val next = remember(prayerInfo, nowMillis.value, config.cityTimeZone) {
+            computeNextPrayerRemaining(prayerInfo, nowMillis.value, config.cityTimeZone)
         }
         next?.let { (name, minutes) ->
             val h = minutes / 60

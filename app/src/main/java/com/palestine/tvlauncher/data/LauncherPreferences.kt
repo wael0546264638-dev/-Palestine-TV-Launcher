@@ -72,6 +72,28 @@ private fun birthdaysFromRaw(raw: String?): List<Birthday> {
     }
 }
 
+// رمز الدولة (ISO) تلقائياً حسب الدولة العربية للمدينة المختارة
+private fun countryCodeFor(city: PalestinianCity): String = when (city.country) {
+    "فلسطين" -> "PS"
+    "الأردن" -> "JO"
+    "السعودية" -> "SA"
+    "مصر" -> "EG"
+    "الإمارات" -> "AE"
+    "قطر" -> "QA"
+    "الكويت" -> "KW"
+    "لبنان" -> "LB"
+    "سوريا" -> "SY"
+    "العراق" -> "IQ"
+    "تركيا" -> "TR"
+    "بريطانيا" -> "GB"
+    "فرنسا" -> "FR"
+    "ألمانيا" -> "DE"
+    "إسبانيا" -> "ES"
+    "أمريكا" -> "US"
+    "اليابان" -> "JP"
+    else -> "PS"
+}
+
 data class LauncherConfig(
     val customCardAllTabs: Boolean = false,
     val cityName: String = "أريحا (الزبيدات)",
@@ -192,6 +214,9 @@ data class LauncherConfig(
     val cardTabVisible: Set<String> = cardTabs.map { it.key }.toSet(),
     val expansionTabOrder: List<String> = cardTabs.map { it.key },
     val expansionTabVisible: Set<String> = cardTabs.map { it.key }.toSet(),
+
+    // أزواج الفوركس المختارة للعرض (فارغ = الكل)
+    val forexPairs: Set<String> = emptySet(),
 )
 
 data class FamilyReminder(
@@ -341,6 +366,9 @@ class LauncherPreferences(private val context: Context) {
         val CARD_TAB_VISIBLE = stringSetPreferencesKey("card_tab_visible")
         val EXPANSION_TAB_ORDER = stringPreferencesKey("expansion_tab_order")
         val EXPANSION_TAB_VISIBLE = stringSetPreferencesKey("expansion_tab_visible")
+
+        // أزواج الفوركس المختارة
+        val FOREX_PAIRS = stringSetPreferencesKey("forex_pairs")
     }
 
     val configFlow: Flow<LauncherConfig> = context.dataStore.data.map { p ->
@@ -462,6 +490,8 @@ class LauncherPreferences(private val context: Context) {
             cardTabVisible = p[CARD_TAB_VISIBLE] ?: cardTabs.map { it.key }.toSet(),
             expansionTabOrder = tabOrderFromRaw(p[EXPANSION_TAB_ORDER]),
             expansionTabVisible = p[EXPANSION_TAB_VISIBLE] ?: cardTabs.map { it.key }.toSet(),
+
+            forexPairs = p[FOREX_PAIRS] ?: emptySet(),
         )
     }
 
@@ -475,6 +505,8 @@ class LauncherPreferences(private val context: Context) {
             it[CITY_LAT] = city.lat
             it[CITY_LON] = city.lon
             it[CITY_TZ] = city.timeZoneId
+            // تحديث رمز الدولة تلقائياً حسب المدينة/الدولة المختارة
+            it[COUNTRY_CODE] = countryCodeFor(city)
         }
     }
 

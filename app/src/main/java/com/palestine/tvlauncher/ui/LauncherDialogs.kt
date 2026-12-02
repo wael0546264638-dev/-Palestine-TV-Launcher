@@ -447,7 +447,7 @@ fun GeneralLocationSection(
             SettingOptionPill("تعرف تلقائي على موقعي", false) {
                 onLocationStatusChange("جاري تحديد الموقع...")
                 scope.launch {
-                    val detected: PalestinianCity? = null
+                    val detected = LiveRepository.fetchAutoLocation()
                     if (detected != null) {
                         prefs.setLocation(detected)
                         onLocationStatusChange("تم الضبط: ${detected.name}")
@@ -1658,26 +1658,40 @@ fun ForexPairsSection(
     scope: kotlinx.coroutines.CoroutineScope
 ) {
     SettingsCategoryBox("أزواج العملات والأسعار في شريط الفوركس") {
-        val allPairs = listOf(
-            "USD/ILS", "EUR/USD", "GBP/USD", "USD/JPY", "USD/CHF", "AUD/USD", "USD/CAD", "NZD/USD",
-            "GOLD", "SILVER", "OIL", "BRENT",
-            "BTC", "ETH", "SOL", "XRP", "ADA", "DOT", "MATIC", "LINK"
+        val categories = linkedMapOf(
+            "العملات المحلية والعالمية" to listOf(
+                "USD/ILS", "EUR/USD", "GBP/USD", "USD/JPY", "USD/CHF", "AUD/USD", "USD/CAD", "NZD/USD",
+                "USD/SAR", "USD/AED", "USD/JOD", "USD/QAR", "USD/BHD", "USD/OMR"
+            ),
+            "المعادن والطاقة" to listOf("GOLD", "SILVER", "BRENT"),
+            "المؤشرات" to listOf("SPX", "NASDAQ", "DJI"),
+            "العملات الرقمية" to listOf("BTC", "ETH", "XRP", "SOL")
         )
-        val categories = mapOf(
-            "العملات المحلية والعالمية" to listOf("USD/ILS", "EUR/USD", "GBP/USD", "USD/JPY", "USD/CHF", "AUD/USD", "USD/CAD", "NZD/USD"),
-            "المعادن والطاقة" to listOf("GOLD", "SILVER", "OIL", "BRENT"),
-            "العملات الرقمية" to listOf("BTC", "ETH", "SOL", "XRP", "ADA", "DOT", "MATIC", "LINK")
-        )
-        
+        val allPairs = categories.values.flatten()
+        val selected: (String) -> Boolean = { key ->
+            config.forexPairs.isEmpty() || config.forexPairs.contains(key)
+        }
+
         categories.forEach { (category, pairs) ->
             Text(category, color = Color(0xFFCBD5E1), fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(pairs) { pair ->
-                    SettingOptionPill(pair, true) { }
+                    SettingOptionPill(pair, selected(pair)) {
+                        scope.launch {
+                            val current = if (config.forexPairs.isEmpty()) allPairs.toSet() else config.forexPairs
+                            val next = if (current.contains(pair)) current - pair else current + pair
+                            prefs.updateConfig { it[LauncherPreferences.FOREX_PAIRS] = next }
+                        }
+                    }
                 }
             }
         }
-        Text("ملاحظة: يتم عرض جميع الأزواج المتاحة من API تلقائياً", color = Color(0xFF94A3B8), fontSize = 12.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            SettingOptionPill("تحديد الكل", config.forexPairs.isEmpty()) {
+                scope.launch { prefs.updateConfig { it[LauncherPreferences.FOREX_PAIRS] = emptySet() } }
+            }
+        }
+        Text("ملاحظة: تُحفظ اختياراتك وتُطبّق على الشريط المتحرك ونافذة الأسواق", color = Color(0xFF94A3B8), fontSize = 12.sp)
     }
 }
 

@@ -425,13 +425,14 @@ fun WeatherExpandedDialog(
                                     Text(PalestineData.toArabicDigits("درجة الحرارة: ${detail.currentTemp}"), color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
                                 }
                                 Column(horizontalAlignment = Alignment.End) {
-                                    Text(PalestineData.toArabicDigits("العظمى: ${detail.daily.firstOrNull()?.max ?: "--"}°"), color = Color(0xFFEF4444), fontSize = 16.sp)
-                                    Text(PalestineData.toArabicDigits("الصغرى: ${detail.daily.firstOrNull()?.min ?: "--"}°"), color = Color(0xFF34D399), fontSize = 16.sp)
+                                    Text(PalestineData.toArabicDigits("العظمى: ${detail.daily.firstOrNull()?.max ?: "--"}"), color = Color(0xFFEF4444), fontSize = 16.sp)
+                                    Text(PalestineData.toArabicDigits("الصغرى: ${detail.daily.firstOrNull()?.min ?: "--"}"), color = Color(0xFF34D399), fontSize = 16.sp)
                                 }
                             }
                             Spacer(modifier = Modifier.height(12.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                                WeatherInfoItem("الرطوبة", "${detail.hourly.firstOrNull()?.temp ?: "--"}%")
+                                WeatherInfoItem("الرطوبة", detail.humidity)
+                                WeatherInfoItem("الرياح", detail.wind)
                                 WeatherInfoItem("احتمالية المطر", "${detail.precipitationProbability}%")
                             }
                         }
@@ -457,7 +458,7 @@ fun WeatherExpandedDialog(
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Text(PalestineData.toArabicDigits(time), color = Color.White, fontSize = 12.sp)
-                                    Text(PalestineData.toArabicDigits("${hour.temp}°"), color = Color(0xFF38BDF8), fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                                    Text(PalestineData.toArabicDigits(hour.temp), color = Color(0xFF38BDF8), fontSize = 20.sp, fontWeight = FontWeight.Bold)
                                     Text("مطر ${hour.precipProb}%", color = Color(0xFF64B5F6), fontSize = 11.sp)
                                 }
                             }
@@ -484,8 +485,8 @@ fun WeatherExpandedDialog(
                                 ) {
                                     Text(PalestineData.toArabicDigits(day.date), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Medium)
                                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                                        Text(PalestineData.toArabicDigits("العظمى ${day.max}°"), color = Color(0xFFEF4444), fontSize = 16.sp)
-                                        Text(PalestineData.toArabicDigits("الصغرى ${day.min}°"), color = Color(0xFF34D399), fontSize = 16.sp)
+                                        Text(PalestineData.toArabicDigits("العظمى ${day.max}"), color = Color(0xFFEF4444), fontSize = 16.sp)
+                                        Text(PalestineData.toArabicDigits("الصغرى ${day.min}"), color = Color(0xFF34D399), fontSize = 16.sp)
                                         Text("مطر ${day.precipProb}%", color = Color(0xFF64B5F6), fontSize = 14.sp)
                                     }
                                 }
@@ -709,13 +710,18 @@ fun NewsExpandedDialog(
 
 @Composable
 fun MarketExpandedDialog(
-    forexRates: Map<String, Double>,
+    forexRates: Map<String, Pair<Double, Boolean>>,
     cryptoPrices: List<Triple<String, String, String>>,
+    config: LauncherConfig,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
+
+    val selected: (String) -> Boolean = { key ->
+        config.forexPairs.isEmpty() || config.forexPairs.contains(key)
+    }
 
     Box(
         modifier = Modifier
@@ -748,11 +754,17 @@ fun MarketExpandedDialog(
                 Spacer(modifier = Modifier.height(16.dp))
 
                 // Forex
+                val currencyPairs = listOf(
+                    "USD/ILS", "EUR/USD", "GBP/USD", "USD/JPY", "USD/CHF", "AUD/USD", "USD/CAD", "NZD/USD",
+                    "USD/SAR", "USD/AED", "USD/JOD", "USD/QAR", "USD/BHD", "USD/OMR"
+                ).filter { selected(it) && forexRates.containsKey(it) }
                 Text("أزواج العملات", color = Color(0xFF38BDF8), fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(8.dp))
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.height(200.dp)) {
-                    items(listOf("USD/ILS", "EUR/USD", "GBP/USD", "USD/JPY", "USD/CHF", "AUD/USD", "USD/CAD", "NZD/USD")) { pair ->
-                        forexRates[pair]?.let { rate ->
+                    items(currencyPairs) { pair ->
+                        forexRates[pair]?.let { (rate, isUp) ->
+                            val arrow = if (isUp) "▲" else "▼"
+                            val arrowColor = if (isUp) Color(0xFF34D399) else Color(0xFFEF4444)
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(8.dp),
@@ -764,8 +776,11 @@ fun MarketExpandedDialog(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(pair, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                                    Text(PalestineData.toArabicDigits(String.format("%.4f", rate)), color = Color(0xFF38BDF8), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                                    Text(tickerArabicName(pair), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Text(PalestineData.toArabicDigits(String.format(Locale.US, "%.4f", rate)), color = Color(0xFF38BDF8), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                                        Text(arrow, color = arrowColor, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                    }
                                 }
                             }
                         }
@@ -774,11 +789,14 @@ fun MarketExpandedDialog(
                 Spacer(modifier = Modifier.height(16.dp))
 
                 // Metals & Energy
+                val metals = listOf("GOLD", "SILVER", "BRENT").filter { selected(it) && forexRates.containsKey(it) }
                 Text("المعادن والطاقة", color = Color(0xFF38BDF8), fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(8.dp))
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.height(150.dp)) {
-                    items(listOf("GOLD", "SILVER", "OIL", "BRENT")) { symbol ->
-                        forexRates[symbol]?.let { rate ->
+                    items(metals) { symbol ->
+                        forexRates[symbol]?.let { (rate, isUp) ->
+                            val arrow = if (isUp) "▲" else "▼"
+                            val arrowColor = if (isUp) Color(0xFF34D399) else Color(0xFFEF4444)
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(8.dp),
@@ -791,7 +809,42 @@ fun MarketExpandedDialog(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(tickerArabicName(symbol), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                                    Text(PalestineData.toArabicDigits(String.format("%.2f", rate)), color = Color(0xFFFBBF24), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Text(PalestineData.toArabicDigits(String.format(Locale.US, "%.2f", rate)), color = Color(0xFFFBBF24), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                                        Text(arrow, color = arrowColor, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // Indices
+                val indices = listOf("SPX", "NASDAQ", "DJI").filter { selected(it) && forexRates.containsKey(it) }
+                Text("المؤشرات", color = Color(0xFF38BDF8), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Spacer(modifier = Modifier.height(8.dp))
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.height(150.dp)) {
+                    items(indices) { symbol ->
+                        forexRates[symbol]?.let { (rate, isUp) ->
+                            val arrow = if (isUp) "▲" else "▼"
+                            val arrowColor = if (isUp) Color(0xFF34D399) else Color(0xFFEF4444)
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(8.dp),
+                                color = Color(0xFF1E293B).copy(alpha = 0.8f),
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.1f))
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(16.dp, 10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(tickerArabicName(symbol), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Text(PalestineData.toArabicDigits(String.format(Locale.US, "%.2f", rate)), color = Color(0xFFA78BFA), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                                        Text(arrow, color = arrowColor, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                    }
                                 }
                             }
                         }
@@ -800,10 +853,11 @@ fun MarketExpandedDialog(
                 Spacer(modifier = Modifier.height(16.dp))
 
                 // Crypto
+                val cryptos = cryptoPrices.filter { selected(it.first) }
                 Text("العملات الرقمية", color = Color(0xFF38BDF8), fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(8.dp))
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.height(200.dp)) {
-                    items(cryptoPrices) { (symbol, price, change) ->
+                    items(cryptos) { (symbol, price, change) ->
                         val changePercent = change.toDoubleOrNull() ?: 0.0
                         val isUp = changePercent >= 0
                         Surface(
@@ -818,7 +872,7 @@ fun MarketExpandedDialog(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text(symbol, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                    Text(tickerArabicName(symbol), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                                     Text("$price \$", color = Color(0xFF38BDF8), fontSize = 14.sp)
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -919,10 +973,13 @@ private fun tickerArabicName(pair: String): String {
         "SILVER" -> "الفضة"
         "OIL" -> "النفط"
         "BRENT" -> "برنت"
-        "BTC", "BTCUSDT" -> "بتكوين"
-        "ETH", "ETHUSDT" -> "إيثيريوم"
-        "XRP", "XRPUSDT" -> "ريبل"
-        "SOL", "SOLUSDT" -> "سولانا"
+        "SPX" -> "S&P 500"
+        "NASDAQ" -> "ناسداك"
+        "DJI" -> "داو جونز"
+        "BTC", "BTCUSDT", "BTC-USD" -> "بتكوين"
+        "ETH", "ETHUSDT", "ETH-USD" -> "إيثيريوم"
+        "XRP", "XRPUSDT", "XRP-USD" -> "ريبل"
+        "SOL", "SOLUSDT", "SOL-USD" -> "سولانا"
         "ADA", "ADAUSDT" -> "كاردانو"
         "DOT", "DOTUSDT" -> "بولكادوت"
         "MATIC", "MATICUSDT" -> "بوليغون"
@@ -935,6 +992,12 @@ private fun tickerArabicName(pair: String): String {
         "AUD/USD" -> "دولار أسترالي/دولار"
         "USD/CAD" -> "دولار/كندي"
         "NZD/USD" -> "دولار نيوزيلندي/دولار"
+        "USD/SAR" -> "دولار/ريال سعودي"
+        "USD/AED" -> "دولار/درهم"
+        "USD/JOD" -> "دولار/دينار أردني"
+        "USD/QAR" -> "دولار/ريال قطري"
+        "USD/BHD" -> "دولار/دينار بحريني"
+        "USD/OMR" -> "دولار/ريال عماني"
         else -> if (key.contains("/")) key.replace("/", " / ") else key
     }
 }

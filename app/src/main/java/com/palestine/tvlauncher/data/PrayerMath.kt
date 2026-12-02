@@ -19,8 +19,9 @@ object PrayerMath {
 
     private const val DTR = Math.PI / 180.0
     private const val RISE_SET_ANGLE = 0.833
-    private const val FAJR_ANGLE = 18.0
-    private const val ISHA_ANGLE = 17.0
+    // تقويم أم القرى (method=4): الفجر 18.5° والعشاء 90 دقيقة بعد المغرب
+    private const val FAJR_ANGLE = 18.5
+    private const val ISHA_MINUTES_AFTER_MAGHRIB = 90.0
     private const val ASR_FACTOR = 1.0
 
     fun compute(lat: Double, lon: Double, timeZoneId: String = "Asia/Hebron"): Map<String, String> {
@@ -35,7 +36,7 @@ object PrayerMath {
             val sunrise = sunAngleTime(jd, lat, RISE_SET_ANGLE, ccw = true)
             val asr = asrTime(jd, lat)
             val maghrib = sunAngleTime(jd, lat, RISE_SET_ANGLE, ccw = false)
-            val isha = sunAngleTime(jd, lat, ISHA_ANGLE, ccw = false)
+            val isha = maghrib + ISHA_MINUTES_AFTER_MAGHRIB / 60.0
 
             linkedMapOf(
                 "Fajr" to fmt(fajr + offsetHours - lon / 15.0),

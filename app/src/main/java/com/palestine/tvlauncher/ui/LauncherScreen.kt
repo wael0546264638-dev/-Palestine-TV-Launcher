@@ -209,7 +209,7 @@ fun LauncherScreen() {
     var newsArticles by remember { mutableStateOf<List<NewsArticle>>(emptyList()) }
     var espnMatches by remember { mutableStateOf<List<EspnMatch>>(emptyList()) }
     var espnStandings by remember { mutableStateOf<List<EspnStanding>>(emptyList()) }
-    var forexRates by remember { mutableStateOf<Map<String, Double>>(emptyMap()) }
+    var forexRates by remember { mutableStateOf<Map<String, Pair<Double, Boolean>>>(emptyMap()) }
     var cryptoPrices by remember { mutableStateOf<List<Triple<String, String, String>>>(emptyList()) }
     var quranRadios by remember { mutableStateOf<List<QuranRadio>>(emptyList()) }
 
@@ -440,14 +440,6 @@ val mediaPlayer = remember { MediaPlayer() }
             }
             installedApps = apps
 
-            val feed = withContext(Dispatchers.IO) {
-                LiveFeedState()
-            }
-            val instantPrices = withContext(Dispatchers.IO) {
-                emptyMap<String, Pair<String, Boolean>>()
-            }
-            liveFeed = feed.copy(prices = feed.prices + instantPrices)
-
             val update = withContext(Dispatchers.IO) {
                 null as GitHubUpdateInfo?
             }
@@ -462,82 +454,88 @@ val mediaPlayer = remember { MediaPlayer() }
     }
 
     LaunchedEffect(config.cityLat, config.cityLon, config.cityTimeZone, config.countryCode, config.favoriteTeam) {
-        // Fetch prayer timings
-        scope.launch {
-            val timings = LiveRepository.fetchPrayerTimings(config.cityLat, config.cityLon, config.cityTimeZone)
-            if (timings != null) {
-                val prayerDisplay = PalestineData.PrayerDisplay(
-                    fajr = PalestineData.toArabicDigits(timings["Fajr"] ?: "00:00"),
-                    sunrise = PalestineData.toArabicDigits(timings["Sunrise"] ?: "00:00"),
-                    dhuhr = PalestineData.toArabicDigits(timings["Dhuhr"] ?: "00:00"),
-                    asr = PalestineData.toArabicDigits(timings["Asr"] ?: "00:00"),
-                    maghrib = PalestineData.toArabicDigits(timings["Maghrib"] ?: "00:00"),
-                    isha = PalestineData.toArabicDigits(timings["Isha"] ?: "00:00"),
-                )
-                val computed = PalestineData.computeNextPrayer(prayerDisplay, config.cityTimeZone)
-                prayerInfo = computed
-            }
-        }
-
-        // Fetch weather
-        scope.launch {
-            val weather = LiveRepository.fetchWeather(config.cityLat, config.cityLon)
-            weatherDetail = weather
-            if (weather != null) {
-                liveFeed = liveFeed.copy(
-                    currentTemp = weather.currentTemp,
-                    dailyMax = weather.daily.firstOrNull()?.max ?: "",
-                    dailyMin = weather.daily.firstOrNull()?.min ?: ""
-                )
-            }
-        }
-
-        // Fetch matches for favorite team
-        if (config.favoriteTeam.isNotBlank()) {
-            scope.launch {
-                val matches = LiveRepository.fetchEspnScoreboard()
-                val teamMatches = matches.filter { 
-                    it.homeTeam.contains(config.favoriteTeam, ignoreCase = true) || 
-                    it.awayTeam.contains(config.favoriteTeam, ignoreCase = true)
+        // إطلاق مهام الجلب داخل نطاق LaunchedEffect نفسه (ليس scope.launch الخارجي)
+        coroutineScope {
+            // الصلاة
+            launch {
+                val timings = LiveRepository.fetchPrayerTimings(config.cityLat, config.cityLon, config.cityTimeZone)
+                if (timings != null) {
+                    val prayerDisplay = PalestineData.PrayerDisplay(
+                        fajr = PalestineData.toArabicDigits(timings["Fajr"] ?: "00:00"),
+                        sunrise = PalestineData.toArabicDigits(timings["Sunrise"] ?: "00:00"),
+                        dhuhr = PalestineData.toArabicDigits(timings["Dhuhr"] ?: "00:00"),
+                        asr = PalestineData.toArabicDigits(timings["Asr"] ?: "00:00"),
+                        maghrib = PalestineData.toArabicDigits(timings["Maghrib"] ?: "00:00"),
+                        isha = PalestineData.toArabicDigits(timings["Isha"] ?: "00:00"),
+                    )
+                    prayerInfo = PalestineData.computeNextPrayer(prayerDisplay, config.cityTimeZone)
                 }
-                espnMatches = teamMatches
-                val standings = LiveRepository.fetchEspnStandings()
-                espnStandings = standings
+            }
+
+            // الطقس
+            launch {
+                val weather = LiveRepository.fetchWeather(config.cityLat, config.cityLon)
+                weatherDetail = weather
+                if (weather != null) {
+                    liveFeed = liveFeed.copy(
+                        currentTemp = weather.currentTemp,
+                        dailyMax = weather.daily.firstOrNull()?.max ?: "",
+                        dailyMin = weather.daily.firstOrNull()?.min ?: ""
+                    )
+                }
+            }
+
+            // المباريات (دائماً حتى لو كان الفريق المفضل فارغاً) + جدول الترتيب، ثم تقديم مباريات الفريق المفضل
+            launch {
+                val matches = LiveRepository.fetchEspnScoreboard()
+                espnMatches = if (config.favoriteTeam.isNotBlank()) {
+                    matches.sortedByDescending {
+                        it.homeTeam.contains(config.favoriteTeam, ignoreCase = true) ||
+                            it.awayTeam.contains(config.favoriteTeam, ignoreCase = true)
+                    }
+                } else matches
+                espnStandings = LiveRepository.fetchEspnStandings()
+            }
+
+            // الأخبار
+            launch {
+                newsArticles = LiveRepository.fetchNews(config.countryCode)
+            }
+
+            // الفوركس (اتجاه التغير الحقيقي)
+            launch {
+                val rates = LiveRepository.fetchForex()
+                forexRates = rates
+                val priceMap = rates.map { (pair, quote) ->
+                    pair to Pair(PalestineData.toArabicDigits(String.format(Locale.US, "%.4f", quote.first)), quote.second)
+                }.toMap()
+                liveFeed = liveFeed.copy(prices = liveFeed.prices + priceMap)
+            }
+
+            // العملات الرقمية
+            launch {
+                val crypto = LiveRepository.fetchCrypto()
+                cryptoPrices = crypto
+                val cryptoMap = crypto.map { (symbol, price, change) ->
+                    val changePercent = change.toDoubleOrNull() ?: 0.0
+                    symbol to Pair(PalestineData.toArabicDigits(price), changePercent >= 0)
+                }.toMap()
+                liveFeed = liveFeed.copy(prices = liveFeed.prices + cryptoMap)
+            }
+
+            // إذاعات القرآن
+            launch {
+                quranRadios = LiveRepository.fetchQuranRadios(context)
             }
         }
+    }
 
-        // Fetch news
-        scope.launch {
-            val news = LiveRepository.fetchNews(config.countryCode)
-            newsArticles = news
-        }
-
-        // Fetch forex rates
-        scope.launch {
-            val rates = LiveRepository.fetchForex()
-            forexRates = rates
-            // Update liveFeed prices with forex data
-            val priceMap = rates.map { (pair, rate) ->
-                pair to Pair(PalestineData.toArabicDigits(String.format("%.4f", rate)), false)
-            }.toMap()
-            liveFeed = liveFeed.copy(prices = liveFeed.prices + priceMap)
-        }
-
-        // Fetch crypto prices
-        scope.launch {
-            val crypto = LiveRepository.fetchCrypto()
-            cryptoPrices = crypto
-            val cryptoMap = crypto.map { (symbol, price, change) ->
-                val changePercent = change.toDoubleOrNull() ?: 0.0
-                symbol to Pair(PalestineData.toArabicDigits(price), changePercent >= 0)
-            }.toMap()
-            liveFeed = liveFeed.copy(prices = liveFeed.prices + cryptoMap)
-        }
-
-        // Fetch Quran radios
-        scope.launch {
-            val radios = LiveRepository.fetchQuranRadios(context)
-            quranRadios = radios
+    // تحديث العدّ التنازلي للصلاة (remainingText) كل دقيقة باستخدام المنطقة الزمنية المختارة
+    LaunchedEffect(prayerInfo.fajr, prayerInfo.dhuhr, prayerInfo.asr, prayerInfo.maghrib, prayerInfo.isha, config.cityTimeZone) {
+        while (true) {
+            prayerInfo = PalestineData.computeNextPrayer(prayerInfo, config.cityTimeZone)
+            val delayMillis = (60_000L - (System.currentTimeMillis() % 60_000L)).coerceAtLeast(1_000L)
+            delay(delayMillis)
         }
     }
 
@@ -962,7 +960,7 @@ val mediaPlayer = remember { MediaPlayer() }
                                     Icon(Icons.Default.WbSunny, contentDescription = null, tint = Color(0xFFFBBF24), modifier = Modifier.size(20.dp))
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        text = PalestineData.toArabicDigits("${liveFeed.currentTemp}° ${config.cityName}"),
+                                        text = PalestineData.toArabicDigits("${liveFeed.currentTemp} ${config.cityName}"),
                                         color = Color.White,
                                         fontSize = 14.sp
                                     )
@@ -1125,7 +1123,7 @@ AppDockRow(
                             onDismiss = { expandedDialog = null }
                         )
                         "prices" -> MarketExpandedDialog(
-                            forexRates = forexRates, cryptoPrices = cryptoPrices,
+                            forexRates = forexRates, cryptoPrices = cryptoPrices, config = config,
                             onDismiss = { expandedDialog = null }
                         )
                         else -> {}

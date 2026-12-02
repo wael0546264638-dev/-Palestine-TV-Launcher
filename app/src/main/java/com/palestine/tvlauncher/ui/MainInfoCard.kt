@@ -84,7 +84,7 @@ fun InteractiveTabsCard(
     newsArticles: List<NewsArticle> = emptyList(),
     espnMatches: List<EspnMatch> = emptyList(),
     espnStandings: List<EspnStanding> = emptyList(),
-    forexRates: Map<String, Double> = emptyMap(),
+    forexRates: Map<String, Pair<Double, Boolean>> = emptyMap(),
     cryptoPrices: List<Triple<String, String, String>> = emptyList(),
     quranRadios: List<QuranRadio> = emptyList(),
     onAddTask: (String) -> Unit,
@@ -484,7 +484,7 @@ fun InteractiveTabsCard(
                           val detail = weatherDetail
                           if (detail != null) {
                               Text(
-                                  PalestineData.toArabicDigits("الطقس في ${config.cityName}: ${detail.currentTemp}°"),
+                                   PalestineData.toArabicDigits("الطقس في ${config.cityName}: ${detail.currentTemp}"),
                                   color = Color(0xFF38BDF8),
                                   fontWeight = FontWeight.Bold,
                                   fontSize = 16.sp
@@ -500,7 +500,7 @@ fun InteractiveTabsCard(
                                   items(detail.hourly.take(12)) { hour ->
                                       Column(modifier = Modifier.width(70.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                           Text(PalestineData.toArabicDigits(hour.time.substringAfterLast("T").take(5)), color = Color.White, fontSize = 12.sp)
-                                          Text(PalestineData.toArabicDigits("${hour.temp}°"), color = Color(0xFF38BDF8), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                           Text(PalestineData.toArabicDigits(hour.temp), color = Color(0xFF38BDF8), fontSize = 13.sp, fontWeight = FontWeight.Bold)
                                           Text("${hour.precipProb}%", color = Color(0xFF64B5F6), fontSize = 11.sp)
                                       }
                                   }
@@ -516,7 +516,7 @@ fun InteractiveTabsCard(
                                       ) {
                                           Text(day.date, color = Color.White, fontSize = 14.sp)
                                           Text(
-                                              PalestineData.toArabicDigits("العظمى ${day.max}° / الصغرى ${day.min}°  •  مطر ${day.precipProb}%"),
+                                               PalestineData.toArabicDigits("العظمى ${day.max} / الصغرى ${day.min}  •  مطر ${day.precipProb}%"),
                                               color = Color(0xFFFBBF24),
                                               fontSize = 14.sp
                                           )
