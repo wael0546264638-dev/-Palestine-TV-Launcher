@@ -33,6 +33,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.LocalContext
@@ -72,6 +73,8 @@ import java.util.*
 import java.util.UUID
 
 
+private val DefaultCardDominant = Color(0xFF38BDF8.toInt())
+
 @Composable
 private fun SummaryTile(title: String, value: String, accent: Color) {
     Surface(
@@ -109,6 +112,7 @@ fun InteractiveTabsCard(
     onExpand: (Boolean) -> Unit = {},
     onExpandTab: (String) -> Unit = {},
     onOpenAthkar: () -> Unit = {},
+    dominantColor: Color = DefaultCardDominant,
     expanded: Boolean = false
 ) {
     val context = LocalContext.current
@@ -137,6 +141,10 @@ fun InteractiveTabsCard(
 
     val focusBorderGold = Color(0xFFFACC15)
     val focusBorderGoldLight = Color(0xFFFFEB3B)
+
+    // اللون المتكيّف مع خلفية الشاشة السائدة (لون العنوان والخطوط الداخلية والإطار المحدّد)
+    val accent = remember(dominantColor) { dominantColor.lerp(Color.White, 0.30f) }
+    val glassAlpha = config.cardBgOpacity.coerceIn(0.08f, 0.92f)
 
     val scope = rememberCoroutineScope()
     var todaysHadith by remember(config.cityTimeZone) {
@@ -196,9 +204,9 @@ fun InteractiveTabsCard(
         }
     }
 
-    val cardBorderWidth = if (cardHasFocus && !isCardEntered) 3.dp else 1.dp
+    val cardBorderWidth = if (cardHasFocus && !isCardEntered) 2.dp else 1.dp
     val cardBorderColor = when {
-        cardHasFocus && !isCardEntered -> focusBorderGold
+        cardHasFocus && !isCardEntered -> accent
         cardHasFocus && isCardEntered -> Color(config.focusGlowColor)
         else -> Color.White.copy(alpha = 0.16f)
     }
@@ -264,8 +272,8 @@ fun InteractiveTabsCard(
                 shadowElevation = cardShadowElevation
                 spotShadowColor = cardSpotShadowColor
             },
-        shape = RoundedCornerShape(24.dp),
-        color = Color.Black.copy(alpha = (config.cardBgOpacity * 0.55f).coerceIn(0.12f, 0.9f)),
+        shape = RoundedCornerShape(20.dp),
+        color = Color(0xFF0B1220).copy(alpha = glassAlpha),
         border = BorderStroke(
             width = cardBorderWidth,
             color = cardBorderColor
@@ -280,7 +288,7 @@ fun InteractiveTabsCard(
             val currentTabTitle = effectiveTabs.getOrElse(selectedTab) { null }?.title ?: ""
             Text(
                 text = currentTabTitle,
-                color = Color.White,
+                color = accent,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
@@ -288,7 +296,7 @@ fun InteractiveTabsCard(
                     .fillMaxWidth()
                     .padding(bottom = 2.dp)
             )
-            HorizontalDivider(color = Color.White.copy(alpha = 0.15f))
+            HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
 
             Spacer(modifier = Modifier.height(10.dp))
 
@@ -296,7 +304,7 @@ fun InteractiveTabsCard(
                 val currentTab = effectiveTabs.getOrElse(selectedTab) { null }
                 when (currentTab?.key) {
                      "prayer" -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                          Text(prayerInfo.remainingText, color = Color(0xFF38BDF8), fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                          Text(prayerInfo.remainingText, color = accent, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                           val rows = listOf(
                               "الفجر" to prayerInfo.fajr,
                               "الشروق" to prayerInfo.sunrise,
@@ -393,7 +401,7 @@ fun InteractiveTabsCard(
                           if (detail != null) {
                               Text(
                                    PalestineData.toArabicDigits("الطقس في ${config.cityName}: ${detail.currentTemp}"),
-                                  color = Color(0xFF38BDF8),
+                                  color = accent,
                                   fontWeight = FontWeight.Bold,
                                   fontSize = 16.sp
                               )
@@ -403,18 +411,18 @@ fun InteractiveTabsCard(
                                   fontSize = 14.sp
                               )
                               Spacer(modifier = Modifier.height(8.dp))
-                              Text("توقعات الطقس على مدار الساعات", color = Color(0xFF38BDF8), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                              Text("توقعات الطقس على مدار الساعات", color = accent, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                               LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                   items(detail.hourly.take(12)) { hour ->
                                       Column(modifier = Modifier.width(70.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                           Text(PalestineData.toArabicDigits(hour.time.substringAfterLast("T").take(5)), color = Color.White, fontSize = 12.sp)
-                                           Text(PalestineData.toArabicDigits(hour.temp), color = Color(0xFF38BDF8), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                           Text(PalestineData.toArabicDigits(hour.temp), color = accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                                           Text("${hour.precipProb}%", color = Color(0xFF64B5F6), fontSize = 11.sp)
                                       }
                                   }
                               }
                               Spacer(modifier = Modifier.height(10.dp))
-                              Text("توقعات الأيام القادمة", color = Color(0xFF38BDF8), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                              Text("توقعات الأيام القادمة", color = accent, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                               LazyColumn {
                                   items(detail.daily) { day ->
                                       Row(
@@ -433,12 +441,12 @@ fun InteractiveTabsCard(
                               }
                           } else {
                               Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                  Text("جاري تحميل تفاصيل الطقس من المصدر المباشر...", color = Color(0xFF38BDF8), fontSize = 16.sp)
+                                  Text("جاري تحميل تفاصيل الطقس من المصدر المباشر...", color = accent, fontSize = 16.sp)
                               }
                           }
                       }
                       "matches" -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                          Text("جدول ترتيب الدوري", color = Color(0xFF38BDF8), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                          Text("جدول ترتيب الدوري", color = accent, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                           LazyColumn {
                               items(espnStandings) { standing ->
                                   Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -448,7 +456,7 @@ fun InteractiveTabsCard(
                               }
                           }
                           Spacer(modifier = Modifier.height(12.dp))
-                          Text("مباريات الفريق المفضل", color = Color(0xFF38BDF8), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                          Text("مباريات الفريق المفضل", color = accent, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                           if (espnMatches.isNotEmpty()) {
                               LazyColumn {
                                   items(espnMatches) { match ->
@@ -458,7 +466,7 @@ fun InteractiveTabsCard(
                                               Text(match.awayTeam, color = Color(0xFF94A3B8), fontSize = 12.sp)
                                           }
                                           Column {
-                                              Text("${match.homeScore ?: "-"} - ${match.awayScore ?: "- "}", color = Color(0xFF38BDF8), fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                              Text("${match.homeScore ?: "-"} - ${match.awayScore ?: "- "}", color = accent, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                                               Text(match.status, color = Color(0xFF64B5F6), fontSize = 12.sp)
                                           }
                                       }
@@ -473,10 +481,10 @@ fun InteractiveTabsCard(
                           verticalArrangement = Arrangement.Center,
                           horizontalAlignment = Alignment.CenterHorizontally
                       ) {
-                          Text("التقويم الهجري", color = Color(0xFF38BDF8), fontSize = 14.sp)
+                          Text("التقويم الهجري", color = accent, fontSize = 14.sp)
                           Text(hijriDate, color = Color.White, fontSize = 22.sp)
                           Spacer(modifier = Modifier.height(12.dp))
-                          Text("التقويم الميلادي", color = Color(0xFF38BDF8), fontSize = 14.sp)
+                          Text("التقويم الميلادي", color = accent, fontSize = 14.sp)
                           Text(gregorianDate, color = Color.White, fontSize = 20.sp)
                       }
                       "verse" -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -485,7 +493,7 @@ fun InteractiveTabsCard(
                       "hadith" -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                           val hadith = todaysHadith
                           if (hadith != null) {
-                              Text("حديث اليوم", color = Color(0xFF38BDF8), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                              Text("حديث اليوم", color = accent, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                               Text(hadith.text, color = Color.White, fontSize = 17.sp, textAlign = TextAlign.Center)
                               Spacer(modifier = Modifier.height(10.dp))
                               Text("الشرح: ${hadith.explanation.ifBlank { "غير متوفر" }}", color = Color(0xFFCBD5E1), fontSize = 14.sp)
@@ -494,7 +502,7 @@ fun InteractiveTabsCard(
                               Text("المصدر: ${hadith.source.ifBlank { "مستنبط" }}", color = Color(0xFF94A3B8), fontSize = 13.sp)
                           } else {
                               Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                  Text("جاري تحميل حديث اليوم...", color = Color(0xFF38BDF8), fontSize = 16.sp)
+                                  Text("جاري تحميل حديث اليوم...", color = accent, fontSize = 16.sp)
                               }
                           }
                       }
@@ -533,7 +541,7 @@ fun InteractiveTabsCard(
                                       }
                                       Spacer(modifier = Modifier.height(8.dp))
                                       Row(horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                          Text("المصدر: ${article.source}", color = Color(0xFF38BDF8), fontSize = 11.sp)
+                                          Text("المصدر: ${article.source}", color = accent, fontSize = 11.sp)
                                           Text(PalestineData.toArabicDigits(article.pubDate.takeIf { it.isNotBlank() } ?: "تاريخ النشر غير محدد"), color = Color(0xFF94A3B8), fontSize = 11.sp)
                                       }
                                   }
@@ -546,7 +554,7 @@ fun InteractiveTabsCard(
                       "prices" -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                           if (liveFeed.prices.isEmpty()) {
                               Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                  Text("جاري تحميل أسعار الأسواق من المصادر المباشرة...", color = Color(0xFF38BDF8), fontSize = 15.sp)
+                                  Text("جاري تحميل أسعار الأسواق من المصادر المباشرة...", color = accent, fontSize = 15.sp)
                               }
                           } else {
                               liveFeed.prices.forEach { (pair, info) ->
@@ -560,7 +568,7 @@ fun InteractiveTabsCard(
                        "occasions" -> {
                            val daysToRamadan = PalestineData.getDaysUntilRamadan()
                           Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                              Text("المناسبات الإسلامية:", color = Color(0xFF38BDF8))
+                              Text("المناسبات الإسلامية:", color = accent)
                               Text(PalestineData.toArabicDigits("• رمضان المبارك: بعد $daysToRamadan يوم"), color = Color.White)
                               Text(PalestineData.toArabicDigits("• عيد الفطر: بعد ${daysToRamadan + 30} يوم"), color = Color(0xFFCBD5E1))
                           }
@@ -583,7 +591,7 @@ fun InteractiveTabsCard(
                           } catch (e: Exception) {
                           }
                           Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                              Text("حالة جهاز TV Box:", color = Color(0xFF38BDF8))
+                              Text("حالة جهاز TV Box:", color = accent)
                               Text(PalestineData.toArabicDigits("الذاكرة المتاحة: $avail MB / $total MB"), color = Color.White)
                               Text(PalestineData.toArabicDigits("المساحة المتبقية: $gb GB"), color = Color.White)
                           }
@@ -698,14 +706,14 @@ fun InteractiveTabsCard(
                           }
                        }
                        "all" -> LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                           item { Text("نظرة شاملة", color = Color(0xFF38BDF8), fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+                           item { Text("نظرة شاملة", color = accent, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
                            item { SummaryTile("الصلاة القادمة", prayerInfo.remainingText, Color(0xFFFBBF24)) }
                            item {
                                val w = weatherDetail
                                SummaryTile(
                                    "الطقس الآن",
                                    if (w != null) PalestineData.toArabicDigits("${w.currentTemp}  •  رطوبة ${w.humidity}  •  رياح ${w.wind}") else liveFeed.currentTemp.ifBlank { "جاري تحميل الطقس..." },
-                                   Color(0xFF38BDF8)
+                                   accent
                                )
                            }
                            espnMatches.firstOrNull()?.let { m ->
@@ -718,6 +726,8 @@ fun InteractiveTabsCard(
                        }
                   }
             }
+
+            HorizontalDivider(color = Color.White.copy(alpha = 0.10f))
 
             Row(
                 modifier = Modifier
@@ -746,7 +756,7 @@ fun InteractiveTabsCard(
                             }
                             .size(if (active) 8.dp else 6.dp)
                             .clip(CircleShape)
-                            .background(if (active) focusBorderGoldLight else Color.White.copy(alpha = 0.25f))
+                            .background(if (active) accent else Color.White.copy(alpha = 0.25f))
                     )
                 }
             }
@@ -758,7 +768,7 @@ fun InteractiveTabsCard(
                     .height(3.dp)
                     .clip(RoundedCornerShape(50))
                     .graphicsLayer { scaleX = -1f },
-                color = Color(0xFF0EA5E9),
+                color = accent,
                 trackColor = Color.White.copy(alpha = 0.12f)
             )
         }

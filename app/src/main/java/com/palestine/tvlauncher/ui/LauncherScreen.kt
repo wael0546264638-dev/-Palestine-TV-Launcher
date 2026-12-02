@@ -56,6 +56,10 @@ import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
+import coil.imageLoader
+import coil.request.ImageRequest
+import android.graphics.drawable.BitmapDrawable
+import androidx.palette.Palette
 import com.palestine.tvlauncher.R
 import com.palestine.tvlauncher.data.TvAppInfo
 import com.palestine.tvlauncher.data.AppManager
@@ -650,6 +654,25 @@ val mediaPlayer = remember { MediaPlayer() }
         else -> activeWallpaperModel
     }
 
+    // استخراج اللون السائد من خلفية الشاشة الحالية لتكيّف البطاقة الزجاجية معه
+    var wallpaperDominant by remember { mutableStateOf(Color(0xFF38BDF8)) }
+    LaunchedEffect(effectiveWallpaperModel) {
+        val model = effectiveWallpaperModel ?: return@LaunchedEffect
+        try {
+            val request = ImageRequest.Builder(context)
+                .data(model)
+                .allowHardware(false)
+                .build()
+            val result = context.imageLoader.execute(request)
+            val drawable = result.drawable
+            if (drawable is BitmapDrawable) {
+                val palette = Palette.from(drawable.bitmap).clearFilters().generate()
+                wallpaperDominant = Color(palette.getDominantColor(0xFF38BDF8.toInt()))
+            }
+        } catch (_: Exception) {
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -745,6 +768,7 @@ val mediaPlayer = remember { MediaPlayer() }
                         onExpandTab = { key -> expandedDialog = key },
                         onExpand = { tabCardExpanded = it },
                         onOpenAthkar = { showAdhkarDialog = true },
+                        dominantColor = wallpaperDominant,
                         expanded = true
                     )
         } else if (isScreensaverMode) {
@@ -859,6 +883,7 @@ val mediaPlayer = remember { MediaPlayer() }
                         .fillMaxWidth()
                         .padding(vertical = 10.dp)
                         .focusRequester(mainFocusRequester)
+                        .then(if (!config.showMainCard) Modifier.focusable() else Modifier)
                         .onKeyEvent { event ->
                             if (event.type == KeyEventType.KeyDown) {
                                 when (event.key) {
@@ -885,42 +910,44 @@ val mediaPlayer = remember { MediaPlayer() }
                      horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    InteractiveTabsCard(
-                        modifier = Modifier
-                            .weight(0.54f)
-                            .fillMaxHeight()
-                            .graphicsLayer {
-                                translationX = config.cardOffsetX
-                                translationY = config.cardOffsetY
-                                scaleX = config.cardScale
-                                scaleY = config.cardScale
-                            },
-                        config = config,
-                        prayerInfo = prayerInfo,
-                        liveFeed = liveFeed,
-                        hijriDate = hijriDate,
-                        gregorianDate = gregorianDate,
-                        weatherDetail = weatherDetail,
-                        newsArticles = newsArticles,
-                        espnMatches = espnMatches,
-                        espnStandings = espnStandings,
-                        forexRates = forexRates,
-                        cryptoPrices = cryptoPrices,
-                        quranRadios = quranRadios,
-                        onAddTask = { task -> scope.launch { prefs.saveTasks(config.tasks + task) } },
-                        onRemoveTask = { task -> scope.launch { prefs.saveTasks(config.tasks - task) } },
-                        onAddReminder = { rem -> scope.launch { prefs.saveReminders(config.reminders + rem) } },
-                    onExpandTab = { key -> expandedDialog = key },
-                    onExpand = { tabCardExpanded = it },
-                    onOpenAthkar = { showAdhkarDialog = true }
-                )
+                    if (config.showMainCard) {
+                        InteractiveTabsCard(
+                            modifier = Modifier
+                                .weight(0.54f)
+                                .fillMaxHeight()
+                                .graphicsLayer {
+                                    translationX = config.cardOffsetX
+                                    translationY = config.cardOffsetY
+                                    scaleX = config.cardScale
+                                    scaleY = config.cardScale
+                                },
+                            config = config,
+                            prayerInfo = prayerInfo,
+                            liveFeed = liveFeed,
+                            hijriDate = hijriDate,
+                            gregorianDate = gregorianDate,
+                            weatherDetail = weatherDetail,
+                            newsArticles = newsArticles,
+                            espnMatches = espnMatches,
+                            espnStandings = espnStandings,
+                            forexRates = forexRates,
+                            cryptoPrices = cryptoPrices,
+                            quranRadios = quranRadios,
+                            onAddTask = { task -> scope.launch { prefs.saveTasks(config.tasks + task) } },
+                            onRemoveTask = { task -> scope.launch { prefs.saveTasks(config.tasks - task) } },
+                            onAddReminder = { rem -> scope.launch { prefs.saveReminders(config.reminders + rem) } },
+                            onExpandTab = { key -> expandedDialog = key },
+                            onExpand = { tabCardExpanded = it },
+                            onOpenAthkar = { showAdhkarDialog = true },
+                            dominantColor = wallpaperDominant
+                        )
 
-
-                    Spacer(modifier = Modifier.width(18.dp))
+                        Spacer(modifier = Modifier.width(18.dp))
+                    }
 
                     Column(
                         modifier = Modifier
-                            .weight(0.46f)
+                            .weight(if (config.showMainCard) 0.46f else 1f)
                             .graphicsLayer {
                                 translationX = config.clockOffsetX
                                 translationY = config.clockOffsetY

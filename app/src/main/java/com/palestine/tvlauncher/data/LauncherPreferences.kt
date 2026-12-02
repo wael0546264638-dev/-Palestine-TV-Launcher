@@ -215,6 +215,9 @@ data class LauncherConfig(
     val expansionTabOrder: List<String> = cardTabs.map { it.key },
     val expansionTabVisible: Set<String> = cardTabs.map { it.key }.toSet(),
 
+    // إظهار/إخفاء البطاقة الرئيسية بالكامل
+    val showMainCard: Boolean = true,
+
     // أزواج الفوركس المختارة للعرض (فارغ = الكل)
     val forexPairs: Set<String> = emptySet(),
 )
@@ -367,6 +370,9 @@ class LauncherPreferences(private val context: Context) {
         val EXPANSION_TAB_ORDER = stringPreferencesKey("expansion_tab_order")
         val EXPANSION_TAB_VISIBLE = stringSetPreferencesKey("expansion_tab_visible")
 
+        // إظهار/إخفاء البطاقة الرئيسية
+        val SHOW_MAIN_CARD = booleanPreferencesKey("show_main_card")
+
         // أزواج الفوركس المختارة
         val FOREX_PAIRS = stringSetPreferencesKey("forex_pairs")
     }
@@ -490,6 +496,8 @@ class LauncherPreferences(private val context: Context) {
             cardTabVisible = p[CARD_TAB_VISIBLE] ?: cardTabs.map { it.key }.toSet(),
             expansionTabOrder = tabOrderFromRaw(p[EXPANSION_TAB_ORDER]),
             expansionTabVisible = p[EXPANSION_TAB_VISIBLE] ?: cardTabs.map { it.key }.toSet(),
+
+            showMainCard = p[SHOW_MAIN_CARD] ?: true,
 
             forexPairs = p[FOREX_PAIRS] ?: emptySet(),
         )

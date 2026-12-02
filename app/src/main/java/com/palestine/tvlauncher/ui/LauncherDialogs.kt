@@ -715,6 +715,16 @@ fun CardTransparencySection(
     scope: kotlinx.coroutines.CoroutineScope
 ) {
     SettingsCategoryBox("الشفافية والأحجام") {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            SettingOptionPill("إظهار / إخفاء البطاقة الرئيسية", config.showMainCard) {
+                scope.launch { prefs.updateConfig { it[LauncherPreferences.SHOW_MAIN_CARD] = !config.showMainCard } }
+            }
+            Text(
+                if (config.showMainCard) "البطاقة ظاهرة على الشاشة الرئيسية" else "البطاقة مخفية — التنقل بين الرأس والأذكار والتطبيقات",
+                color = Color(0xFF94A3B8),
+                fontSize = 12.sp
+            )
+        }
         StepAdjustRow(
             title = "شفافية البطاقة",
             valueLabel = PalestineData.toArabicDigits("${(config.cardBgOpacity * 100).toInt()}%"),
