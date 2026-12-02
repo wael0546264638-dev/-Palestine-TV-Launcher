@@ -33,7 +33,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.LocalContext
@@ -143,7 +142,7 @@ fun InteractiveTabsCard(
     val focusBorderGoldLight = Color(0xFFFFEB3B)
 
     // اللون المتكيّف مع خلفية الشاشة السائدة (لون العنوان والخطوط الداخلية والإطار المحدّد)
-    val accent = remember(dominantColor) { dominantColor.lerp(Color.White, 0.30f) }
+    val accent = remember(dominantColor) { dominantColor.copy(alpha = 0.85f) }
     val glassAlpha = config.cardBgOpacity.coerceIn(0.08f, 0.92f)
 
     val scope = rememberCoroutineScope()
@@ -761,16 +760,21 @@ fun InteractiveTabsCard(
                 }
             }
 
-            LinearProgressIndicator(
-                progress = { progress },
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(3.dp)
                     .clip(RoundedCornerShape(50))
-                    .graphicsLayer { scaleX = -1f },
-                color = accent,
-                trackColor = Color.White.copy(alpha = 0.12f)
-            )
+                    .background(Color.White.copy(alpha = 0.12f))
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(progress.coerceIn(0f, 1f))
+                        .height(3.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(accent)
+                )
+            }
         }
     }
 }
