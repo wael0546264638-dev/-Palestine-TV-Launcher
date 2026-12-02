@@ -126,6 +126,9 @@ data class LauncherConfig(
     val appFocusGlowIntensity: Float = 0.6f,
     val appFocusGlowColor: Int = 0xFF38BDF8.toInt(),
     val appFocusScaleFactor: Float = 1.12f,
+    val appDynamicColor: Boolean = true,
+    val appGlowIntensity: Float = 0.6f,
+    val appFocusScale: Float = 1.12f,
     val showTopWifi: Boolean = true,
     val showTopQuranRadio: Boolean = true,
     val showTopQuranBook: Boolean = true,
@@ -284,6 +287,9 @@ class LauncherPreferences(private val context: Context) {
         val APP_FOCUS_GLOW_INTENSITY = floatPreferencesKey("app_focus_glow_intensity")
         val APP_FOCUS_GLOW_COLOR = intPreferencesKey("app_focus_glow_color")
         val APP_FOCUS_SCALE_FACTOR = floatPreferencesKey("app_focus_scale_factor")
+        val APP_DYNAMIC_COLOR = booleanPreferencesKey("app_dynamic_color")
+        val APP_GLOW_INTENSITY = floatPreferencesKey("app_glow_intensity")
+        val APP_FOCUS_SCALE = floatPreferencesKey("app_focus_scale")
         val SHOW_WIFI = booleanPreferencesKey("show_wifi")
         val SHOW_QURAN = booleanPreferencesKey("show_quran")
         val SHOW_BOOK = booleanPreferencesKey("show_book")
@@ -418,6 +424,9 @@ class LauncherPreferences(private val context: Context) {
             appFocusGlowIntensity = p[APP_FOCUS_GLOW_INTENSITY] ?: 0.6f,
             appFocusGlowColor = p[APP_FOCUS_GLOW_COLOR] ?: 0xFF38BDF8.toInt(),
             appFocusScaleFactor = p[APP_FOCUS_SCALE_FACTOR] ?: 1.12f,
+            appDynamicColor = p[APP_DYNAMIC_COLOR] ?: true,
+            appGlowIntensity = p[APP_GLOW_INTENSITY] ?: 0.6f,
+            appFocusScale = p[APP_FOCUS_SCALE] ?: 1.12f,
             showTopWifi = p[SHOW_WIFI] ?: true,
             showTopQuranRadio = p[SHOW_QURAN] ?: true,
             showTopQuranBook = p[SHOW_BOOK] ?: true,

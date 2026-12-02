@@ -1064,14 +1064,6 @@ AppDockRow(
                                              showAllAppsGrid = true
                                          }
                                          true
-                                    }
-                                     Key.DirectionLeft -> {
-                                         runCatching { dhikrFocusRequester.requestFocus() }
-                                         true
-                                     }
-                                     Key.DirectionRight -> {
-                                         runCatching { toolsFocusRequester.requestFocus() }
-                                         true
                                      }
                                      else -> false
                                  }

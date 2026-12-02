@@ -918,11 +918,21 @@ fun AppBarSection(
         }
     }
     SettingsCategoryBox("الوهج والتكبير عند التركيز") {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            SettingOptionPill("لون ديناميكي بلون التطبيق", config.appDynamicColor) {
+                scope.launch { prefs.updateConfig { it[LauncherPreferences.APP_DYNAMIC_COLOR] = !config.appDynamicColor } }
+            }
+            Text(
+                if (config.appDynamicColor) "الإطار والوهج بلون أيقونة التطبيق" else "الإطار والوهج بلون ثابت",
+                color = Color(0xFF94A3B8),
+                fontSize = 12.sp
+            )
+        }
         StepAdjustRow(
             title = "شدة وهج التحديد",
-            valueLabel = PalestineData.toArabicDigits("${(config.appFocusGlowIntensity * 100).toInt()}%"),
-            onDecrease = { scope.launch { prefs.updateConfig { it[LauncherPreferences.APP_FOCUS_GLOW_INTENSITY] = (config.appFocusGlowIntensity - 0.1f).coerceIn(0f, 1f) } } },
-            onIncrease = { scope.launch { prefs.updateConfig { it[LauncherPreferences.APP_FOCUS_GLOW_INTENSITY] = (config.appFocusGlowIntensity + 0.1f).coerceIn(0f, 1f) } } }
+            valueLabel = PalestineData.toArabicDigits("${(config.appGlowIntensity * 100).toInt()}%"),
+            onDecrease = { scope.launch { prefs.updateConfig { it[LauncherPreferences.APP_GLOW_INTENSITY] = (config.appGlowIntensity - 0.1f).coerceIn(0f, 1f) } } },
+            onIncrease = { scope.launch { prefs.updateConfig { it[LauncherPreferences.APP_GLOW_INTENSITY] = (config.appGlowIntensity + 0.1f).coerceIn(0f, 1f) } } }
         )
         Text("لون وهج التحديد:", color = Color(0xFFCBD5E1), fontSize = 13.sp)
         val glowColors = listOf(
@@ -942,9 +952,9 @@ fun AppBarSection(
         }
         StepAdjustRow(
             title = "نسبة التكبير عند الوقوف",
-            valueLabel = PalestineData.toArabicDigits("${(config.appFocusScaleFactor * 100).toInt()}%"),
-            onDecrease = { scope.launch { prefs.updateConfig { it[LauncherPreferences.APP_FOCUS_SCALE_FACTOR] = (config.appFocusScaleFactor - 0.05f).coerceIn(1.0f, 1.6f) } } },
-            onIncrease = { scope.launch { prefs.updateConfig { it[LauncherPreferences.APP_FOCUS_SCALE_FACTOR] = (config.appFocusScaleFactor + 0.05f).coerceIn(1.0f, 1.6f) } } }
+            valueLabel = PalestineData.toArabicDigits("${(config.appFocusScale * 100).toInt()}%"),
+            onDecrease = { scope.launch { prefs.updateConfig { it[LauncherPreferences.APP_FOCUS_SCALE] = (config.appFocusScale - 0.05f).coerceIn(1.0f, 1.25f) } } },
+            onIncrease = { scope.launch { prefs.updateConfig { it[LauncherPreferences.APP_FOCUS_SCALE] = (config.appFocusScale + 0.05f).coerceIn(1.0f, 1.25f) } } }
         )
     }
     SettingsCategoryBox("شبكة تطبيقات الجهاز") {
