@@ -1333,39 +1333,3 @@ fun RemindersExpandedDialog(
         }
     }
 }
-
-private fun tickerArabicName(pair: String): String {
-    val key = pair.trim().uppercase()
-    return when (key) {
-        "GOLD" -> "الذهب"
-        "SILVER" -> "الفضة"
-        "OIL" -> "النفط"
-        "BRENT" -> "برنت"
-        "SPX" -> "S&P 500"
-        "NASDAQ" -> "ناسداك"
-        "DJI" -> "داو جونز"
-        "BTC", "BTCUSDT", "BTC-USD" -> "بتكوين"
-        "ETH", "ETHUSDT", "ETH-USD" -> "إيثيريوم"
-        "XRP", "XRPUSDT", "XRP-USD" -> "ريبل"
-        "SOL", "SOLUSDT", "SOL-USD" -> "سولانا"
-        "ADA", "ADAUSDT" -> "كاردانو"
-        "DOT", "DOTUSDT" -> "بولكادوت"
-        "MATIC", "MATICUSDT" -> "بوليغون"
-        "LINK", "LINKUSDT" -> "تشينلينك"
-        "USD/ILS", "ILS/USD" -> "دولار/شيكل"
-        "EUR/USD" -> "يورو/دولار"
-        "GBP/USD" -> "جنيه/دولار"
-        "USD/JPY" -> "دولار/ين"
-        "USD/CHF" -> "دولار/فرنك"
-        "AUD/USD" -> "دولار أسترالي/دولار"
-        "USD/CAD" -> "دولار/كندي"
-        "NZD/USD" -> "دولار نيوزيلندي/دولار"
-        "USD/SAR" -> "دولار/ريال سعودي"
-        "USD/AED" -> "دولار/درهم"
-        "USD/JOD" -> "دولار/دينار أردني"
-        "USD/QAR" -> "دولار/ريال قطري"
-        "USD/BHD" -> "دولار/دينار بحريني"
-        "USD/OMR" -> "دولار/ريال عماني"
-        else -> if (key.contains("/")) key.replace("/", " / ") else key
-    }
-}
