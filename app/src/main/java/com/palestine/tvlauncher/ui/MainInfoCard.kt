@@ -184,11 +184,26 @@ fun InteractiveTabsCard(
     }
 
     LaunchedEffect(config.cardFlipMode, config.tabAutoRotateIntervalMinutes, cardHasFocus, isCardEntered) {
-        val autoEnabled = config.cardFlipMode == 0 || config.cardFlipMode == 2
-        if (!autoEnabled) return@LaunchedEffect
-        if (config.cardFlipMode == 2 && cardHasFocus) return@LaunchedEffect
-        if (isCardEntered) return@LaunchedEffect
-        if (config.tabAutoRotateIntervalMinutes <= 0) return@LaunchedEffect
+        // «يدوي فقط» (1): إيقاف مؤقت التقليب التلقائي وشريط التقدم السفلي تماماً
+        if (config.cardFlipMode == 1) {
+            progress = 0f
+            return@LaunchedEffect
+        }
+        // «يدوي وتلقائي معاً» (2): إيقاف المؤقت مؤقتاً فقط أثناء تركيز المؤشر على البطاقة
+        if (config.cardFlipMode == 2 && cardHasFocus) {
+            progress = 0f
+            return@LaunchedEffect
+        }
+        // إيقاف المؤقت مؤقتاً أثناء التفاعل اليدوي داخل البطاقة
+        if (isCardEntered) {
+            progress = 0f
+            return@LaunchedEffect
+        }
+        // «تلقائي فقط» (0) أو «يدوي وتلقائي معاً» (2) دون تركيز: بدء المؤقت فوراً
+        if (config.tabAutoRotateIntervalMinutes <= 0) {
+            progress = 0f
+            return@LaunchedEffect
+        }
         while (true) {
             progress = 1f
             val total = config.tabAutoRotateIntervalMinutes * 60_000L
@@ -196,7 +211,10 @@ fun InteractiveTabsCard(
             while (System.currentTimeMillis() - start < total) {
                 progress = 1f - ((System.currentTimeMillis() - start).toFloat() / total.toFloat())
                 delay(100L)
-                if (isCardEntered) return@LaunchedEffect
+                if (isCardEntered || (config.cardFlipMode == 2 && cardHasFocus)) {
+                    progress = 0f
+                    return@LaunchedEffect
+                }
             }
             progress = 0f
             if (effectiveTabs.isNotEmpty()) {

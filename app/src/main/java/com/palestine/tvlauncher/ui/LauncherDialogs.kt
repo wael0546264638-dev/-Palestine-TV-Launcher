@@ -1338,9 +1338,8 @@ fun BottomBarSection(
 
         if (config.customEvents.isNotEmpty()) {
             Text("قائمة المناسبات المضافة:", color = Color(0xFFCBD5E1), fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
-            LazyColumn(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(config.customEvents.size) { idx ->
-                    val event = config.customEvents[idx]
+            Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                config.customEvents.forEachIndexed { idx, event ->
                     val monthName = hijriMonths.getOrElse(event.hijriMonth - 1) { "" }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1518,9 +1517,8 @@ fun BottomBarSection(
 
         if (config.birthdays.isNotEmpty()) {
             Text("قائمة أعياد الميلاد:", color = Color(0xFFCBD5E1), fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
-            LazyColumn(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(config.birthdays.size) { idx ->
-                    val b = config.birthdays[idx]
+            Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                config.birthdays.forEachIndexed { idx, b ->
                     val daysLeft = calculateDaysUntilDate(b.month, b.day)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1729,8 +1727,8 @@ fun QuranRadiosSection(
         } else if (radios.isEmpty()) {
             Text("لا توجد إذاعات متاحة", color = Color(0xFF94A3B8), fontSize = 14.sp)
         } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(radios) { radio ->
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                radios.forEach { radio ->
                     SettingOptionPill(radio.name, config.quranStreamUrl == radio.url) {
                         scope.launch {
                             selectedRadioUrl = radio.url
