@@ -110,6 +110,8 @@ data class LauncherConfig(
     val lastSelectedQuranRadioUrl: String = "",
     val quranScheduleStartHour: Int = 6,
     val quranScheduleEndHour: Int = 9,
+    val lastSurahNumber: Int = 1,
+    val lastAyahNumber: Int = 1,
     val wallpaperIndex: Int = 0,
     val wallpaperIntervalMinutes: Int = 5,
     val customWallpaperUri: String = "",
@@ -271,6 +273,8 @@ class LauncherPreferences(private val context: Context) {
         val LAST_QURAN_RADIO_URL = stringPreferencesKey("last_quran_radio_url")
         val QURAN_SCHED_START = intPreferencesKey("quran_sched_start")
         val QURAN_SCHED_END = intPreferencesKey("quran_sched_end")
+        val LAST_SURAH_NUMBER = intPreferencesKey("last_surah_number")
+        val LAST_AYAH_NUMBER = intPreferencesKey("last_ayah_number")
         val WALLPAPER_IDX = intPreferencesKey("wallpaper_idx")
         val WALLPAPER_INTERVAL = intPreferencesKey("wallpaper_interval")
         val CUSTOM_WALLPAPER_URI = stringPreferencesKey("custom_wallpaper_uri")
@@ -410,6 +414,8 @@ class LauncherPreferences(private val context: Context) {
             lastSelectedQuranRadioUrl = p[LAST_QURAN_RADIO_URL] ?: "",
             quranScheduleStartHour = p[QURAN_SCHED_START] ?: 6,
             quranScheduleEndHour = p[QURAN_SCHED_END] ?: 9,
+            lastSurahNumber = p[LAST_SURAH_NUMBER] ?: 1,
+            lastAyahNumber = p[LAST_AYAH_NUMBER] ?: 1,
             wallpaperIndex = p[WALLPAPER_IDX] ?: 0,
             wallpaperIntervalMinutes = p[WALLPAPER_INTERVAL] ?: 5,
             customWallpaperUri = p[CUSTOM_WALLPAPER_URI] ?: "",
@@ -539,6 +545,13 @@ class LauncherPreferences(private val context: Context) {
 
     suspend fun saveLastQuranRadioUrl(url: String) {
         context.dataStore.edit { it[LAST_QURAN_RADIO_URL] = url }
+    }
+
+    suspend fun saveLastQuranPosition(surah: Int, ayah: Int) {
+        context.dataStore.edit {
+            it[LAST_SURAH_NUMBER] = surah
+            it[LAST_AYAH_NUMBER] = ayah
+        }
     }
 
     suspend fun setCountry(code: String) { context.dataStore.edit { it[COUNTRY_CODE] = code } }

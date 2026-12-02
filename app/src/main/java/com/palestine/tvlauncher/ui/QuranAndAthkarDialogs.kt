@@ -67,6 +67,8 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.net.Uri
+import android.os.PowerManager
+import com.palestine.tvlauncher.data.LauncherPreferences
 import com.palestine.tvlauncher.data.PalestineData
 import com.palestine.tvlauncher.network.QuranRadio
 
@@ -133,6 +135,11 @@ fun FullQuranDialog(context: Context, onDismiss: () -> Unit) {
     val listFocus = remember { FocusRequester() }
     val ayahListState = rememberLazyListState()
     val mediaPlayer = remember { MediaPlayer() }
+    val powerManager = remember { context.getSystemService(Context.POWER_SERVICE) as PowerManager }
+    val wakeLock = remember {
+        powerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "PalestineTV:QuranDialogAudio")
+    }
+    val launcherPrefs = remember { LauncherPreferences(context) }
 
     LaunchedEffect(Unit) {
         radios = LiveRepository.fetchQuranRadios(context)
@@ -162,10 +169,14 @@ fun FullQuranDialog(context: Context, onDismiss: () -> Unit) {
     // حفظ آخر سورة/آية للمتابعة تلقائياً عند الفتح
     LaunchedEffect(selectedSurah, selectedAyah) {
         prefs.edit().putInt("last_surah", selectedSurah).putInt("last_ayah", selectedAyah).apply()
+        runCatching { launcherPrefs.saveLastQuranPosition(selectedSurah, selectedAyah) }
     }
 
     DisposableEffect(Unit) {
-        onDispose { try { mediaPlayer.release() } catch (_: Exception) {} }
+        onDispose {
+            try { if (wakeLock.isHeld) wakeLock.release() } catch (_: Exception) {}
+            try { mediaPlayer.release() } catch (_: Exception) {}
+        }
     }
 
     fun playReciter(index: Int) {
@@ -178,16 +189,27 @@ fun FullQuranDialog(context: Context, onDismiss: () -> Unit) {
                     .setUsage(AudioAttributes.USAGE_MEDIA)
                     .build()
             )
-            mediaPlayer.setDataSource(context, Uri.parse(radios[index].url))
+            val headers = HashMap<String, String>()
+            headers["User-Agent"] = "urtv/2 (Android TV)"
+            mediaPlayer.setDataSource(context, Uri.parse(radios[index].url), headers)
             mediaPlayer.setOnPreparedListener {
+                try { if (!wakeLock.isHeld) wakeLock.acquire() } catch (_: Exception) {}
                 it.start()
                 isPlaying = true
             }
-            mediaPlayer.setOnCompletionListener { isPlaying = false }
-            mediaPlayer.setOnErrorListener { _, _, _ -> isPlaying = false; true }
+            mediaPlayer.setOnCompletionListener {
+                isPlaying = false
+                try { if (wakeLock.isHeld) wakeLock.release() } catch (_: Exception) {}
+            }
+            mediaPlayer.setOnErrorListener { _, _, _ ->
+                isPlaying = false
+                try { if (wakeLock.isHeld) wakeLock.release() } catch (_: Exception) {}
+                true
+            }
             mediaPlayer.prepareAsync()
         } catch (_: Exception) {
             isPlaying = false
+            try { if (wakeLock.isHeld) wakeLock.release() } catch (_: Exception) {}
         }
     }
 
@@ -195,6 +217,7 @@ fun FullQuranDialog(context: Context, onDismiss: () -> Unit) {
         if (isPlaying) {
             try { if (mediaPlayer.isPlaying) mediaPlayer.pause() } catch (_: Exception) {}
             isPlaying = false
+            try { if (wakeLock.isHeld) wakeLock.release() } catch (_: Exception) {}
         } else if (radios.isNotEmpty()) {
             playReciter(reciterIndex)
         }
