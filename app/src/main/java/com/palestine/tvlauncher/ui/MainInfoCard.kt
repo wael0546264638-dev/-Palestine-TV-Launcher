@@ -570,19 +570,48 @@ fun InteractiveTabsCard(
                               item { Text("جاري تحميل الأخبار من مصادر الدولة...", color = Color(0xFF94A3B8), fontSize = 14.sp) }
                           }
                       }
-                      "prices" -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                          if (liveFeed.prices.isEmpty()) {
-                              Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                  Text("جاري تحميل أسعار الأسواق من المصادر المباشرة...", color = accent, fontSize = 15.sp)
-                              }
-                          } else {
-                              liveFeed.prices.forEach { (pair, info) ->
-                                  Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                      Text(pair, color = Color.White)
-                                      Text("${info.first} ${if (info.second) "▲" else "▼"}", color = if (info.second) Color(0xFF34D399) else Color(0xFFF87171))
-                                  }
-                              }
-                          }
+                       "prices" -> {
+                           val selected: (String) -> Boolean = { key ->
+                               config.forexPairs.isEmpty() || config.forexPairs.contains(key)
+                           }
+                           val forexOrder = listOf(
+                               "USD/ILS", "EUR/USD", "GBP/USD", "USD/JPY", "USD/CHF", "AUD/USD", "USD/CAD", "NZD/USD",
+                               "USD/SAR", "USD/AED", "USD/JOD", "USD/QAR", "USD/BHD", "USD/OMR",
+                               "GOLD", "SILVER", "BRENT",
+                               "SPX", "NASDAQ", "DJI"
+                           )
+                           val orderedKeys = mutableListOf<String>()
+                           forexOrder.forEach { if (selected(it)) orderedKeys.add(it) }
+                           cryptoPrices.forEach { (symbol, _, _) -> if (selected(symbol)) orderedKeys.add(symbol) }
+
+                           val rows = orderedKeys.mapNotNull { pair ->
+                               val info: Pair<String, Boolean>? = when {
+                                   forexRates.containsKey(pair) -> forexRates[pair]!!.let { (rate, isUp) ->
+                                       PalestineData.toArabicDigits(String.format(Locale.US, "%.4f", rate)) to isUp
+                                   }
+                                   cryptoPrices.any { it.first == pair } -> cryptoPrices.first { it.first == pair }.let { c ->
+                                       PalestineData.toArabicDigits(c.second) to ((c.third.toDoubleOrNull() ?: 0.0) >= 0)
+                                   }
+                                   liveFeed.prices.containsKey(pair) -> liveFeed.prices[pair]
+                                   else -> null
+                               }
+                               info?.let { Triple(pair, it.first, it.second) }
+                           }
+
+                           Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                               if (rows.isEmpty()) {
+                                   Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                       Text("جاري تحميل أسعار الأسواق من المصادر المباشرة...", color = accent, fontSize = 15.sp)
+                                   }
+                               } else {
+                                   rows.forEach { (pair, value, isUp) ->
+                                       Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                           Text(tickerArabicName(pair), color = Color.White)
+                                           Text("$value ${if (isUp) "▲" else "▼"}", color = if (isUp) Color(0xFF34D399) else Color(0xFFF87171))
+                                       }
+                                   }
+                               }
+                           }
                        }
                        "occasions" -> {
                            val daysToRamadan = PalestineData.getDaysUntilRamadan()

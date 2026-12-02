@@ -38,7 +38,7 @@ import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
 
-private fun tickerArabicName(pair: String): String {
+internal fun tickerArabicName(pair: String): String {
     val key = pair.trim().uppercase()
     return when (key) {
         "GOLD" -> "الذهب"

@@ -43,8 +43,8 @@ object LiveRepository {
         "بدون خلفية (داكن)" to ""
     )
 
-    private suspend fun httpGet(urlStr: String): String? {
-        return try {
+    private suspend fun httpGet(urlStr: String): String? = withContext(Dispatchers.IO) {
+        try {
             val url = URL(urlStr)
             val conn = url.openConnection() as HttpsURLConnection
             conn.apply {
@@ -215,10 +215,9 @@ object LiveRepository {
     )
 
     // حالة الشاشة الحقيقية عبر PowerManager.isInteractive()
-    private fun isDisplayOn(): Boolean {
-        val ctx = appContext ?: return true
+    private fun isDisplayOn(context: Context): Boolean {
         return try {
-            val pm = ctx.getSystemService(Context.POWER_SERVICE) as? PowerManager
+            val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
             pm?.isInteractive ?: true
         } catch (_: Exception) { true }
     }
@@ -229,7 +228,7 @@ object LiveRepository {
             val last = ctx.liveDataStore.data.first()[longPreferencesKey("${cacheKey}_ts")] ?: 0L
             NetGate.due(
                 homeInFront = true,
-                displayOn = isDisplayOn(),
+                displayOn = isDisplayOn(ctx),
                 lastFetchAt = last,
                 minGapMs = minGapMs,
                 now = System.currentTimeMillis()
@@ -257,7 +256,7 @@ object LiveRepository {
         lat: Double,
         lon: Double,
         timeZoneId: String = "Asia/Hebron"
-    ): Map<String, String>? {
+    ): Map<String, String>? = withContext(Dispatchers.IO) {
         val local = PrayerMath.compute(lat, lon, timeZoneId)
         // مفتاح التخزين يتضمن التاريخ والمنطقة الزمنية لإعادة الحساب يومياً
         val dateKey = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
@@ -265,19 +264,19 @@ object LiveRepository {
         }.format(Date())
         val cacheKey = "prayer_${lat}_${lon}_${dateKey}_${timeZoneId}"
         readCachedString(cacheKey, PRAYER_DISPLAY_TTL)?.let { cached ->
-            try { return parseTimingsJson(cached) } catch (_: Exception) {}
+            try { return@withContext parseTimingsJson(cached) } catch (_: Exception) {}
         }
         if (gateDue(cacheKey, PRAYER_FETCH_GAP)) {
             val url = "https://api.aladhan.com/v1/timings?latitude=$lat&longitude=$lon&method=4"
             val raw = httpGet(url)
             if (raw != null) {
                 cacheString(cacheKey, raw)
-                parseTimingsJson(raw)?.let { return it }
+                parseTimingsJson(raw)?.let { return@withContext it }
             } else {
                 markAttempted(cacheKey)
             }
         }
-        return local
+        local
     }
 
     private fun parseTimingsJson(raw: String): Map<String, String>? {
@@ -295,10 +294,10 @@ object LiveRepository {
     }
 
     // ----- الطقس: Open-Meteo (جلب 30 دقيقة / عرض 3 ساعات) -----
-    suspend fun fetchWeather(lat: Double, lon: Double): WeatherDetail? {
+    suspend fun fetchWeather(lat: Double, lon: Double): WeatherDetail? = withContext(Dispatchers.IO) {
         val cacheKey = "weather_${lat}_${lon}"
         readCachedString(cacheKey, WEATHER_DISPLAY_TTL)?.let { cached ->
-            try { return parseWeatherJson(cached) } catch (_: Exception) {}
+            try { return@withContext parseWeatherJson(cached) } catch (_: Exception) {}
         }
         if (gateDue(cacheKey, WEATHER_FETCH_GAP)) {
             val url = "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
@@ -309,13 +308,13 @@ object LiveRepository {
             val raw = httpGet(url)
             if (raw != null) {
                 cacheString(cacheKey, raw)
-                parseWeatherJson(raw)?.let { return it }
+                parseWeatherJson(raw)?.let { return@withContext it }
             } else {
                 markAttempted(cacheKey)
             }
         }
-        readStale(cacheKey)?.let { cached -> try { return parseWeatherJson(cached) } catch (_: Exception) {} }
-        return null
+        readStale(cacheKey)?.let { cached -> try { return@withContext parseWeatherJson(cached) } catch (_: Exception) {} }
+        null
     }
 
     private fun parseWeatherJson(raw: String): WeatherDetail? {
@@ -361,9 +360,9 @@ object LiveRepository {
     }
 
     // ----- المباريات: TheSportsDB بدلاً من ESPN -----
-    suspend fun fetchEspnScoreboard(): List<EspnMatch> {
+    suspend fun fetchEspnScoreboard(): List<EspnMatch> = withContext(Dispatchers.IO) {
         readCachedString("thesportsdb_day", CACHE_TTL_MS)?.let { cached ->
-            try { return parseSportsDb(cached) } catch (_: Exception) {}
+            try { return@withContext parseSportsDb(cached) } catch (_: Exception) {}
         }
         if (gateDue("thesportsdb_day", MATCHES_FETCH_GAP)) {
             val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
@@ -376,13 +375,13 @@ object LiveRepository {
             val combined = combineSportsDb(rawToday, rawTomorrow)
             if (combined != null) {
                 cacheString("thesportsdb_day", combined.toString())
-                return parseSportsDb(combined.toString())
+                return@withContext parseSportsDb(combined.toString())
             } else {
                 markAttempted("thesportsdb_day")
             }
         }
-        readStale("thesportsdb_day")?.let { cached -> try { return parseSportsDb(cached) } catch (_: Exception) {} }
-        return emptyList()
+        readStale("thesportsdb_day")?.let { cached -> try { return@withContext parseSportsDb(cached) } catch (_: Exception) {} }
+        emptyList()
     }
 
     // دمج مباريات اليوم والغد في JSONObject واحد
@@ -431,22 +430,22 @@ object LiveRepository {
     }
 
     // ----- جدول الترتيب: TheSportsDB lookuptable.php (الدوري الإنجليزي افتراضياً) -----
-    suspend fun fetchEspnStandings(): List<EspnStanding> {
+    suspend fun fetchEspnStandings(): List<EspnStanding> = withContext(Dispatchers.IO) {
         readCachedString("thesportsdb_table", CACHE_TTL_MS)?.let { cached ->
-            try { return parseStandings(cached) } catch (_: Exception) {}
+            try { return@withContext parseStandings(cached) } catch (_: Exception) {}
         }
         if (gateDue("thesportsdb_table", MATCHES_FETCH_GAP)) {
             val url = "https://www.thesportsdb.com/api/v1/json/3/lookuptable.php?l=4328&s=${currentSeason()}"
             val raw = httpGet(url)
             if (raw != null) {
                 cacheString("thesportsdb_table", raw)
-                return parseStandings(raw)
+                return@withContext parseStandings(raw)
             } else {
                 markAttempted("thesportsdb_table")
             }
         }
-        readStale("thesportsdb_table")?.let { cached -> try { return parseStandings(cached) } catch (_: Exception) {} }
-        return emptyList()
+        readStale("thesportsdb_table")?.let { cached -> try { return@withContext parseStandings(cached) } catch (_: Exception) {} }
+        emptyList()
     }
 
     private fun currentSeason(): String {
@@ -481,7 +480,7 @@ object LiveRepository {
     }
 
     // ----- الأخبار: خلاصات RSS عربية سريعة حسب الدولة -----
-    suspend fun fetchNews(country: String): List<NewsArticle> {
+    suspend fun fetchNews(country: String): List<NewsArticle> = withContext(Dispatchers.IO) {
         val url = when (country) {
             "JO", "Jordan" -> "https://royanews.tv/rss"
             "SA", "Saudi" -> "https://www.alarabiya.net/feed/rss2/ar.xml"
@@ -490,19 +489,19 @@ object LiveRepository {
         }
         val cacheKey = "news_$country"
         readCachedString(cacheKey)?.let { cached ->
-            try { return parseRss(cached, country) } catch (_: Exception) {}
+            try { return@withContext parseRss(cached, country) } catch (_: Exception) {}
         }
         if (gateDue(cacheKey, NEWS_FETCH_GAP)) {
             val raw = httpGet(url)
             if (raw != null) {
                 cacheString(cacheKey, raw)
-                return parseRss(raw, country)
+                return@withContext parseRss(raw, country)
             } else {
                 markAttempted(cacheKey)
             }
         }
-        readStale(cacheKey)?.let { cached -> try { return parseRss(cached, country) } catch (_: Exception) {} }
-        return emptyList()
+        readStale(cacheKey)?.let { cached -> try { return@withContext parseRss(cached, country) } catch (_: Exception) {} }
+        emptyList()
     }
 
     private fun parseRss(raw: String, source: String): List<NewsArticle> {
@@ -530,24 +529,23 @@ object LiveRepository {
 
     // ----- الأسواق والفوركس: UrTV markets.json + fx.json (48 ساعة) + FX_PEGS -----
     // تحميل markets.json مرة واحدة في استدعاء مشترك (يُستخدم للفوركس والعملات الرقمية)
-    private suspend fun loadMarketsRaw(): String? {
-        readCachedString("markets_raw", MARKETS_TTL)?.let { return it }
+    private suspend fun loadMarketsRaw(): String? = withContext(Dispatchers.IO) {
+        readCachedString("markets_raw", MARKETS_TTL)?.let { return@withContext it }
         if (gateDue("markets_raw", MARKETS_FETCH_GAP)) {
             val raw = httpGet("https://raw.githubusercontent.com/tshi-dev/UrTV/data-markets/markets/markets.json")
             if (raw != null) {
                 cacheString("markets_raw", raw)
-                return raw
+                return@withContext raw
             } else {
                 markAttempted("markets_raw")
             }
         }
-        readStale("markets_raw")?.let { return it }
-        return null
+        readStale("markets_raw")
     }
 
-    suspend fun fetchForex(): Map<String, Pair<Double, Boolean>> {
+    suspend fun fetchForex(): Map<String, Pair<Double, Boolean>> = withContext(Dispatchers.IO) {
         readCachedString("forex", MARKETS_TTL)?.let { cached ->
-            try { return parseForex(cached) } catch (_: Exception) {}
+            try { return@withContext parseForex(cached) } catch (_: Exception) {}
         }
         if (gateDue("forex", MARKETS_FETCH_GAP)) {
             val fxRaw = httpGet("https://raw.githubusercontent.com/tshi-dev/UrTV/data-markets/markets/fx.json")
@@ -557,13 +555,13 @@ object LiveRepository {
             val ratesObj = combined.optJSONObject("rates")
             if (ratesObj != null && ratesObj.length() > 0) {
                 cacheString("forex", combined.toString())
-                return parseForex(combined.toString())
+                return@withContext parseForex(combined.toString())
             } else {
                 markAttempted("forex")
             }
         }
-        readStale("forex")?.let { cached -> try { return parseForex(cached) } catch (_: Exception) {} }
-        return emptyMap()
+        readStale("forex")?.let { cached -> try { return@withContext parseForex(cached) } catch (_: Exception) {} }
+        emptyMap()
     }
 
     private fun buildForexJson(fxRaw: String?, mkRaw: String?, ilsRaw: String?): JSONObject {
@@ -651,9 +649,9 @@ object LiveRepository {
     }
 
     // ----- العملات الرقمية: UrTV markets.json quotes (BTC-USD, ETH-USD, XRP-USD, SOL-USD) -----
-    suspend fun fetchCrypto(): List<Triple<String, String, String>> {
+    suspend fun fetchCrypto(): List<Triple<String, String, String>> = withContext(Dispatchers.IO) {
         readCachedString("crypto", MARKETS_TTL)?.let { cached ->
-            try { return parseCrypto(cached) } catch (_: Exception) {}
+            try { return@withContext parseCrypto(cached) } catch (_: Exception) {}
         }
         if (gateDue("crypto", MARKETS_FETCH_GAP)) {
             val mkRaw = loadMarketsRaw()
@@ -661,13 +659,13 @@ object LiveRepository {
                 val arr = buildCryptoJson(mkRaw)
                 if (arr.length() > 0) {
                     cacheString("crypto", arr.toString())
-                    return parseCrypto(arr.toString())
+                    return@withContext parseCrypto(arr.toString())
                 }
             }
             markAttempted("crypto")
         }
-        readStale("crypto")?.let { cached -> try { return parseCrypto(cached) } catch (_: Exception) {} }
-        return emptyList()
+        readStale("crypto")?.let { cached -> try { return@withContext parseCrypto(cached) } catch (_: Exception) {} }
+        emptyList()
     }
 
     private fun buildCryptoJson(mkRaw: String): JSONArray {
@@ -738,25 +736,23 @@ object LiveRepository {
     }
 
     // ----- القرآن: النص العثماني والتفسير الميسر عبر الاتصال النظيف -----
-    suspend fun fetchSurahUthmani(surahNumber: Int): String? {
-        val url = "https://api.alquran.cloud/v1/surah/$surahNumber/quran-uthmani"
-        return httpGet(url)
+    suspend fun fetchSurahUthmani(surahNumber: Int): String? = withContext(Dispatchers.IO) {
+        httpGet("https://api.alquran.cloud/v1/surah/$surahNumber/quran-uthmani")
     }
 
-    suspend fun fetchSurahTafsir(surahNumber: Int): String? {
-        val url = "https://api.alquran.cloud/v1/surah/$surahNumber/ar.muyassar"
-        return httpGet(url)
+    suspend fun fetchSurahTafsir(surahNumber: Int): String? = withContext(Dispatchers.IO) {
+        httpGet("https://api.alquran.cloud/v1/surah/$surahNumber/ar.muyassar")
     }
 
     // ----- التحديد التلقائي للموقع: الإحداثيات والمدينة والمنطقة الزمنية من ipwho.is -----
-    suspend fun fetchAutoLocation(): PalestinianCity? {
-        val raw = httpGet("https://ipwho.is/") ?: return null
-        return try {
+    suspend fun fetchAutoLocation(): PalestinianCity? = withContext(Dispatchers.IO) {
+        val raw = httpGet("https://ipwho.is/") ?: return@withContext null
+        try {
             val o = JSONObject(raw)
-            if (!o.optBoolean("success", true)) return null
+            if (!o.optBoolean("success", true)) return@withContext null
             val lat = o.optDouble("latitude", Double.NaN)
             val lon = o.optDouble("longitude", Double.NaN)
-            if (lat.isNaN() || lon.isNaN()) return null
+            if (lat.isNaN() || lon.isNaN()) return@withContext null
             val city = o.optString("city").ifBlank { o.optString("country") }
             val tz = o.optJSONObject("timezone")?.optString("id")?.ifBlank { null } ?: "Asia/Hebron"
             val country = o.optString("country").ifBlank { o.optString("country_code") }

@@ -54,6 +54,7 @@ import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.CompositionLocalProvider
 import com.palestine.tvlauncher.network.LiveRepository
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -146,7 +147,7 @@ fun FullQuranDialog(context: Context, onDismiss: () -> Unit) {
         tafsirJson = cachedTafsir
         if (cachedText == null || cachedTafsir == null) {
             loading = true
-            scope.launch {
+            scope.launch(Dispatchers.IO) {
                 val text = if (cachedText == null) LiveRepository.fetchSurahUthmani(selectedSurah) else cachedText
                 val tafsir = if (cachedTafsir == null) LiveRepository.fetchSurahTafsir(selectedSurah) else cachedTafsir
                 if (text != null) prefs.edit().putString("surah_$selectedSurah", text).apply()

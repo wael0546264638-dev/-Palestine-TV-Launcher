@@ -1033,7 +1033,7 @@ val mediaPlayer = remember { MediaPlayer() }
                                     Icon(Icons.Default.WbSunny, contentDescription = null, tint = Color(0xFFFBBF24), modifier = Modifier.size(20.dp))
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        text = PalestineData.toArabicDigits("${liveFeed.currentTemp} ${config.cityName}"),
+                                        text = PalestineData.toArabicDigits("${liveFeed.currentTemp.ifBlank { weatherDetail?.currentTemp ?: "" }} ${config.cityName}"),
                                         color = Color.White,
                                         fontSize = 14.sp
                                     )
