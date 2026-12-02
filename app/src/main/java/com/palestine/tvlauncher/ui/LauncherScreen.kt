@@ -977,15 +977,16 @@ val mediaPlayer = remember { MediaPlayer() }
                     Column(
                         modifier = Modifier
                             .weight(if (config.showMainCard) 0.46f else 1f)
+                            .fillMaxWidth()
                             .graphicsLayer {
                                 translationX = config.clockOffsetX
                                 translationY = config.clockOffsetY
                                 scaleX = config.clockScale
                                 scaleY = config.clockScale
                             },
-                        horizontalAlignment = Alignment.End
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        ArabicClockDisplay(timeZoneId = config.cityTimeZone, clockStyle = config.clockStyle, modifier = Modifier.padding(end = 16.dp))
+                        ArabicClockDisplay(timeZoneId = config.cityTimeZone, clockStyle = config.clockStyle)
                         val dateString = when (config.dateDisplayMode) {
                             0 -> "$hijriDate  |  $gregorianDate"
                             1 -> hijriDate
@@ -993,17 +994,12 @@ val mediaPlayer = remember { MediaPlayer() }
                             else -> ""
                         }
                         if (dateString.isNotEmpty()) {
-                            val isSingleDate = config.dateDisplayMode == 1 || config.dateDisplayMode == 2
                             Text(
                                 text = dateString,
                                 fontSize = 18.sp,
                                 color = Color(0xFFE2E8F0),
-                                textAlign = if (isSingleDate) TextAlign.Center else TextAlign.Unspecified,
-                                modifier = if (isSingleDate) {
-                                    Modifier.fillMaxWidth().padding(top = 6.dp)
-                                } else {
-                                    Modifier.padding(top = 6.dp)
-                                }
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
                             )
                         }
 
