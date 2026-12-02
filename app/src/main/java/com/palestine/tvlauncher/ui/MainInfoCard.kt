@@ -216,21 +216,21 @@ fun InteractiveTabsCard(
                     }
                     Key.DirectionRight -> {
                         if (isCardEntered && effectiveTabs.isNotEmpty()) {
-                            selectedTab = (selectedTab + 1) % effectiveTabs.size
+                            selectedTab = (selectedTab - 1 + effectiveTabs.size) % effectiveTabs.size
                             runCatching { tabFocusRequesters[selectedTab]?.requestFocus() }
                             true
                         } else if (expanded && effectiveTabs.isNotEmpty()) {
-                            selectedTab = (selectedTab + 1) % effectiveTabs.size
+                            selectedTab = (selectedTab - 1 + effectiveTabs.size) % effectiveTabs.size
                             true
                         } else false
                     }
                     Key.DirectionLeft -> {
                         if (isCardEntered && effectiveTabs.isNotEmpty()) {
-                            selectedTab = (selectedTab - 1 + effectiveTabs.size) % effectiveTabs.size
+                            selectedTab = (selectedTab + 1) % effectiveTabs.size
                             runCatching { tabFocusRequesters[selectedTab]?.requestFocus() }
                             true
                         } else if (expanded && effectiveTabs.isNotEmpty()) {
-                            selectedTab = (selectedTab - 1 + effectiveTabs.size) % effectiveTabs.size
+                            selectedTab = (selectedTab + 1) % effectiveTabs.size
                             true
                         } else false
                     }

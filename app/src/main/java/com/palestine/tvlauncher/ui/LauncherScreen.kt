@@ -144,10 +144,10 @@ fun ArabicClockDisplay(timeZoneId: String, clockStyle: Int, modifier: Modifier =
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.Bottom
                 ) {
-                    Text(hhmm, fontSize = 66.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    Text(hhmm, fontSize = 66.sp, fontWeight = FontWeight.Bold, color = Color.White, fontFeatureSettings = "tnum")
                     Spacer(modifier = Modifier.width(8.dp))
-                    Column(modifier = Modifier.padding(bottom = 10.dp)) {
-                        Text(ss, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color(0xFF38BDF8))
+                    Column(modifier = Modifier.width(44.dp).padding(bottom = 10.dp)) {
+                        Text(ss, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color(0xFF38BDF8), fontFeatureSettings = "tnum")
                         Text(amPm, fontSize = 16.sp, color = Color(0xFFFBBF24))
                     }
                 }
@@ -169,19 +169,19 @@ fun ArabicClockDisplay(timeZoneId: String, clockStyle: Int, modifier: Modifier =
                         drawLine(Color(0xFFE2E8F0), center, Offset(center.x + (r * 0.72f * cos(minAngle)).toFloat(), center.y + (r * 0.72f * sin(minAngle)).toFloat()), strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
                         drawLine(Color(0xFFFBBF24), center, Offset(center.x + (r * 0.82f * cos(secAngle)).toFloat(), center.y + (r * 0.82f * sin(secAngle)).toFloat()), strokeWidth = 1.5.dp.toPx(), cap = StrokeCap.Round)
                     }
-                    Text(hhmm, fontSize = 54.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    Text(hhmm, fontSize = 54.sp, fontWeight = FontWeight.Bold, color = Color.White, fontFeatureSettings = "tnum")
                 }
             }
             3 -> Column(horizontalAlignment = Alignment.End) {
                 val parts = hhmm.split(":")
-                Text(parts.getOrElse(0) { "١٢" }, fontSize = 68.sp, fontWeight = FontWeight.ExtraBold, color = Color.White, lineHeight = 66.sp)
-                Text(parts.getOrElse(1) { "٠٠" }, fontSize = 68.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF38BDF8), lineHeight = 66.sp)
+                Text(parts.getOrElse(0) { "١٢" }, fontSize = 68.sp, fontWeight = FontWeight.ExtraBold, color = Color.White, lineHeight = 66.sp, fontFeatureSettings = "tnum")
+                Text(parts.getOrElse(1) { "٠٠" }, fontSize = 68.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF38BDF8), lineHeight = 66.sp, fontFeatureSettings = "tnum")
             }
             else -> Row(verticalAlignment = Alignment.Bottom) {
-                Text(hhmm, fontSize = 74.sp, fontWeight = FontWeight.Bold, color = Color.White, letterSpacing = (-1).sp)
+                Text(hhmm, fontSize = 74.sp, fontWeight = FontWeight.Bold, color = Color.White, letterSpacing = (-1).sp, fontFeatureSettings = "tnum")
                 Spacer(modifier = Modifier.width(8.dp))
-                Column(modifier = Modifier.padding(bottom = 12.dp)) {
-                    Text(ss, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color(0xFF38BDF8))
+                Column(modifier = Modifier.width(44.dp).padding(bottom = 12.dp)) {
+                    Text(ss, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color(0xFF38BDF8), fontFeatureSettings = "tnum")
                     Text(amPm, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFFBBF24))
                 }
             }
@@ -775,6 +775,12 @@ val mediaPlayer = remember { MediaPlayer() }
                     .padding(vertical = 16.dp),
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
+                Box(modifier = Modifier.onKeyEvent { event ->
+                    if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) {
+                        runCatching { dhikrFocusRequester.requestFocus() }
+                        true
+                    } else false
+                }) {
                 TopControlBar(
                     config = config,
                     isWifiConnected = isWifiConnected,
@@ -811,35 +817,37 @@ val mediaPlayer = remember { MediaPlayer() }
                     wifiFocusRequester = wifiFocusRequester,
                     quranFocusRequester = quranFocusRequester,
                     bookFocusRequester = bookFocusRequester,
-                    screensaverFocusRequester = screensaverFocusRequester
+                    screensaverFocusRequester = screensaverFocusRequester,
+                    toolsMenuContent = {
+                        if (showToolsMenu) {
+                            ToolsDropdownMenu(
+                                isWifiConnected = isWifiConnected,
+                                isQuranPlaying = isQuranPlaying,
+                                isQuranBuffering = isQuranBuffering,
+                                config = config,
+                                onOpenWifi = { try { context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) } catch (_: Exception) {} },
+                                onOpenQuranBook = { showQuranDialog = true },
+                                onToggleQuran = {
+                                    if (isQuranPlaying || isQuranBuffering) {
+                                        manualQuranOverride = false
+                                        stopQuranStream()
+                                    } else {
+                                        manualQuranOverride = true
+                                        startQuranStream(getQuranStreamUrls(config.quranStreamUrl))
+                                    }
+                                },
+                                onOpenScreensaver = { isScreensaverMode = true },
+                                headerOpacity = 0.55f,
+                                headerFontScale = 1.0f,
+                                wifiFocusRequester = wifiFocusRequester,
+                                bookFocusRequester = bookFocusRequester,
+                                quranFocusRequester = quranFocusRequester,
+                                screensaverFocusRequester = screensaverFocusRequester,
+                                onDismiss = { showToolsMenu = false }
+                            )
+                        }
+                    }
                 )
-
-                if (showToolsMenu) {
-                    ToolsDropdownMenu(
-                        isWifiConnected = isWifiConnected,
-                        isQuranPlaying = isQuranPlaying,
-                        isQuranBuffering = isQuranBuffering,
-                        config = config,
-                        onOpenWifi = { try { context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) } catch (_: Exception) {} },
-                        onOpenQuranBook = { showQuranDialog = true },
-                        onToggleQuran = {
-                            if (isQuranPlaying || isQuranBuffering) {
-                                manualQuranOverride = false
-                                stopQuranStream()
-                            } else {
-                                manualQuranOverride = true
-                                startQuranStream(getQuranStreamUrls(config.quranStreamUrl))
-                            }
-                        },
-                        onOpenScreensaver = { isScreensaverMode = true },
-                        headerOpacity = 0.55f,
-                        headerFontScale = 1.0f,
-                        wifiFocusRequester = wifiFocusRequester,
-                        bookFocusRequester = bookFocusRequester,
-                        quranFocusRequester = quranFocusRequester,
-                        screensaverFocusRequester = screensaverFocusRequester,
-                        onDismiss = { showToolsMenu = false }
-                    )
                 }
 
                 Row(
@@ -864,14 +872,14 @@ val mediaPlayer = remember { MediaPlayer() }
                                          true
                                      }
                                      Key.DirectionRight -> {
-                                         runCatching { toolsFocusRequester.requestFocus() }
+                                         runCatching { dhikrFocusRequester.requestFocus() }
                                          true
                                      }
                                      else -> false
                                  }
-                            } else false
-                        },
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                             } else false
+                         },
+                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     InteractiveTabsCard(
@@ -917,7 +925,7 @@ val mediaPlayer = remember { MediaPlayer() }
                             },
                         horizontalAlignment = Alignment.End
                     ) {
-                        ArabicClockDisplay(timeZoneId = config.cityTimeZone, clockStyle = config.clockStyle, modifier = Modifier.padding(end = 36.dp))
+                        ArabicClockDisplay(timeZoneId = config.cityTimeZone, clockStyle = config.clockStyle, modifier = Modifier.padding(end = 16.dp))
                         val dateString = when (config.dateDisplayMode) {
                             0 -> "$hijriDate  |  $gregorianDate"
                             1 -> hijriDate

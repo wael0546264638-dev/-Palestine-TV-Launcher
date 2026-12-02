@@ -111,7 +111,7 @@ private fun TvAppTile(
     onLongClick: (() -> Unit)? = null
 ) {
     val interactionSource = remember { MutableInteractionSource() }
-    var isFocused by remember { mutableStateOf(false) }
+    val isFocused by interactionSource.collectIsFocusedAsState()
     val focusScale by animateFloatAsState(
         targetValue = if (isFocused) 1.12f else 1.0f,
         animationSpec = tween(100),
@@ -147,8 +147,6 @@ private fun TvAppTile(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
             .width(tileW)
-            .focusable()
-            .onFocusChanged { isFocused = it.isFocused }
             .graphicsLayer {
                 scaleX = focusScale
                 scaleY = focusScale

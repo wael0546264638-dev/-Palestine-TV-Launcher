@@ -61,7 +61,8 @@ fun TopControlBar(
     wifiFocusRequester: FocusRequester? = null,
     quranFocusRequester: FocusRequester? = null,
     bookFocusRequester: FocusRequester? = null,
-    screensaverFocusRequester: FocusRequester? = null
+    screensaverFocusRequester: FocusRequester? = null,
+    toolsMenuContent: (@Composable () -> Unit)? = null
 ) {
     val context = LocalContext.current
     Box(
@@ -136,6 +137,12 @@ fun TopControlBar(
                                 headerFontScale = headerFontScale,
                                 focusRequester = toolsFocusRequester
                             )
+                        }
+                    }
+
+                    if (toolsMenuContent != null) {
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                            toolsMenuContent()
                         }
                     }
                 }
@@ -216,9 +223,7 @@ fun ToolsDropdownMenu(
     onDismiss: () -> Unit
 ) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 26.dp, vertical = 8.dp),
+        modifier = Modifier,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
