@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import android.content.Context
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.CompositionLocalProvider
 import com.palestine.tvlauncher.network.LiveRepository
 import kotlinx.coroutines.launch
@@ -259,12 +260,292 @@ private fun parseTafsir(json: String?): String {
     }
 }
 
+// ===== نافذة الأذكار الكاملة =====
+private val athkarBgColor = Color(0xF50B101B)
+private val athkarCardBg = Color(0xFF121A2B)
+private val athkarGold = Color(0xFFFACC15)
+private val athkarText = Color(0xFFF8FAFC)
+private val athkarMuted = Color(0xFF94A3B8)
+private val athkarVirtueColor = Color(0xFF7DD3FC)
+private val athkarDoneColor = Color(0xFF34D399)
+
+private data class AthkarItem(val text: String, val virtue: String, val count: Int)
+
+private val morningAthkar: List<AthkarItem> = listOf(
+    AthkarItem(
+        "أَعُوذُ بِاللَّهِ مِنَ الشَّيْطَانِ الرَّجِيمِ. اللَّهُ لَا إِلَهَ إِلَّا هُوَ الْحَيُّ الْقَيُّومُ لَا تَأْخُذُهُ سِنَةٌ وَلَا نَوْمٌ ... (آية الكرسي)",
+        "من قالها حين يصبح أُجير من الجن حتى يمسي.",
+        1
+    ),
+    AthkarItem(
+        "قُلْ هُوَ اللَّهُ أَحَدٌ ... (الإخلاص) + قُلْ أَعُوذُ بِرَبِّ الْفَلَقِ ... + قُلْ أَعُوذُ بِرَبِّ النَّاسِ ... (المعوذات)",
+        "من قالها حين يصبح وحين يمسي كفته من كل شيء.",
+        3
+    ),
+    AthkarItem(
+        "أَصْبَحْنَا وَأَصْبَحَ الْمُلْكُ لِلَّهِ، وَالْحَمْدُ لِلَّهِ، لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ.",
+        "من قالها موقناً بها فتح الله له أبواب الجنة.",
+        1
+    ),
+    AthkarItem(
+        "اللَّهُمَّ بِكَ أَصْبَحْنَا، وَبِكَ أَمْسَيْنَا، وَبِكَ نَحْيَا، وَبِكَ نَمُوتُ، وَإِلَيْكَ النُّشُورُ.",
+        "دعاء جامع للتفويض إلى الله.",
+        1
+    ),
+    AthkarItem(
+        "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ عَدَدَ خَلْقِهِ، وَرِضَا نَفْسِهِ، وَزِنَةَ عَرْشِهِ، وَمِدَادَ كَلِمَاتِهِ.",
+        "كلمات يحصيها الرحمن ويثقل بها الميزان.",
+        3
+    ),
+    AthkarItem(
+        "بِسْمِ اللَّهِ الَّذِي لَا يَضُرُّ مَعَ اسْمِهِ شَيْءٌ فِي الْأَرْضِ وَلَا فِي السَّمَاءِ وَهُوَ السَّمِيعُ الْعَلِيمُ.",
+        "من قالها ثلاثاً حين يصبح وحين يمسي لم يضره شيء.",
+        3
+    ),
+    AthkarItem(
+        "أَعُوذُ بِكَلِمَاتِ اللَّهِ التَّامَّاتِ مِنْ شَرِّ مَا خَلَقَ.",
+        "من قالها حين يمسي ثلاثاً لم تضره حُمَة تلك الليلة.",
+        3
+    ),
+    AthkarItem(
+        "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ.",
+        "من قالها مائة مرة حين يصبح وحين يمسي غُفرت خطاياه وإن كانت مثل زبد البحر.",
+        100
+    ),
+    AthkarItem(
+        "لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ.",
+        "من قالها عشراً حين يصبح كان له عدل رقبة من ولد إسماعيل.",
+        10
+    ),
+    AthkarItem(
+        "أَسْتَغْفِرُ اللَّهَ وَأَتُوبُ إِلَيْهِ.",
+        "من لزم الاستغفار جعل الله له من كل ضيق مخرجاً.",
+        100
+    )
+)
+
+private val eveningAthkar: List<AthkarItem> = listOf(
+    AthkarItem(
+        "أَعُوذُ بِاللَّهِ مِنَ الشَّيْطَانِ الرَّجِيمِ. اللَّهُ لَا إِلَهَ إِلَّا هُوَ الْحَيُّ الْقَيُّومُ ... (آية الكرسي)",
+        "من قالها حين يمسي أُجير من الجن حتى يصبح.",
+        1
+    ),
+    AthkarItem(
+        "قُلْ هُوَ اللَّهُ أَحَدٌ ... (الإخلاص) + المعوذتان.",
+        "من قالها حين يمسي ثلاثاً كفته من كل شيء.",
+        3
+    ),
+    AthkarItem(
+        "أَمْسَيْنَا وَأَمْسَى الْمُلْكُ لِلَّهِ، وَالْحَمْدُ لِلَّهِ، لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ.",
+        "من قالها موقناً بها فُتحت له أبواب الجنة.",
+        1
+    ),
+    AthkarItem(
+        "اللَّهُمَّ بِكَ أَمْسَيْنَا، وَبِكَ أَصْبَحْنَا، وَبِكَ نَحْيَا، وَبِكَ نَمُوتُ، وَإِلَيْكَ الْمَصِيرُ.",
+        "تفويض الأمر إلى الله في المساء.",
+        1
+    ),
+    AthkarItem(
+        "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ عَدَدَ خَلْقِهِ، وَرِضَا نَفْسِهِ، وَزِنَةَ عَرْشِهِ، وَمِدَادَ كَلِمَاتِهِ.",
+        "كلمات ثقيلة في الميزان.",
+        3
+    ),
+    AthkarItem(
+        "بِسْمِ اللَّهِ الَّذِي لَا يَضُرُّ مَعَ اسْمِهِ شَيْءٌ فِي الْأَرْضِ وَلَا فِي السَّمَاءِ وَهُوَ السَّمِيعُ الْعَلِيمُ.",
+        "من قالها ثلاثاً حين يمسي لم يضره شيء.",
+        3
+    ),
+    AthkarItem(
+        "أَعُوذُ بِكَلِمَاتِ اللَّهِ التَّامَّاتِ مِنْ شَرِّ مَا خَلَقَ.",
+        "من قالها حين يمسي ثلاثاً لم تضره حُمَة تلك الليلة.",
+        3
+    ),
+    AthkarItem(
+        "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ.",
+        "من قالها مائة مرة حين يمسي غُفرت خطاياه وإن كانت مثل زبد البحر.",
+        100
+    ),
+    AthkarItem(
+        "لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ.",
+        "من قالها عشراً حين يمسي كان له عدل رقبة.",
+        10
+    ),
+    AthkarItem(
+        "أَسْتَغْفِرُ اللَّهَ وَأَتُوبُ إِلَيْهِ.",
+        "لزوم الاستغفار سبب للفرج.",
+        100
+    )
+)
+
+private val afterPrayerAthkar: List<AthkarItem> = listOf(
+    AthkarItem(
+        "أَسْتَغْفِرُ اللَّهَ (ثلاثاً)، اللَّهُمَّ أَنْتَ السَّلَامُ وَمِنْكَ السَّلَامُ، تَبَارَكْتَ يَا ذَا الْجَلَالِ وَالْإِكْرَامِ.",
+        "أذكار تُقال عقب كل صلاة مفروضة.",
+        1
+    ),
+    AthkarItem(
+        "لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ، اللَّهُمَّ لَا مَانِعَ لِمَا أَعْطَيْتَ، وَلَا مُعْطِيَ لِمَا مَنَعْتَ، وَلَا يَنْفَعُ ذَا الْجَدِّ مِنْكَ الْجَدُّ.",
+        "من قالها دبر كل صلاة غُفرت ذنوبه وإن كانت مثل زبد البحر.",
+        1
+    ),
+    AthkarItem(
+        "سُبْحَانَ اللَّهِ.",
+        "التسبيح دبر الصلوات.",
+        33
+    ),
+    AthkarItem(
+        "الْحَمْدُ لِلَّهِ.",
+        "التحميد دبر الصلوات.",
+        33
+    ),
+    AthkarItem(
+        "اللَّهُ أَكْبَرُ.",
+        "التكبير دبر الصلوات (تمام المائة).",
+        34
+    ),
+    AthkarItem(
+        "آيَةُ الْكُرْسِيِّ دُبُرَ كُلِّ صَلَاةٍ مَكْتُوبَةٍ.",
+        "من قرأها دبر كل صلاة لم يمنعه من دخول الجنة إلا الموت.",
+        1
+    ),
+    AthkarItem(
+        "بِاسْمِكَ اللَّهُمَّ أَمُوتُ وَأَحْيَا (عند النوم).",
+        "يُقال عند أخذ المضجع للنوم.",
+        1
+    ),
+    AthkarItem(
+        "اللَّهُمَّ قَنِي عَذَابَكَ يَوْمَ تَبْعَثُ عِبَادَكَ (ثلاثاً).",
+        "من قالها عند النوم ثلاثاً.",
+        3
+    ),
+    AthkarItem(
+        "سُبْحَانَ اللَّهِ (ثلاثاً وثلاثين)، وَالْحَمْدُ لِلَّهِ (ثلاثاً وثلاثين)، وَاللَّهُ أَكْبَرُ (ثلاثاً وثلاثين)، وَلَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ ... (تمام المائة).",
+        "من قالها عند النوم خير له من خادم يخدمه.",
+        1
+    )
+)
+
+private val athkarTabs: List<Pair<String, List<AthkarItem>>> = listOf(
+    "أذكار الصباح" to morningAthkar,
+    "أذكار المساء" to eveningAthkar,
+    "أذكار بعد الصلاة والنوم" to afterPrayerAthkar
+)
+
+@Composable
+private fun AthkarRow(item: AthkarItem) {
+    var remaining by remember(item) { mutableIntStateOf(item.count) }
+    var focused by remember { mutableStateOf(false) }
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp)
+            .focusable()
+            .onFocusChanged { focused = it.isFocused }
+            .clickable { if (remaining > 0) remaining -= 1 },
+        shape = RoundedCornerShape(14.dp),
+        color = if (focused) athkarGold.copy(alpha = 0.16f) else athkarCardBg,
+        border = BorderStroke(
+            if (focused) 3.dp else 1.dp,
+            if (focused) athkarGold else athkarGold.copy(alpha = 0.22f)
+        )
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Text(item.text, color = athkarText, fontSize = 16.sp, textAlign = TextAlign.Right)
+            if (item.virtue.isNotBlank()) {
+                Spacer(Modifier.height(6.dp))
+                Text("فضله: ${item.virtue}", color = athkarVirtueColor, fontSize = 13.sp, textAlign = TextAlign.Right)
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "المتبقي: ${remaining}",
+                    color = if (remaining == 0) athkarDoneColor else athkarGold,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                if (remaining == 0) {
+                    Text("✓ تمّ", color = athkarDoneColor, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                } else {
+                    Text("اضغط للإنقاص", color = athkarMuted, fontSize = 12.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun AthkarPanel(modifier: Modifier = Modifier) {
+    var selectedTab by remember { mutableIntStateOf(0) }
+    val firstFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { firstFocus.requestFocus() } }
+    Surface(modifier = modifier.fillMaxSize(), color = athkarBgColor) {
+        Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("أذكار الصباح والمساء", color = athkarGold, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Text("اضغط على الذكر للإنقاص", color = athkarMuted, fontSize = 13.sp)
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                athkarTabs.forEachIndexed { idx, (title, _) ->
+                    val active = selectedTab == idx
+                    Surface(
+                        modifier = Modifier
+                            .then(if (idx == 0) Modifier.focusRequester(firstFocus) else Modifier)
+                            .focusable()
+                            .onFocusChanged { if (it.isFocused) selectedTab = idx }
+                            .clickable { selectedTab = idx },
+                        shape = RoundedCornerShape(50),
+                        color = if (active) athkarGold else Color.White.copy(alpha = 0.08f),
+                        border = BorderStroke(1.dp, if (active) athkarGold else Color.White.copy(alpha = 0.15f))
+                    ) {
+                        Text(
+                            title,
+                            color = if (active) athkarBgColor else athkarText,
+                            fontSize = 14.sp,
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                items(athkarTabs[selectedTab].second) { item ->
+                    AthkarRow(item)
+                }
+            }
+        }
+    }
+}
+
 @Composable
 fun AthkarDialog(onDismiss: () -> Unit) {
-    androidx.compose.material3.AlertDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text("إغلاق") } },
-        title = { Text("أذكار الصباح والمساء", fontWeight = FontWeight.Bold, color = quranTextPrimary, fontSize = 20.sp) },
-        text = { Text("أذكار", color = quranTextPrimary) }
-    )
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        Dialog(
+            onDismissRequest = onDismiss,
+            properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = true)
+        ) {
+            BackHandler(onBack = onDismiss)
+            AthkarPanel(modifier = Modifier.fillMaxSize())
+        }
+    }
+}
+
+@Composable
+fun AdhkarExpandedDialog(onDismiss: () -> Unit) {
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        BackHandler(onBack = onDismiss)
+        AthkarPanel(modifier = Modifier.fillMaxSize())
+    }
 }

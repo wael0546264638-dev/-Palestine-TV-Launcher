@@ -73,6 +73,22 @@ import java.util.UUID
 
 
 @Composable
+private fun SummaryTile(title: String, value: String, accent: Color) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = Color.White.copy(alpha = 0.06f),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.4f))
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Text(title, color = accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(2.dp))
+            Text(value, color = Color.White, fontSize = 15.sp)
+        }
+    }
+}
+
+@Composable
 fun InteractiveTabsCard(
     modifier: Modifier = Modifier,
     config: LauncherConfig,
@@ -92,6 +108,7 @@ fun InteractiveTabsCard(
     onAddReminder: (FamilyReminder) -> Unit,
     onExpand: (Boolean) -> Unit = {},
     onExpandTab: (String) -> Unit = {},
+    onOpenAthkar: () -> Unit = {},
     expanded: Boolean = false
 ) {
     val context = LocalContext.current
@@ -122,7 +139,13 @@ fun InteractiveTabsCard(
     val focusBorderGoldLight = Color(0xFFFFEB3B)
 
     val scope = rememberCoroutineScope()
-    var todaysHadith by remember { mutableStateOf<HadithItem?>(null) }
+    var todaysHadith by remember(config.cityTimeZone) {
+        mutableStateOf<HadithItem?>(
+            PalestineData.getDailyHadith(config.cityTimeZone).let {
+                HadithItem(0, it.text, it.explanation, it.benefits, it.source)
+            }
+        )
+    }
 
     LaunchedEffect(expanded) {
         if (expanded) {
@@ -591,6 +614,23 @@ fun InteractiveTabsCard(
                           }
                       }
                       "adhkar" -> LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                          item {
+                              Surface(
+                                  modifier = Modifier.fillMaxWidth().clickable { onOpenAthkar() },
+                                  shape = RoundedCornerShape(12.dp),
+                                  color = Color(0xFFFBBF24).copy(alpha = 0.18f),
+                                  border = BorderStroke(1.dp, Color(0xFFFBBF24))
+                              ) {
+                                  Text(
+                                      "فتح نافذة الأذكار الكاملة",
+                                      color = Color(0xFFFBBF24),
+                                      fontSize = 15.sp,
+                                      fontWeight = FontWeight.Bold,
+                                      textAlign = TextAlign.Center,
+                                      modifier = Modifier.fillMaxWidth().padding(12.dp)
+                                  )
+                              }
+                          }
                           items(PalestineData.adhkarList) { item -> Text("• $item", color = Color.White, fontSize = 14.sp) }
                       }
                       "news" -> LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -619,10 +659,16 @@ fun InteractiveTabsCard(
                           }
                       }
                       "prices" -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                          liveFeed.prices.forEach { (pair, info) ->
-                              Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                  Text(pair, color = Color.White)
-                                  Text("${info.first} ${if (info.second) "▲" else "▼"}", color = if (info.second) Color(0xFF34D399) else Color(0xFFF87171))
+                          if (liveFeed.prices.isEmpty()) {
+                              Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                  Text("جاري تحميل أسعار الأسواق من المصادر المباشرة...", color = Color(0xFF38BDF8), fontSize = 15.sp)
+                              }
+                          } else {
+                              liveFeed.prices.forEach { (pair, info) ->
+                                  Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                      Text(pair, color = Color.White)
+                                      Text("${info.first} ${if (info.second) "▲" else "▼"}", color = if (info.second) Color(0xFF34D399) else Color(0xFFF87171))
+                                  }
                               }
                           }
                        }
@@ -765,6 +811,25 @@ fun InteractiveTabsCard(
                                   }
                               }
                           }
+                       }
+                       "all" -> LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                           item { Text("نظرة شاملة", color = Color(0xFF38BDF8), fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+                           item { SummaryTile("الصلاة القادمة", prayerInfo.remainingText, Color(0xFFFBBF24)) }
+                           item {
+                               val w = weatherDetail
+                               SummaryTile(
+                                   "الطقس الآن",
+                                   if (w != null) PalestineData.toArabicDigits("${w.currentTemp}  •  رطوبة ${w.humidity}  •  رياح ${w.wind}") else liveFeed.currentTemp.ifBlank { "جاري تحميل الطقس..." },
+                                   Color(0xFF38BDF8)
+                               )
+                           }
+                           espnMatches.firstOrNull()?.let { m ->
+                               item { SummaryTile("أهم مباراة", "${m.homeTeam} × ${m.awayTeam}  (${m.homeScore ?: "-"} - ${m.awayScore ?: "-"})", Color(0xFF34D399)) }
+                           }
+                           newsArticles.firstOrNull()?.let { a ->
+                               item { SummaryTile("أهم خبر", a.title, Color(0xFFA78BFA)) }
+                           }
+                           item { SummaryTile("التاريخ", "$hijriDate  |  $gregorianDate", Color(0xFFE2E8F0)) }
                        }
                   }
             }

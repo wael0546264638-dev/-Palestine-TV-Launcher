@@ -744,6 +744,7 @@ val mediaPlayer = remember { MediaPlayer() }
                 onAddReminder = { rem -> scope.launch { prefs.saveReminders(config.reminders + rem) } },
                         onExpandTab = { key -> expandedDialog = key },
                         onExpand = { tabCardExpanded = it },
+                        onOpenAthkar = { showAdhkarDialog = true },
                         expanded = true
                     )
         } else if (isScreensaverMode) {
@@ -754,6 +755,10 @@ val mediaPlayer = remember { MediaPlayer() }
                 prayerInfo = prayerInfo,
                 config = config,
                 isEditMode = isScreensaverEditMode,
+                weatherDetail = weatherDetail,
+                matches = espnMatches,
+                forexRates = forexRates,
+                cryptoPrices = cryptoPrices,
                 onSaveOffsets = { ox, oy, sc ->
                     scope.launch {
                         prefs.updateConfig {
@@ -906,7 +911,8 @@ val mediaPlayer = remember { MediaPlayer() }
                         onRemoveTask = { task -> scope.launch { prefs.saveTasks(config.tasks - task) } },
                         onAddReminder = { rem -> scope.launch { prefs.saveReminders(config.reminders + rem) } },
                     onExpandTab = { key -> expandedDialog = key },
-                    onExpand = { tabCardExpanded = it }
+                    onExpand = { tabCardExpanded = it },
+                    onOpenAthkar = { showAdhkarDialog = true }
                 )
 
 
@@ -1125,6 +1131,46 @@ AppDockRow(
                         "prices" -> MarketExpandedDialog(
                             forexRates = forexRates, cryptoPrices = cryptoPrices, config = config,
                             onDismiss = { expandedDialog = null }
+                        )
+                        "all" -> AllExpandedDialog(
+                            prayerInfo = prayerInfo, weatherDetail = weatherDetail,
+                            espnMatches = espnMatches, newsArticles = newsArticles,
+                            liveFeed = liveFeed, hijriDate = hijriDate, gregorianDate = gregorianDate,
+                            config = config, onDismiss = { expandedDialog = null }
+                        )
+                        "occasions" -> OccasionsExpandedDialog(
+                            config = config, onDismiss = { expandedDialog = null }
+                        )
+                        "device" -> DeviceExpandedDialog(
+                            config = config, onDismiss = { expandedDialog = null }
+                        )
+                        "tasks" -> TasksExpandedDialog(
+                            config = config,
+                            onAddTask = { task -> scope.launch { prefs.saveTasks(config.tasks + task) } },
+                            onRemoveTask = { task -> scope.launch { prefs.saveTasks(config.tasks - task) } },
+                            onDismiss = { expandedDialog = null }
+                        )
+                        "reminders" -> RemindersExpandedDialog(
+                            config = config,
+                            onAddReminder = { rem -> scope.launch { prefs.saveReminders(config.reminders + rem) } },
+                            onDismiss = { expandedDialog = null }
+                        )
+                        "date" -> DateExpandedDialog(
+                            hijriDate = hijriDate, gregorianDate = gregorianDate,
+                            config = config, onDismiss = { expandedDialog = null }
+                        )
+                        "verse" -> VerseExpandedDialog(
+                            onDismiss = { expandedDialog = null }
+                        )
+                        "hadith" -> HadithExpandedDialog(
+                            config = config, onDismiss = { expandedDialog = null }
+                        )
+                        "adhkar" -> AdhkarExpandedDialog(
+                            onDismiss = { expandedDialog = null }
+                        )
+                        "quran_radios" -> QuranRadiosExpandedDialog(
+                            quranRadios = quranRadios, config = config, prefs = prefs,
+                            scope = scope, onDismiss = { expandedDialog = null }
                         )
                         else -> {}
                     }
