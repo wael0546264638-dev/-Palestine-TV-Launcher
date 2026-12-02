@@ -757,7 +757,7 @@ fun CardFlipSection(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SettingOptionPill("تلقائي", config.cardFlipMode == 0) { scope.launch { prefs.updateConfig { it[LauncherPreferences.CARD_FLIP_MODE] = 0 } } }
             SettingOptionPill("يدوي", config.cardFlipMode == 1) { scope.launch { prefs.updateConfig { it[LauncherPreferences.CARD_FLIP_MODE] = 1 } } }
-            SettingOptionPill("تلقائي (يدوي عند الوقوف)", config.cardFlipMode == 2) { scope.launch { prefs.updateConfig { it[LauncherPreferences.CARD_FLIP_MODE] = 2 } } }
+            SettingOptionPill("تلقائي (يتوقف عند الدخول)", config.cardFlipMode == 2) { scope.launch { prefs.updateConfig { it[LauncherPreferences.CARD_FLIP_MODE] = 2 } } }
         }
         if (config.cardFlipMode != 1) {
             Text("فاصل التقليب التلقائي (بالدقائق):", color = Color(0xFFCBD5E1), fontSize = 13.sp)

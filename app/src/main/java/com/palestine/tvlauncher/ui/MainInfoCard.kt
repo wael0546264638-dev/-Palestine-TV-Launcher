@@ -183,23 +183,24 @@ fun InteractiveTabsCard(
         }
     }
 
-    LaunchedEffect(config.cardFlipMode, config.tabAutoRotateIntervalMinutes, cardHasFocus, isCardEntered) {
+    // عند تغيير وضع التقليب من الإعدادات: صفّر الدخول فوراً ليبدأ المؤقت وشريط التقدم في نفس اللحظة
+    LaunchedEffect(config.cardFlipMode) {
+        isCardEntered = false
+    }
+
+    LaunchedEffect(config.cardFlipMode, config.tabAutoRotateIntervalMinutes, isCardEntered) {
         // «يدوي فقط» (1): إيقاف مؤقت التقليب التلقائي وشريط التقدم السفلي تماماً
         if (config.cardFlipMode == 1) {
             progress = 0f
             return@LaunchedEffect
         }
-        // «يدوي وتلقائي معاً» (2): إيقاف المؤقت مؤقتاً فقط أثناء تركيز المؤشر على البطاقة
-        if (config.cardFlipMode == 2 && cardHasFocus) {
-            progress = 0f
-            return@LaunchedEffect
-        }
-        // إيقاف المؤقت مؤقتاً أثناء التفاعل اليدوي داخل البطاقة
+        // إيقاف المؤقت مؤقتاً فقط عند الدخول إلى البطاقة بـ OK (التفاعل اليدوي داخلها)
         if (isCardEntered) {
             progress = 0f
             return@LaunchedEffect
         }
-        // «تلقائي فقط» (0) أو «يدوي وتلقائي معاً» (2) دون تركيز: بدء المؤقت فوراً
+        // «تلقائي فقط» (0) أو «تلقائي مع توقف عند الدخول» (2) دون دخول: بدء المؤقت فوراً
+        // (الوقوف على البطاقة من الخارج لا يوقف المؤقت ولا شريط التقدم)
         if (config.tabAutoRotateIntervalMinutes <= 0) {
             progress = 0f
             return@LaunchedEffect
@@ -211,7 +212,7 @@ fun InteractiveTabsCard(
             while (System.currentTimeMillis() - start < total) {
                 progress = 1f - ((System.currentTimeMillis() - start).toFloat() / total.toFloat())
                 delay(100L)
-                if (isCardEntered || (config.cardFlipMode == 2 && cardHasFocus)) {
+                if (isCardEntered) {
                     progress = 0f
                     return@LaunchedEffect
                 }
@@ -223,14 +224,21 @@ fun InteractiveTabsCard(
         }
     }
 
-    val cardBorderWidth = if (cardHasFocus && !isCardEntered) 2.dp else 1.dp
+    // تمييز مزدوج: إطار خارجي 2dp عند الوقوف، ونمط مختلف (إطار أعرض + توهّج داخلي) عند الدخول
+    val cardBorderWidth = when {
+        isCardEntered -> 3.dp
+        cardHasFocus -> 2.dp
+        else -> 1.dp
+    }
     val cardBorderColor = when {
-        cardHasFocus && !isCardEntered -> accent
-        cardHasFocus && isCardEntered -> Color(config.focusGlowColor)
+        isCardEntered -> Color(config.focusGlowColor)
+        cardHasFocus -> accent
         else -> Color.White.copy(alpha = 0.16f)
     }
     val cardShadowElevation = if (cardHasFocus && config.focusGlowEnabled) with(LocalDensity.current) { 12.dp.toPx() } else 0f
     val cardSpotShadowColor = if (cardHasFocus && config.focusGlowEnabled) Color(config.focusGlowColor).copy(alpha = 0.5f) else Color.Transparent
+    // إطار داخلي مزدوج (توهّج داخلي مميز) يظهر فقط عند الدخول إلى البطاقة
+    val innerFrameColor = if (isCardEntered) Color(config.focusGlowColor).copy(alpha = 0.55f) else Color.Transparent
 
     Surface(
         modifier = modifier
@@ -305,17 +313,48 @@ fun InteractiveTabsCard(
                 .padding(bottom = 12.dp)
         ) {
             val currentTabTitle = effectiveTabs.getOrElse(selectedTab) { null }?.title ?: ""
-            Text(
-                text = currentTabTitle,
-                color = accent,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center,
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 2.dp)
-            )
-            HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
+                    .padding(bottom = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                if (isCardEntered && effectiveTabs.size > 1) {
+                    Icon(
+                        Icons.Default.KeyboardArrowLeft,
+                        contentDescription = "التالي",
+                        tint = accent,
+                        modifier = Modifier
+                            .size(22.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { selectedTab = (selectedTab + 1) % effectiveTabs.size }
+                            .padding(2.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                }
+                Text(
+                    text = currentTabTitle,
+                    color = accent,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center
+                )
+                if (isCardEntered && effectiveTabs.size > 1) {
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Icon(
+                        Icons.Default.KeyboardArrowRight,
+                        contentDescription = "السابق",
+                        tint = accent,
+                        modifier = Modifier
+                            .size(22.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { selectedTab = (selectedTab - 1 + effectiveTabs.size) % effectiveTabs.size }
+                            .padding(2.dp)
+                    )
+                }
+            }
+            HorizontalDivider(color = accent.copy(alpha = 0.18f))
 
             Spacer(modifier = Modifier.height(10.dp))
 
@@ -775,7 +814,7 @@ fun InteractiveTabsCard(
                   }
             }
 
-            HorizontalDivider(color = Color.White.copy(alpha = 0.10f))
+            HorizontalDivider(color = accent.copy(alpha = 0.14f))
 
             Row(
                 modifier = Modifier
@@ -804,7 +843,7 @@ fun InteractiveTabsCard(
                             }
                             .size(if (active) 8.dp else 6.dp)
                             .clip(CircleShape)
-                            .background(if (active) accent else Color.White.copy(alpha = 0.25f))
+                            .background(if (active) accent else accent.copy(alpha = 0.3f))
                     )
                 }
             }
@@ -814,7 +853,7 @@ fun InteractiveTabsCard(
                     .fillMaxWidth()
                     .height(3.dp)
                     .clip(RoundedCornerShape(50))
-                    .background(Color.White.copy(alpha = 0.12f))
+                    .background(accent.copy(alpha = 0.15f))
             ) {
                 Box(
                     modifier = Modifier
@@ -824,6 +863,17 @@ fun InteractiveTabsCard(
                         .background(accent)
                 )
             }
+        }
+
+        // إطار داخلي مزدوج (توهّج داخلي مميز) عند الدخول إلى البطاقة فقط
+        if (isCardEntered) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(3.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .border(1.dp, innerFrameColor, RoundedCornerShape(16.dp))
+            )
         }
     }
 }

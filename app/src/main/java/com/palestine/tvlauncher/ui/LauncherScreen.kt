@@ -266,6 +266,11 @@ var showSettingsDrawer by remember { mutableStateOf(false) }
         runCatching { mainFocusRequester.requestFocus() }
     }
 
+    // عند تغيير وضع التقليب من الإعدادات: أغلق البطاقة الموسّعة فوراً ليظهر مؤقت التقليب وشريط التقدم يعملان
+    LaunchedEffect(config.cardFlipMode) {
+        tabCardExpanded = false
+    }
+
     // تذكير الأذان المرئي قبل الوقت
     var showAdhanReminder by remember { mutableStateOf(false) }
     var adhanReminderPrayer by remember { mutableStateOf("") }
