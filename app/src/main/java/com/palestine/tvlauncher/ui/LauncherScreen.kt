@@ -259,6 +259,7 @@ var showSettingsDrawer by remember { mutableStateOf(false) }
     val gridFocusRequester = remember { FocusRequester() }
     val dhikrFocusRequester = remember { FocusRequester() }
     val appsBtnFocusRequester = remember { FocusRequester() }
+    val cardFocusRequester = remember { FocusRequester() }
 
     LaunchedEffect(Unit) {
         delay(150)
@@ -925,11 +926,11 @@ val mediaPlayer = remember { MediaPlayer() }
                                          true
                                     }
                                      Key.DirectionLeft -> {
-                                         runCatching { settingsFocusRequester.requestFocus() }
+                                         runCatching { dhikrFocusRequester.requestFocus() }
                                          true
                                      }
                                      Key.DirectionRight -> {
-                                         runCatching { dhikrFocusRequester.requestFocus() }
+                                         runCatching { settingsFocusRequester.requestFocus() }
                                          true
                                      }
                                      else -> false
@@ -968,7 +969,8 @@ val mediaPlayer = remember { MediaPlayer() }
                             onExpandTab = { key -> expandedDialog = key },
                             onExpand = { tabCardExpanded = it },
                             onOpenAthkar = { showAdhkarDialog = true },
-                            dominantColor = wallpaperDominant
+                            dominantColor = wallpaperDominant,
+                            cardFocusRequester = cardFocusRequester
                         )
 
                         Spacer(modifier = Modifier.width(18.dp))
@@ -1006,12 +1008,19 @@ val mediaPlayer = remember { MediaPlayer() }
                         Spacer(modifier = Modifier.height(12.dp))
 
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            PillActionButton(
-                                label = "أذكار الصباح والمساء",
-                                icon = Icons.Default.AutoAwesome,
-                                onClick = { showAdhkarDialog = true },
-                                focusRequester = dhikrFocusRequester
-                            )
+                            Box(modifier = Modifier.onKeyEvent { event ->
+                                if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionRight) {
+                                    runCatching { cardFocusRequester.requestFocus() }
+                                    true
+                                } else false
+                            }) {
+                                PillActionButton(
+                                    label = "أذكار الصباح والمساء",
+                                    icon = Icons.Default.AutoAwesome,
+                                    onClick = { showAdhkarDialog = true },
+                                    focusRequester = dhikrFocusRequester
+                                )
+                            }
                             Surface(
                                 shape = CircleShape,
                                 color = Color.Black.copy(alpha = 0.50f),

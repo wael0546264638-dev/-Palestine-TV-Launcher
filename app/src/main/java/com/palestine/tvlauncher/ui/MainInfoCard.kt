@@ -112,6 +112,7 @@ fun InteractiveTabsCard(
     onExpandTab: (String) -> Unit = {},
     onOpenAthkar: () -> Unit = {},
     dominantColor: Color = DefaultCardDominant,
+    cardFocusRequester: FocusRequester? = null,
     expanded: Boolean = false
 ) {
     val context = LocalContext.current
@@ -132,7 +133,8 @@ fun InteractiveTabsCard(
     }
     var isExpanded by remember { mutableStateOf(false) }
     var cardHasFocus by remember { mutableStateOf(false) }
-    val cardFocusRequester = remember { FocusRequester() }
+    val internalCardFocusRequester = remember { FocusRequester() }
+    val actualCardFocusRequester = cardFocusRequester ?: internalCardFocusRequester
     var textFieldFocused by remember { mutableStateOf(false) }
     var isCardEntered by remember { mutableStateOf(false) }
     var progress by remember { mutableFloatStateOf(1f) }
@@ -156,7 +158,7 @@ fun InteractiveTabsCard(
 
     LaunchedEffect(expanded) {
         if (expanded) {
-            runCatching { cardFocusRequester.requestFocus() }
+            runCatching { actualCardFocusRequester.requestFocus() }
         }
     }
     if (expanded) {
@@ -220,7 +222,7 @@ fun InteractiveTabsCard(
                     isCardEntered = false
                 }
             }
-            .focusRequester(cardFocusRequester)
+            .focusRequester(actualCardFocusRequester)
             .focusable()
             .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown || textFieldFocused) return@onPreviewKeyEvent false
@@ -237,7 +239,7 @@ fun InteractiveTabsCard(
                     Key.Back -> {
                         if (isCardEntered) {
                             isCardEntered = false
-                            runCatching { cardFocusRequester.requestFocus() }
+                            runCatching { actualCardFocusRequester.requestFocus() }
                             true
                         } else if (expanded) {
                             onExpand(false)
