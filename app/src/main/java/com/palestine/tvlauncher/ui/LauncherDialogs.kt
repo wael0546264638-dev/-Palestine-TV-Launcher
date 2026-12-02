@@ -1614,43 +1614,41 @@ fun FavoriteTeamSection(
             "Atletico Madrid" to "أتلتيكو مدريد"
         )
         var searchQuery by remember { mutableStateOf("") }
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            item {
-                var searchFocused by remember { mutableStateOf(false) }
-                var searchEditing by remember { mutableStateOf(false) }
-                val searchFocusRequester = remember { FocusRequester() }
-                Box(
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            var searchFocused by remember { mutableStateOf(false) }
+            var searchEditing by remember { mutableStateOf(false) }
+            val searchFocusRequester = remember { FocusRequester() }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusable()
+                    .onFocusChanged { searchFocused = it.isFocused }
+            ) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text("ابحث عن فريق...", color = Color.Gray) },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .focusable()
+                        .focusRequester(searchFocusRequester)
                         .onFocusChanged { searchFocused = it.isFocused }
-                ) {
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        placeholder = { Text("ابحث عن فريق...", color = Color.Gray) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .focusRequester(searchFocusRequester)
-                            .onFocusChanged { searchFocused = it.isFocused }
-                            .onPreviewKeyEvent { event ->
-                                if (event.type == KeyEventType.KeyDown) {
-                                    when (event.key) {
-                                        Key.DirectionCenter, Key.Enter -> { if (searchFocused && !searchEditing) { searchEditing = true; true } else false }
-                                        Key.Back -> { if (searchEditing) { searchEditing = false; true } else false }
-                                        else -> false
-                                    }
-                                } else false
-                            },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(imeAction = if (searchEditing) ImeAction.Search else ImeAction.None, keyboardType = KeyboardType.Text),
-                        visualTransformation = VisualTransformation { TransformedText(it, OffsetMapping.Identity) },
-                        enabled = searchEditing,
-                        readOnly = !searchEditing
-                    )
-                }
+                        .onPreviewKeyEvent { event ->
+                            if (event.type == KeyEventType.KeyDown) {
+                                when (event.key) {
+                                    Key.DirectionCenter, Key.Enter -> { if (searchFocused && !searchEditing) { searchEditing = true; true } else false }
+                                    Key.Back -> { if (searchEditing) { searchEditing = false; true } else false }
+                                    else -> false
+                                }
+                            } else false
+                        },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = if (searchEditing) ImeAction.Search else ImeAction.None, keyboardType = KeyboardType.Text),
+                    visualTransformation = VisualTransformation { TransformedText(it, OffsetMapping.Identity) },
+                    enabled = searchEditing,
+                    readOnly = !searchEditing
+                )
             }
-            items(teams.filter { it.second.contains(searchQuery, ignoreCase = true) || it.first.contains(searchQuery, ignoreCase = true) }) { (id, label) ->
+            teams.filter { it.second.contains(searchQuery, ignoreCase = true) || it.first.contains(searchQuery, ignoreCase = true) }.forEach { (id, label) ->
                 SettingOptionPill(label, config.favoriteTeam == id) {
                     scope.launch {
                         prefs.updateConfig { it[LauncherPreferences.FAVORITE_TEAM] = id }
