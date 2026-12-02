@@ -59,7 +59,6 @@ import coil.compose.AsyncImage
 import coil.imageLoader
 import coil.request.ImageRequest
 import android.graphics.drawable.BitmapDrawable
-import androidx.palette.Palette
 import com.palestine.tvlauncher.R
 import com.palestine.tvlauncher.data.TvAppInfo
 import com.palestine.tvlauncher.data.AppManager
@@ -148,10 +147,10 @@ fun ArabicClockDisplay(timeZoneId: String, clockStyle: Int, modifier: Modifier =
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.Bottom
                 ) {
-                    Text(hhmm, fontSize = 66.sp, fontWeight = FontWeight.Bold, color = Color.White, fontFeatureSettings = "tnum")
+                    Text(hhmm, fontSize = 66.sp, fontWeight = FontWeight.Bold, color = Color.White, style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"))
                     Spacer(modifier = Modifier.width(8.dp))
                     Column(modifier = Modifier.width(44.dp).padding(bottom = 10.dp)) {
-                        Text(ss, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color(0xFF38BDF8), fontFeatureSettings = "tnum")
+                        Text(ss, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color(0xFF38BDF8), style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"))
                         Text(amPm, fontSize = 16.sp, color = Color(0xFFFBBF24))
                     }
                 }
@@ -173,19 +172,19 @@ fun ArabicClockDisplay(timeZoneId: String, clockStyle: Int, modifier: Modifier =
                         drawLine(Color(0xFFE2E8F0), center, Offset(center.x + (r * 0.72f * cos(minAngle)).toFloat(), center.y + (r * 0.72f * sin(minAngle)).toFloat()), strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
                         drawLine(Color(0xFFFBBF24), center, Offset(center.x + (r * 0.82f * cos(secAngle)).toFloat(), center.y + (r * 0.82f * sin(secAngle)).toFloat()), strokeWidth = 1.5.dp.toPx(), cap = StrokeCap.Round)
                     }
-                    Text(hhmm, fontSize = 54.sp, fontWeight = FontWeight.Bold, color = Color.White, fontFeatureSettings = "tnum")
+                    Text(hhmm, fontSize = 54.sp, fontWeight = FontWeight.Bold, color = Color.White, style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"))
                 }
             }
             3 -> Column(horizontalAlignment = Alignment.End) {
                 val parts = hhmm.split(":")
-                Text(parts.getOrElse(0) { "١٢" }, fontSize = 68.sp, fontWeight = FontWeight.ExtraBold, color = Color.White, lineHeight = 66.sp, fontFeatureSettings = "tnum")
-                Text(parts.getOrElse(1) { "٠٠" }, fontSize = 68.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF38BDF8), lineHeight = 66.sp, fontFeatureSettings = "tnum")
+                Text(parts.getOrElse(0) { "١٢" }, fontSize = 68.sp, fontWeight = FontWeight.ExtraBold, color = Color.White, lineHeight = 66.sp, style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"))
+                Text(parts.getOrElse(1) { "٠٠" }, fontSize = 68.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF38BDF8), lineHeight = 66.sp, style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"))
             }
             else -> Row(verticalAlignment = Alignment.Bottom) {
-                Text(hhmm, fontSize = 74.sp, fontWeight = FontWeight.Bold, color = Color.White, letterSpacing = (-1).sp, fontFeatureSettings = "tnum")
+                Text(hhmm, fontSize = 74.sp, fontWeight = FontWeight.Bold, color = Color.White, letterSpacing = (-1).sp, style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"))
                 Spacer(modifier = Modifier.width(8.dp))
                 Column(modifier = Modifier.width(44.dp).padding(bottom = 12.dp)) {
-                    Text(ss, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color(0xFF38BDF8), fontFeatureSettings = "tnum")
+                    Text(ss, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color(0xFF38BDF8), style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"))
                     Text(amPm, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFFBBF24))
                 }
             }
@@ -666,8 +665,36 @@ val mediaPlayer = remember { MediaPlayer() }
             val result = context.imageLoader.execute(request)
             val drawable = result.drawable
             if (drawable is BitmapDrawable) {
-                val palette = Palette.from(drawable.bitmap).clearFilters().generate()
-                wallpaperDominant = Color(palette.getDominantColor(0xFF38BDF8.toInt()))
+                val bmp = drawable.bitmap
+                val w = bmp.width
+                val h = bmp.height
+                if (w > 0 && h > 0) {
+                    var rSum = 0L
+                    var gSum = 0L
+                    var bSum = 0L
+                    var count = 0L
+                    val stepX = maxOf(1, w / 32)
+                    val stepY = maxOf(1, h / 32)
+                    var py = 0
+                    while (py < h) {
+                        var px = 0
+                        while (px < w) {
+                            val p = bmp.getPixel(px, py)
+                            rSum += (p shr 16) and 0xFF
+                            gSum += (p shr 8) and 0xFF
+                            bSum += p and 0xFF
+                            count++
+                            px += stepX
+                        }
+                        py += stepY
+                    }
+                    if (count > 0L) {
+                        val r = (rSum / count).toInt()
+                        val g = (gSum / count).toInt()
+                        val b = (bSum / count).toInt()
+                        wallpaperDominant = Color(r, g, b)
+                    }
+                }
             }
         } catch (_: Exception) {
         }
