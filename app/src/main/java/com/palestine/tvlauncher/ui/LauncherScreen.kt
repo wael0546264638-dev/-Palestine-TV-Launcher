@@ -464,7 +464,7 @@ val mediaPlayer = remember { MediaPlayer() }
     LaunchedEffect(config.cityLat, config.cityLon, config.cityTimeZone, config.countryCode, config.favoriteTeam) {
         // Fetch prayer timings
         scope.launch {
-            val timings = LiveRepository.fetchPrayerTimings(config.cityLat, config.cityLon)
+            val timings = LiveRepository.fetchPrayerTimings(config.cityLat, config.cityLon, config.cityTimeZone)
             if (timings != null) {
                 val prayerDisplay = PalestineData.PrayerDisplay(
                     fajr = PalestineData.toArabicDigits(timings["Fajr"] ?: "00:00"),
@@ -536,7 +536,7 @@ val mediaPlayer = remember { MediaPlayer() }
 
         // Fetch Quran radios
         scope.launch {
-            val radios = LiveRepository.fetchQuranRadios()
+            val radios = LiveRepository.fetchQuranRadios(context)
             quranRadios = radios
         }
     }

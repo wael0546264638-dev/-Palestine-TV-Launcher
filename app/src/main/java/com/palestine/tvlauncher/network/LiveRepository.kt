@@ -10,27 +10,16 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
-import java.net.HttpURLConnection
+import com.palestine.tvlauncher.data.PrayerMath
 import java.net.URL
 import java.net.URLEncoder
-import java.security.SecureRandom
-import java.security.cert.X509Certificate
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 import javax.net.ssl.HttpsURLConnection
-import javax.net.ssl.SSLContext
-import javax.net.ssl.TrustManager
-import javax.net.ssl.X509TrustManager
 
 private val Context.liveDataStore: DataStore<Preferences> by preferencesDataStore(name = "live_cache")
-
-internal val sslContext: SSLContext = SSLContext.getInstance("TLS").apply {
-    init(null, arrayOf(TrustAllManager), SecureRandom())
-}
-
-internal object TrustAllManager : X509TrustManager {
-    override fun checkClientTrusted(chain: Array<X509Certificate>?, authType: String?) {}
-    override fun checkServerTrusted(chain: Array<X509Certificate>?, authType: String?) {}
-    override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
-}
 
 object LiveRepository {
 
@@ -58,9 +47,7 @@ object LiveRepository {
             conn.apply {
                 connectTimeout = 15000
                 readTimeout = 15000
-                sslSocketFactory = sslContext.socketFactory
-                hostnameVerifier = javax.net.ssl.HostnameVerifier { _, _ -> true }
-                setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android TV; PalestineTVLauncher) AppleWebKit/537.36")
+                setRequestProperty("User-Agent", "urtv/2 (Android TV)")
             }
             if (conn.responseCode in 200..299) {
                 conn.inputStream.bufferedReader().use { it.readText() }
@@ -203,191 +190,336 @@ object LiveRepository {
         } catch (_: Exception) { null }
     }
 
-    suspend fun fetchPrayerTimings(lat: Double, lon: Double): Map<String, String>? {
+    // ---------- UrTV methodology: NetGate-gated fetchers ----------
+    // مدد الصلاحية (TTL) وفق docs/URTV_COMPARISON.md
+    private const val WEATHER_DISPLAY_TTL = 3 * 60 * 60 * 1000L     // عرض المخزن حتى 3 ساعات
+    private const val WEATHER_FETCH_GAP = 30 * 60 * 1000L          // جلب كل 30 دقيقة
+    private const val PRAYER_DISPLAY_TTL = 24 * 60 * 60 * 1000L    // عرض يومي
+    private const val PRAYER_FETCH_GAP = 20 * 60 * 60 * 1000L      // جلب مرة يومياً
+    private const val MARKETS_TTL = 48 * 3600 * 1000L             // 48 ساعة للأسواق والفوركس
+    private const val MARKETS_FETCH_GAP = 6 * 60 * 60 * 1000L     // حد أدنى بين الجلبتين
+
+    // ثوابت العملات المربوطة (عدد وحدة العملة لكل دولار أمريكي)
+    private val FX_PEGS = linkedMapOf(
+        "SAR" to 3.75,     // الريال السعودي
+        "AED" to 3.6725,   // الدرهم الإماراتي
+        "JOD" to 0.709     // الدينار الأردني
+    )
+
+    private suspend fun gateDue(cacheKey: String, minGapMs: Long): Boolean {
+        val ctx = appContext ?: return false
+        return try {
+            val last = ctx.liveDataStore.data.first()[longPreferencesKey("${cacheKey}_ts")] ?: 0L
+            NetGate.due(
+                homeInFront = true,
+                displayOn = true,
+                lastFetchAt = last,
+                minGapMs = minGapMs,
+                now = System.currentTimeMillis()
+            )
+        } catch (_: Exception) { true }
+    }
+
+    // قراءة مخزنة حتى لو تجاوزت مدة العرض (لضمان امتلاء الشريط السفلي دائماً)
+    private suspend fun readStale(cacheKey: String): String? {
+        val ctx = appContext ?: return null
+        return try { ctx.liveDataStore.data.first()[stringPreferencesKey(cacheKey)] }
+        catch (_: Exception) { null }
+    }
+
+    // ----- الصلاة: AlAdhan method=4 يومياً + اعتماد دائم على PrayerMath -----
+    suspend fun fetchPrayerTimings(
+        lat: Double,
+        lon: Double,
+        timeZoneId: String = "Asia/Hebron"
+    ): Map<String, String>? {
+        val local = PrayerMath.compute(lat, lon, timeZoneId)
         val cacheKey = "prayer_${lat}_${lon}"
-        readCachedString(cacheKey)?.let { cached ->
+        readCachedString(cacheKey, PRAYER_DISPLAY_TTL)?.let { cached ->
             try { return parseTimingsJson(cached) } catch (_: Exception) {}
         }
-        val url = "https://api.aladhan.com/v1/timings?latitude=$lat&longitude=$lon&method=4"
-        val raw = httpGet(url) ?: return null
-        cacheString(cacheKey, raw)
-        return parseTimingsJson(raw)
+        if (gateDue(cacheKey, PRAYER_FETCH_GAP)) {
+            val url = "https://api.aladhan.com/v1/timings?latitude=$lat&longitude=$lon&method=4"
+            httpGet(url)?.let { raw ->
+                cacheString(cacheKey, raw)
+                parseTimingsJson(raw)?.let { return it }
+            }
+        }
+        return local
     }
+
     private fun parseTimingsJson(raw: String): Map<String, String>? {
         val data = JSONObject(raw).optJSONObject("data") ?: return null
         val timings = data.optJSONObject("timings") ?: return null
         val out = linkedMapOf<String, String>()
-        listOf("Fajr","Sunrise","Dhuhr","Asr","Maghrib","Isha").forEach { k -> out[k] = timings.optString(k) }
+        listOf("Fajr", "Sunrise", "Dhuhr", "Asr", "Maghrib", "Isha").forEach { k ->
+            out[k] = timings.optString(k).take(5)
+        }
         val hijri = data.optJSONObject("date")?.optJSONObject("hijri")
-        if (hijri != null) out["hijri"] = "${hijri.optString("day")} ${hijri.optJSONObject("month")?.optString("ar")} ${hijri.optString("year")} هـ"
+        if (hijri != null) {
+            out["hijri"] = "${hijri.optString("day")} ${hijri.optJSONObject("month")?.optString("ar")} ${hijri.optString("year")} هـ"
+        }
         return out
     }
 
+    // ----- الطقس: Open-Meteo (جلب 30 دقيقة / عرض 3 ساعات) -----
     suspend fun fetchWeather(lat: Double, lon: Double): WeatherDetail? {
         val cacheKey = "weather_${lat}_${lon}"
-        readCachedString(cacheKey)?.let { cached -> try { return parseWeatherJson(cached) } catch (_: Exception) {} }
-        val url = "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m&hourly=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto"
-        val raw = httpGet(url) ?: return null
-        cacheString(cacheKey, raw)
-        return parseWeatherJson(raw)
+        readCachedString(cacheKey, WEATHER_DISPLAY_TTL)?.let { cached ->
+            try { return parseWeatherJson(cached) } catch (_: Exception) {}
+        }
+        if (gateDue(cacheKey, WEATHER_FETCH_GAP)) {
+            val url = "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
+                    "&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m" +
+                    "&hourly=temperature_2m,precipitation_probability,weather_code" +
+                    "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max" +
+                    "&timezone=auto"
+            httpGet(url)?.let { raw ->
+                cacheString(cacheKey, raw)
+                parseWeatherJson(raw)?.let { return it }
+            }
+        }
+        readStale(cacheKey)?.let { cached -> try { return parseWeatherJson(cached) } catch (_: Exception) {} }
+        return null
     }
+
     private fun parseWeatherJson(raw: String): WeatherDetail? {
         val o = JSONObject(raw)
         val cur = o.optJSONObject("current") ?: return null
         val temp = cur.optString("temperature_2m")
         val hum = cur.optString("relative_humidity_2m")
         val wind = cur.optString("wind_speed_10m")
-        val hourlyArr = o.optJSONObject("hourly")?.optJSONArray("temperature_2m")
-        val hourlyTimes = o.optJSONObject("hourly")?.optJSONArray("time")
+
+        val hourlyObj = o.optJSONObject("hourly")
+        val hourlyArr = hourlyObj?.optJSONArray("temperature_2m")
+        val hourlyTimes = hourlyObj?.optJSONArray("time")
+        val hourlyProb = hourlyObj?.optJSONArray("precipitation_probability")
         val hourly = mutableListOf<WeatherHour>()
         if (hourlyArr != null && hourlyTimes != null) {
             for (i in 0 until minOf(hourlyArr.length(), 24)) {
-                hourly.add(WeatherHour(hourlyTimes.optString(i), "${hourlyArr.optDouble(i)}°", 0))
+                val prob = if (hourlyProb != null && i < hourlyProb.length() && !hourlyProb.isNull(i)) hourlyProb.optInt(i) else 0
+                hourly.add(WeatherHour(hourlyTimes.optString(i), "${hourlyArr.optDouble(i)}°", prob))
             }
         }
-        val dailyArr = o.optJSONObject("daily")
-        val dailyMax = dailyArr?.optJSONArray("temperature_2m_max")
-        val dailyMin = dailyArr?.optJSONArray("temperature_2m_min")
-        val dailyDates = dailyArr?.optJSONArray("time")
+
+        val dailyObj = o.optJSONObject("daily")
+        val dailyMax = dailyObj?.optJSONArray("temperature_2m_max")
+        val dailyMin = dailyObj?.optJSONArray("temperature_2m_min")
+        val dailyDates = dailyObj?.optJSONArray("time")
+        val dailyProb = dailyObj?.optJSONArray("precipitation_probability_max")
         val daily = mutableListOf<WeatherDay>()
         if (dailyMax != null && dailyMin != null && dailyDates != null) {
             for (i in 0 until minOf(7, dailyMax.length())) {
-                daily.add(WeatherDay(dailyDates.optString(i), "${dailyMax.optDouble(i)}°", "${dailyMin.optDouble(i)}°", 0))
+                val prob = if (dailyProb != null && i < dailyProb.length() && !dailyProb.isNull(i)) dailyProb.optInt(i) else 0
+                daily.add(WeatherDay(dailyDates.optString(i), "${dailyMax.optDouble(i)}°", "${dailyMin.optDouble(i)}°", prob))
             }
         }
-        val max = daily.firstOrNull()?.max ?: temp
-        val min = daily.firstOrNull()?.min ?: temp
-        return WeatherDetail(currentTemp = "$temp°", hourly = hourly, daily = daily, precipitationProbability = 0).copy(
-            currentTemp = "$temp° (رطوبة $hum% رياح $wind)"
+        val currentProb = hourly.firstOrNull()?.precipProb ?: 0
+        return WeatherDetail(
+            currentTemp = "$temp° (رطوبة $hum% رياح $wind)",
+            hourly = hourly,
+            daily = daily,
+            precipitationProbability = currentProb
         )
     }
 
-    suspend fun fetchQuranRadios(): List<QuranRadio> {
-        readCachedString("quran_radios")?.let { cached -> try { return parseQuranRadios(cached) } catch (_: Exception) {} }
-        val raw = httpGet("https://data-rosy.vercel.app/radio.json") ?: return emptyList()
-        cacheString("quran_radios", raw)
-        return parseQuranRadios(raw)
-    }
-    private fun parseQuranRadios(raw: String): List<QuranRadio> {
-        val out = mutableListOf<QuranRadio>()
-        try {
-            val arr = if (raw.trim().startsWith("[")) JSONArray(raw) else JSONObject(raw).optJSONArray("radios") ?: JSONArray()
-            for (i in 0 until arr.length()) {
-                val o = arr.optJSONObject(i) ?: continue
-                val name = o.optString("name").ifBlank { o.optString("title") }
-                val url = o.optString("url").ifBlank { o.optString("stream") }
-                if (name.isNotBlank() && url.isNotBlank()) out.add(QuranRadio(name, url))
-            }
-        } catch (_: Exception) {}
-        if (out.isEmpty()) {
-            out += QuranRadio("تارتيل", "https://backup.qurango.net/radio/tarateel")
-            out += QuranRadio("القدس", "https://stream.radiojar.com/8s5u5tpdtwzuv")
+    // ----- المباريات: TheSportsDB بدلاً من ESPN -----
+    suspend fun fetchEspnScoreboard(): List<EspnMatch> {
+        readCachedString("thesportsdb_day", CACHE_TTL_MS)?.let { cached ->
+            try { return parseSportsDb(cached) } catch (_: Exception) {}
         }
-        return out
+        val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        val url = "https://www.thesportsdb.com/api/v1/json/3/eventsday.php?d=$today&s=Soccer"
+        val raw = httpGet(url) ?: return emptyList()
+        cacheString("thesportsdb_day", raw)
+        return parseSportsDb(raw)
     }
 
-    suspend fun fetchEspnScoreboard(): List<EspnMatch> {
-        readCachedString("espn_scoreboard")?.let { cached -> try { return parseEspnScoreboard(cached) } catch (_: Exception) {} }
-        val raw = httpGet("https://site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard") ?: return emptyList()
-        cacheString("espn_scoreboard", raw)
-        return parseEspnScoreboard(raw)
-    }
-    private fun parseEspnScoreboard(raw: String): List<EspnMatch> {
+    private fun parseSportsDb(raw: String): List<EspnMatch> {
         val out = mutableListOf<EspnMatch>()
         try {
             val events = JSONObject(raw).optJSONArray("events") ?: return out
             for (i in 0 until events.length()) {
                 val e = events.optJSONObject(i) ?: continue
-                val comp = e.optJSONArray("competitions")?.optJSONObject(0)
-                val competitors = comp?.optJSONArray("competitors")
-                var home = ""; var away = ""; var hs: String? = null; var as_: String? = null
-                if (competitors != null) {
-                    for (j in 0 until competitors.length()) {
-                        val c = competitors.optJSONObject(j) ?: continue
-                        val team = c.optJSONObject("team")?.optString("displayName") ?: ""
-                        if (c.optString("homeAway") == "home") { home = team; hs = c.optString("score") } else { away = team; as_ = c.optString("score") }
-                    }
-                }
-                val status = comp?.optJSONObject("status")?.optJSONObject("type")?.optString("description") ?: ""
-                out.add(EspnMatch(league = e.optString("name"), homeTeam = home, awayTeam = away, homeScore = hs, awayScore = as_, status = status, utcDate = e.optString("date")))
+                val home = e.optString("strHomeTeam")
+                val away = e.optString("strAwayTeam")
+                if (home.isBlank() || away.isBlank()) continue
+                val hs = e.optString("intHomeScore").ifBlank { null }
+                val as_ = e.optString("intAwayScore").ifBlank { null }
+                val status = e.optString("strStatus").ifBlank { e.optString("strProgress") }
+                out.add(
+                    EspnMatch(
+                        league = e.optString("strLeague"),
+                        homeTeam = home,
+                        awayTeam = away,
+                        homeScore = hs,
+                        awayScore = as_,
+                        status = status.ifBlank { "Not Started" },
+                        utcDate = e.optString("strTimestamp").ifBlank { e.optString("dateEvent") }
+                    )
+                )
             }
         } catch (_: Exception) {}
         return out
     }
 
-    suspend fun fetchEspnStandings(): List<EspnStanding> {
-        readCachedString("espn_standings")?.let { cached -> try { return parseEspnStandings(cached) } catch (_: Exception) {} }
-        val raw = httpGet("https://site.api.espn.com/apis/v2/sports/soccer/eng.1/standings") ?: return emptyList()
-        cacheString("espn_standings", raw)
-        return parseEspnStandings(raw)
-    }
-    private fun parseEspnStandings(raw: String): List<EspnStanding> {
-        val out = mutableListOf<EspnStanding>()
-        try {
-            val standings = JSONObject(raw).optJSONArray("standings")?.optJSONObject(0)?.optJSONArray("entries") ?: return out
-            for (i in 0 until standings.length()) {
-                val e = standings.optJSONObject(i) ?: continue
-                val team = e.optJSONObject("team")?.optString("displayName") ?: ""
-                val stats = e.optJSONArray("stats")
-                fun stat(name: String): Int = stats?.let { arr ->
-                    for (k in 0 until arr.length()) { val o = arr.optJSONObject(k); if (o?.optString("name") == name) return o.optInt("value") }
-                    0
-                } ?: 0
-                out.add(EspnStanding(position = i+1, team = team, played = stat("gamesPlayed"), won = stat("wins"), drawn = stat("ties"), lost = stat("losses"), points = stat("points"), league = "eng.1"))
-            }
-        } catch (_: Exception) {}
-        return out
-    }
+    // TheSportsDB المجاني لا يوفر جدول الترتيب بسهولة؛ نعيد قائمة فارغة بأمان
+    suspend fun fetchEspnStandings(): List<EspnStanding> = emptyList()
 
+    // ----- الأخبار: خلاصات RSS عربية سريعة حسب الدولة -----
     suspend fun fetchNews(country: String): List<NewsArticle> {
         val url = when (country) {
-            "Jordan" -> "https://royanews.tv/rss"
-            "Saudi" -> "https://www.alarabiya.net/feed/rss2/ar.xml"
-            "Egypt" -> "https://www.youm7.com/rss/SectionRss"
+            "JO", "Jordan" -> "https://royanews.tv/rss"
+            "SA", "Saudi" -> "https://www.alarabiya.net/feed/rss2/ar.xml"
+            "EG", "Egypt" -> "https://www.youm7.com/rss/SectionRss"
             else -> "https://www.maannews.net/rss.aspx"
         }
         val cacheKey = "news_$country"
-        readCachedString(cacheKey)?.let { cached -> try { return parseRss(cached, country) } catch (_: Exception) {} }
+        readCachedString(cacheKey)?.let { cached ->
+            try { return parseRss(cached, country) } catch (_: Exception) {}
+        }
         val raw = httpGet(url) ?: return emptyList()
         cacheString(cacheKey, raw)
         return parseRss(raw, country)
     }
+
     private fun parseRss(raw: String, source: String): List<NewsArticle> {
         val out = mutableListOf<NewsArticle>()
         try {
-            val doc = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(java.io.ByteArrayInputStream(raw.toByteArray()))
+            val doc = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder()
+                .parse(java.io.ByteArrayInputStream(raw.toByteArray()))
             val items = doc.getElementsByTagName("item")
             for (i in 0 until minOf(items.length, 20)) {
                 val node = items.item(i) as org.w3c.dom.Element
                 fun tag(t: String): String = node.getElementsByTagName(t).item(0)?.textContent ?: ""
-                out.add(NewsArticle(source = source, title = tag("title"), link = tag("link"), description = tag("description"), pubDate = tag("pubDate")))
+                out.add(
+                    NewsArticle(
+                        source = source,
+                        title = tag("title"),
+                        link = tag("link"),
+                        description = tag("description"),
+                        pubDate = tag("pubDate")
+                    )
+                )
             }
         } catch (_: Exception) {}
         return out
     }
 
+    // ----- الأسواق والفوركس: UrTV markets.json + fx.json (48 ساعة) + FX_PEGS -----
     suspend fun fetchForex(): Map<String, Double> {
-        readCachedString("forex")?.let { cached -> try { return parseForex(cached) } catch (_: Exception) {} }
-        val raw = httpGet("https://open.er-api.com/v6/latest/USD") ?: httpGet("https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.json")
-        if (raw == null) return emptyMap()
-        cacheString("forex", raw)
-        return parseForex(raw)
+        readCachedString("forex", MARKETS_TTL)?.let { cached ->
+            try { return parseForex(cached) } catch (_: Exception) {}
+        }
+        if (gateDue("forex", MARKETS_FETCH_GAP)) {
+            val fxRaw = httpGet("https://raw.githubusercontent.com/tshi-dev/UrTV/data-markets/markets/fx.json")
+            val mkRaw = httpGet("https://raw.githubusercontent.com/tshi-dev/UrTV/data-markets/markets/markets.json")
+            val combined = buildForexJson(fxRaw, mkRaw)
+            if (combined.length() > 0) {
+                cacheString("forex", combined.toString())
+                return parseForex(combined.toString())
+            }
+        }
+        readStale("forex")?.let { cached -> try { return parseForex(cached) } catch (_: Exception) {} }
+        return emptyMap()
     }
+
+    private fun buildForexJson(fxRaw: String?, mkRaw: String?): JSONObject {
+        val out = JSONObject()
+        val rates = JSONObject()
+        // العملات من fx.json
+        fxRaw?.let { raw ->
+            try {
+                val o = JSONObject(raw)
+                val r = o.optJSONObject("rates") ?: o.optJSONObject("usd") ?: o
+                r?.keys()?.forEach { k -> rates.put(k.uppercase(), r.optDouble(k)) }
+            } catch (_: Exception) {}
+        }
+        // المعادن والطاقة والمؤشرات من markets.json
+        mkRaw?.let { raw ->
+            try {
+                val o = JSONObject(raw)
+                listOf("GOLD", "SILVER", "OIL", "BRENT", "SPX", "NASDAQ", "DAX").forEach { key ->
+                    val v = o.optDouble(key, Double.NaN)
+                    if (!v.isNaN()) rates.put(key, v)
+                }
+                val nested = o.optJSONObject("commodities") ?: o.optJSONObject("indices")
+                nested?.let { n -> n.keys().forEach { k -> rates.put(k.uppercase(), n.optDouble(k)) } }
+            } catch (_: Exception) {}
+        }
+        out.put("rates", rates)
+        return out
+    }
+
     private fun parseForex(raw: String): Map<String, Double> {
-        val out = mutableMapOf<String, Double>()
+        val out = linkedMapOf<String, Double>()
         try {
-            val rates = JSONObject(raw).optJSONObject("rates") ?: JSONObject(raw).optJSONObject("usd")
-            rates?.keys()?.forEach { k -> out[k.uppercase()] = rates.optDouble(k) }
+            val root = JSONObject(raw)
+            val rates = root.optJSONObject("rates") ?: root.optJSONObject("usd") ?: root
+            val usd = rates.keys().asSequence().associate { it.uppercase() to rates.optDouble(it) }
+
+            fun perUsd(code: String): Double? = usd[code]?.takeIf { it > 0.0 }
+            fun usdPer(code: String): Double? = usd[code]?.takeIf { it > 0.0 }?.let { 1.0 / it }
+
+            // أزواج العملات
+            perUsd("ILS")?.let { out["USD/ILS"] = it }
+            usdPer("EUR")?.let { out["EUR/USD"] = it }
+            usdPer("GBP")?.let { out["GBP/USD"] = it }
+            perUsd("JPY")?.let { out["USD/JPY"] = it }
+            perUsd("CHF")?.let { out["USD/CHF"] = it }
+            usdPer("AUD")?.let { out["AUD/USD"] = it }
+            perUsd("CAD")?.let { out["USD/CAD"] = it }
+            usdPer("NZD")?.let { out["NZD/USD"] = it }
+
+            // العملات المربوطة (ثوابت FX_PEGS)
+            FX_PEGS.forEach { (code, peg) -> out["USD/$code"] = peg }
+
+            // المعادن والطاقة
+            listOf("GOLD", "SILVER", "OIL", "BRENT").forEach { k ->
+                usd[k]?.let { out[k] = it }
+            }
+            // المؤشرات
+            listOf("SPX", "NASDAQ", "DAX").forEach { k ->
+                usd[k]?.let { out[k] = it }
+            }
         } catch (_: Exception) {}
         return out
     }
 
+    // ----- العملات الرقمية: UrTV markets.json (48 ساعة) -----
     suspend fun fetchCrypto(): List<Triple<String, String, String>> {
-        readCachedString("crypto")?.let { cached -> try { return parseCrypto(cached) } catch (_: Exception) {} }
-        val raw = httpGet("https://api.binance.com/api/v3/ticker/24hr?symbols=%5B%22BTCUSDT%22,%22ETHUSDT%22,%22SOLUSDT%22%5D") ?: return emptyList()
-        cacheString("crypto", raw)
-        return parseCrypto(raw)
+        readCachedString("crypto", MARKETS_TTL)?.let { cached ->
+            try { return parseCrypto(cached) } catch (_: Exception) {}
+        }
+        if (gateDue("crypto", MARKETS_FETCH_GAP)) {
+            val mkRaw = httpGet("https://raw.githubusercontent.com/tshi-dev/UrTV/data-markets/markets/markets.json")
+            if (mkRaw != null) {
+                val arr = buildCryptoJson(mkRaw)
+                if (arr.length() > 0) {
+                    cacheString("crypto", arr.toString())
+                    return parseCrypto(arr.toString())
+                }
+            }
+        }
+        readStale("crypto")?.let { cached -> try { return parseCrypto(cached) } catch (_: Exception) {} }
+        return emptyList()
     }
+
+    private fun buildCryptoJson(mkRaw: String): JSONArray {
+        val arr = JSONArray()
+        try {
+            val o = JSONObject(mkRaw)
+            val crypto = o.optJSONObject("crypto") ?: o
+            listOf("BTC", "ETH", "SOL", "XRP", "ADA", "DOT").forEach { key ->
+                val price = crypto.optDouble(key, Double.NaN)
+                if (!price.isNaN()) {
+                    arr.put(JSONObject().put("symbol", key).put("price", price).put("change", crypto.optDouble("${key}_change", 0.0)))
+                }
+            }
+        } catch (_: Exception) {}
+        return arr
+    }
+
     private fun parseCrypto(raw: String): List<Triple<String, String, String>> {
         val out = mutableListOf<Triple<String, String, String>>()
         try {
@@ -395,10 +527,49 @@ object LiveRepository {
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
                 val sym = o.optString("symbol").removeSuffix("USDT")
-                out.add(Triple(sym, o.optString("lastPrice"), o.optString("priceChangePercent")))
+                val price = o.optString("price").ifBlank { o.optString("lastPrice") }
+                val change = o.optString("change").ifBlank { o.optString("priceChangePercent") }
+                if (sym.isNotBlank() && price.isNotBlank()) out.add(Triple(sym, price, change))
             }
         } catch (_: Exception) {}
         return out
+    }
+
+    // ----- إذاعات القرآن: محلية من assets/quran/stations.json (بدون شبكة) -----
+    suspend fun fetchQuranRadios(context: Context): List<QuranRadio> = withContext(Dispatchers.IO) {
+        try {
+            val text = context.assets.open("quran/stations.json").bufferedReader().use { it.readText() }
+            parseQuranRadios(text)
+        } catch (e: Exception) {
+            System.err.println("Quran stations load error: ${e.message}")
+            emptyList()
+        }
+    }
+
+    private fun parseQuranRadios(raw: String): List<QuranRadio> {
+        val out = mutableListOf<QuranRadio>()
+        try {
+            val arr = if (raw.trim().startsWith("[")) JSONArray(raw)
+            else JSONObject(raw).optJSONArray("stations") ?: JSONArray()
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val name = o.optString("name").ifBlank { o.optString("title") }
+                val url = o.optString("url").ifBlank { o.optString("stream") }
+                if (name.isNotBlank() && url.isNotBlank()) out.add(QuranRadio(name, url))
+            }
+        } catch (_: Exception) {}
+        return out
+    }
+
+    // ----- القرآن: النص العثماني والتفسير الميسر عبر الاتصال النظيف -----
+    suspend fun fetchSurahUthmani(surahNumber: Int): String? {
+        val url = "https://api.alquran.cloud/v1/surah/$surahNumber/quran-uthmani"
+        return httpGet(url)
+    }
+
+    suspend fun fetchSurahTafsir(surahNumber: Int): String? {
+        val url = "https://api.alquran.cloud/v1/surah/$surahNumber/ar.muyassar"
+        return httpGet(url)
     }
 }
 

@@ -1696,7 +1696,7 @@ fun QuranRadiosSection(
         LaunchedEffect(Unit) {
             loading = true
             scope.launch {
-                val list = LiveRepository.fetchQuranRadios()
+                val list = LiveRepository.fetchQuranRadios(context)
                 radios = list
                 loading = false
             }
