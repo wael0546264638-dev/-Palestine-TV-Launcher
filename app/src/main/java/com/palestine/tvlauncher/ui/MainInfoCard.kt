@@ -265,7 +265,7 @@ fun InteractiveTabsCard(
                 spotShadowColor = cardSpotShadowColor
             },
         shape = RoundedCornerShape(24.dp),
-        color = Color.Black.copy(alpha = config.cardBgOpacity),
+        color = Color.Black.copy(alpha = (config.cardBgOpacity * 0.55f).coerceIn(0.12f, 0.9f)),
         border = BorderStroke(
             width = cardBorderWidth,
             color = cardBorderColor
@@ -277,135 +277,20 @@ fun InteractiveTabsCard(
                 .padding(16.dp)
                 .padding(bottom = 12.dp)
         ) {
-            if (expanded) {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    color = Color.White.copy(alpha = 0.08f),
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f))
-                ) {
-                    Text(
-                        text = "▶ ◀ للتبديل  •  ▲ ▼ للتنقل  •  OK للفتح  •  رجوع للخروج",
-                        color = Color(0xFFE2E8F0),
-                        fontSize = 13.sp,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.height(10.dp))
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    items(effectiveTabs.size) { idx ->
-                        val active = selectedTab == idx
-                        val tab = effectiveTabs[idx]
-                        val interaction = remember { MutableInteractionSource() }
-                        val focused by interaction.collectIsFocusedAsState()
-                        val focusScale = when {
-                            focused && config.focusScaleEnabled -> config.focusScaleFactor
-                            focused -> 1.12f
-                            else -> 1f
-                        }
-                        val glow = config.focusGlowEnabled && focused
-                        val tabBg = when {
-                            focused -> Color.White
-                            active -> Color(0xFF0EA5E9)
-                            else -> Color.White.copy(alpha = 0.10f)
-                        }
-                        val tabBorderColor = when {
-                            focused && isCardEntered -> focusBorderGold
-                            focused -> focusBorderGoldLight
-                            active && isCardEntered -> focusBorderGold
-                            active -> Color(config.focusBorderColor)
-                            else -> Color.Transparent
-                        }
-                        val tabBorderWidth = when {
-                            focused && isCardEntered -> 2f
-                            focused -> 2f
-                            active && config.focusBorderEnabled -> maxOf(config.focusBorderWidth, 3f)
-                            else -> 0f
-                        }
-                        val tabFr = remember(idx) { FocusRequester() }
-                        tabFocusRequesters[idx] = tabFr
-                        Surface(
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .then(
-                                    if (expanded || isCardEntered) Modifier
-                                        .focusRequester(tabFr)
-                                        .focusable()
-                                        .onPreviewKeyEvent { event ->
-                                            if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                                            when (event.key) {
-                                                Key.DirectionCenter, Key.Enter -> {
-                                                    if (isCardEntered) {
-                                                        onExpandTab(effectiveTabs.getOrElse(selectedTab) { null }?.key ?: "")
-                                                        true
-                                                    } else false
-                                                }
-                                                Key.Back -> {
-                                                    if (isCardEntered) {
-                                                        isCardEntered = false
-                                                        runCatching { cardFocusRequester.requestFocus() }
-                                                        true
-                                                    } else false
-                                                }
-                                                Key.DirectionLeft -> {
-                                                    if (isCardEntered && effectiveTabs.isNotEmpty()) {
-                                                        selectedTab = (selectedTab + 1) % effectiveTabs.size
-                                                        runCatching { tabFocusRequesters[selectedTab]?.requestFocus() }
-                                                        true
-                                                    } else false
-                                                }
-                                                Key.DirectionRight -> {
-                                                    if (isCardEntered && effectiveTabs.isNotEmpty()) {
-                                                        selectedTab = (selectedTab - 1 + effectiveTabs.size) % effectiveTabs.size
-                                                        runCatching { tabFocusRequesters[selectedTab]?.requestFocus() }
-                                                        true
-                                                    } else false
-                                                }
-                                                else -> false
-                                            }
-                                        }
-                                        .onFocusChanged { if (it.isFocused) selectedTab = idx }
-                                        .clickable(interactionSource = interaction, indication = null) { selectedTab = idx }
-                                    else Modifier
-                                )
-                                .graphicsLayer {
-                                    scaleX = focusScale
-                                    scaleY = focusScale
-                                    if (glow) {
-                                        shadowElevation = with(density) { 16.dp.toPx() }
-                                        spotShadowColor = Color(config.focusGlowColor).copy(alpha = 0.6f)
-                                    }
-                                },
-                            shape = CircleShape,
-                            color = tabBg,
-                            border = if (tabBorderWidth > 0f) {
-                                BorderStroke(tabBorderWidth.dp, tabBorderColor)
-                            } else BorderStroke(0.dp, Color.Transparent)
-                        ) {
-                            Text(
-                                text = tab.title,
-                                color = Color.White,
-                                fontSize = 13.sp,
-                                fontWeight = if (active || focused) FontWeight.Bold else FontWeight.Medium,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                            )
-                        }
-                    }
-                }
-            }
+            val currentTabTitle = effectiveTabs.getOrElse(selectedTab) { null }?.title ?: ""
+            Text(
+                text = currentTabTitle,
+                color = Color.White,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 2.dp)
+            )
+            HorizontalDivider(color = Color.White.copy(alpha = 0.15f))
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 val currentTab = effectiveTabs.getOrElse(selectedTab) { null }
@@ -833,6 +718,39 @@ fun InteractiveTabsCard(
                        }
                   }
             }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp, bottom = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                effectiveTabs.forEachIndexed { idx, _ ->
+                    val active = selectedTab == idx
+                    val dotFr = remember(idx) { FocusRequester() }
+                    tabFocusRequesters[idx] = dotFr
+                    Box(
+                        modifier = Modifier
+                            .then(
+                                if (expanded || isCardEntered) Modifier
+                                    .focusRequester(dotFr)
+                                    .focusable()
+                                    .onFocusChanged { if (it.isFocused) selectedTab = idx }
+                                    .clickable { selectedTab = idx }
+                                else Modifier
+                            )
+                            .graphicsLayer {
+                                scaleX = if (active) 1.7f else 1f
+                                scaleY = if (active) 1.7f else 1f
+                            }
+                            .size(if (active) 8.dp else 6.dp)
+                            .clip(CircleShape)
+                            .background(if (active) focusBorderGoldLight else Color.White.copy(alpha = 0.25f))
+                    )
+                }
+            }
+
             LinearProgressIndicator(
                 progress = progress,
                 modifier = Modifier

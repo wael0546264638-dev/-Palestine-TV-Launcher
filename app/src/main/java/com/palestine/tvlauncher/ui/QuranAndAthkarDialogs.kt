@@ -58,14 +58,14 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 private val quranFocusBorder = Color(0xFFFACC15)
-private val quranBgColor = Color(0xF20D131F)
+private val quranBgColor = Color(0xCC111111)
 private val quranTextPrimary = Color(0xFFF8FAFC)
 private val quranTextGold = Color(0xFFFBBF24)
 private val quranTextMuted = Color(0xFF94A3B8)
 private val quranCardFocusedBg = Color(0xFFFBBF24).copy(alpha = 0.15f)
-private val quranSurfaceBg = Color(0xFF0D1320)
+private val quranSurfaceBg = Color(0x801A1A1A)
 private val quranSurfaceBorder = Color(0xFFFBBF24).copy(alpha = 0.3f)
-private val quranSurahListBg = Color(0xFF0A0F1A)
+private val quranSurahListBg = Color(0x55000000)
 private val quranTafsirTextColor = Color(0xFF7DD3FC)
 
 // قائمة السور الـ 114 — تُعرض فوراً دون انتظار الشبكة
