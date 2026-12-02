@@ -367,9 +367,8 @@ object LiveRepository {
         }
         if (gateDue("thesportsdb_day", MATCHES_FETCH_GAP)) {
             val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-            val tomorrow = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
-                time = Date(System.currentTimeMillis() + 24L * 60 * 60 * 1000)
-            }.format(Date())
+            val tomorrowDate = Date(System.currentTimeMillis() + 24L * 60 * 60 * 1000)
+            val tomorrow = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(tomorrowDate)
             val urlToday = "https://www.thesportsdb.com/api/v1/json/3/eventsday.php?d=$today&s=Soccer"
             val urlTomorrow = "https://www.thesportsdb.com/api/v1/json/3/eventsday.php?d=$tomorrow&s=Soccer"
             val rawToday = httpGet(urlToday)
