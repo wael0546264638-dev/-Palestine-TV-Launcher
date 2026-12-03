@@ -72,6 +72,23 @@ private fun birthdaysFromRaw(raw: String?): List<Birthday> {
     }
 }
 
+// خريطة الفئة -> معرفات المصادر المفعّلة (صيغة: "country:id1,id2;tech:id3")
+private fun newsEnabledFromRaw(raw: String?): Map<String, Set<String>> {
+    if (raw.isNullOrBlank()) return emptyMap()
+    return raw.split(";").mapNotNull { group ->
+        val parts = group.split(":", limit = 2)
+        if (parts.size == 2 && parts[0].isNotBlank()) {
+            val ids = parts[1].split(",").filter { it.isNotBlank() }.toSet()
+            if (ids.isNotEmpty()) parts[0] to ids else null
+        } else null
+    }.toMap()
+}
+
+internal fun customNewsFromRaw(raw: String?): List<String> {
+    if (raw.isNullOrBlank()) return emptyList()
+    return raw.split("||").filter { it.isNotBlank() }
+}
+
 // رمز الدولة (ISO) تلقائياً حسب الدولة العربية للمدينة المختارة
 private fun countryCodeFor(city: PalestinianCity): String = when (city.country) {
     "فلسطين" -> "PS"
@@ -225,6 +242,11 @@ data class LauncherConfig(
 
     // أزواج الفوركس المختارة للعرض (فارغ = الكل)
     val forexPairs: Set<String> = emptySet(),
+
+    // الأخبار: الفئة المختارة، المصادر المفعّلة لكل فئة، والمصادر المخصصة
+    val newsCategory: String = "country",
+    val newsEnabledSources: Map<String, Set<String>> = emptyMap(),
+    val customNewsSources: List<String> = emptyList(),
 )
 
 data class FamilyReminder(
@@ -385,6 +407,11 @@ class LauncherPreferences(private val context: Context) {
 
         // أزواج الفوركس المختارة
         val FOREX_PAIRS = stringSetPreferencesKey("forex_pairs")
+
+        // الأخبار
+        val NEWS_CATEGORY = stringPreferencesKey("news_category")
+        val NEWS_ENABLED_SOURCES = stringPreferencesKey("news_enabled_sources")
+        val CUSTOM_NEWS_SOURCES = stringPreferencesKey("custom_news_sources")
     }
 
     val configFlow: Flow<LauncherConfig> = context.dataStore.data.map { p ->
@@ -515,6 +542,10 @@ class LauncherPreferences(private val context: Context) {
             showMainCard = p[SHOW_MAIN_CARD] ?: true,
 
             forexPairs = p[FOREX_PAIRS] ?: emptySet(),
+
+            newsCategory = p[NEWS_CATEGORY] ?: "country",
+            newsEnabledSources = newsEnabledFromRaw(p[NEWS_ENABLED_SOURCES]),
+            customNewsSources = customNewsFromRaw(p[CUSTOM_NEWS_SOURCES]),
         )
     }
 

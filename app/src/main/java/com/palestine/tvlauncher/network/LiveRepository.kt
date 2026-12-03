@@ -355,69 +355,62 @@ object LiveRepository {
         )
     }
 
-    // ----- المباريات: TheSportsDB بدلاً من ESPN -----
+    // ================= المباريات الحية (ESPN + TheSportsDB) =================
+    // الروابط مأخوذة من assets/saudi-tv.html (CONFIG.sportsKey=123، ESPN_SITE، espnStandingsUrl)
+    private const val ESPN_SITE = "https://site.api.espn.com/apis/site/v2/sports/soccer/"
+    private const val ESPN_STANDINGS = "https://site.api.espn.com/apis/v2/sports/soccer/"
+    private const val TSDB_API = "https://www.thesportsdb.com/api/v1/json/123/"
+
+    // الدوريات التي تُجلب مبارياتها الحية
+    private val LIVE_LEAGUES = listOf("ksa.1", "eng.1", "esp.1", "ita.1", "ger.1", "fra.1")
+
     suspend fun fetchEspnScoreboard(): List<EspnMatch> = withContext(Dispatchers.IO) {
-        readCachedString("thesportsdb_day", CACHE_TTL_MS)?.let { cached ->
-            try { return@withContext parseSportsDb(cached) } catch (_: Exception) {}
+        readCachedString("espn_scoreboard", CACHE_TTL_MS)?.let { cached ->
+            try { return@withContext parseEspnMatchArray(cached) } catch (_: Exception) {}
         }
-        if (gateDue("thesportsdb_day", MATCHES_FETCH_GAP)) {
-            val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-            val tomorrowDate = Date(System.currentTimeMillis() + 24L * 60 * 60 * 1000)
-            val tomorrow = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(tomorrowDate)
-            val urlToday = "https://www.thesportsdb.com/api/v1/json/3/eventsday.php?d=$today&s=Soccer"
-            val urlTomorrow = "https://www.thesportsdb.com/api/v1/json/3/eventsday.php?d=$tomorrow&s=Soccer"
-            val rawToday = httpGet(urlToday)
-            val rawTomorrow = httpGet(urlTomorrow)
-            val combined = combineSportsDb(rawToday, rawTomorrow)
-            if (combined != null) {
-                cacheString("thesportsdb_day", combined.toString())
-                return@withContext parseSportsDb(combined.toString())
+        if (gateDue("espn_scoreboard", MATCHES_FETCH_GAP)) {
+            val matches = mutableListOf<EspnMatch>()
+            for (league in LIVE_LEAGUES) {
+                val raw = httpGet(ESPN_SITE + league + "/scoreboard") ?: continue
+                matches += parseEspnScoreboard(raw, league)
+            }
+            if (matches.isNotEmpty()) {
+                val arr = JSONArray()
+                matches.forEach { m -> arr.put(espnMatchToJson(m)) }
+                cacheString("espn_scoreboard", arr.toString())
+                return@withContext matches
             } else {
-                markAttempted("thesportsdb_day")
+                markAttempted("espn_scoreboard")
             }
         }
-        readStale("thesportsdb_day")?.let { cached -> try { return@withContext parseSportsDb(cached) } catch (_: Exception) {} }
+        readStale("espn_scoreboard")?.let { cached -> try { return@withContext parseEspnMatchArray(cached) } catch (_: Exception) {} }
         emptyList()
     }
 
-    // دمج مباريات اليوم والغد في JSONObject واحد
-    private fun combineSportsDb(rawToday: String?, rawTomorrow: String?): JSONObject? {
-        val events = JSONArray()
-        listOf(rawToday, rawTomorrow).forEach { raw ->
-            raw?.let {
-                try {
-                    val arr = JSONObject(it).optJSONArray("events") ?: return@let
-                    for (i in 0 until arr.length()) {
-                        arr.optJSONObject(i)?.let { e -> events.put(e) }
-                    }
-                } catch (_: Exception) {}
-            }
-        }
-        if (events.length() == 0) return null
-        return JSONObject().put("events", events)
-    }
+    private fun espnMatchToJson(m: EspnMatch): JSONObject = JSONObject()
+        .put("league", m.league)
+        .put("homeTeam", m.homeTeam)
+        .put("awayTeam", m.awayTeam)
+        .put("homeScore", m.homeScore ?: JSONObject.NULL)
+        .put("awayScore", m.awayScore ?: JSONObject.NULL)
+        .put("status", m.status)
+        .put("utcDate", m.utcDate ?: JSONObject.NULL)
 
-    private fun parseSportsDb(raw: String): List<EspnMatch> {
+    private fun parseEspnMatchArray(raw: String): List<EspnMatch> {
         val out = mutableListOf<EspnMatch>()
         try {
-            val events = JSONObject(raw).optJSONArray("events") ?: return out
-            for (i in 0 until events.length()) {
-                val e = events.optJSONObject(i) ?: continue
-                val home = e.optString("strHomeTeam")
-                val away = e.optString("strAwayTeam")
-                if (home.isBlank() || away.isBlank()) continue
-                val hs = e.optString("intHomeScore").ifBlank { null }
-                val as_ = e.optString("intAwayScore").ifBlank { null }
-                val status = e.optString("strStatus").ifBlank { e.optString("strProgress") }
+            val arr = JSONArray(raw)
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
                 out.add(
                     EspnMatch(
-                        league = e.optString("strLeague"),
-                        homeTeam = home,
-                        awayTeam = away,
-                        homeScore = hs,
-                        awayScore = as_,
-                        status = status.ifBlank { "Not Started" },
-                        utcDate = e.optString("strTimestamp").ifBlank { e.optString("dateEvent") }
+                        league = o.optString("league"),
+                        homeTeam = o.optString("homeTeam"),
+                        awayTeam = o.optString("awayTeam"),
+                        homeScore = o.optString("homeScore").ifBlank { null },
+                        awayScore = o.optString("awayScore").ifBlank { null },
+                        status = o.optString("status").ifBlank { "Not Started" },
+                        utcDate = o.optString("utcDate").ifBlank { null }
                     )
                 )
             }
@@ -425,43 +418,178 @@ object LiveRepository {
         return out
     }
 
-    // ----- جدول الترتيب: TheSportsDB lookuptable.php (الدوري الإنجليزي افتراضياً) -----
+    private fun parseEspnScoreboard(raw: String, league: String): List<EspnMatch> {
+        val out = mutableListOf<EspnMatch>()
+        try {
+            val events = JSONObject(raw).optJSONArray("events") ?: return out
+            for (i in 0 until events.length()) {
+                val ev = events.optJSONObject(i) ?: continue
+                val comp = ev.optJSONObject("competitions")?.optJSONObject(0) ?: continue
+                val competitors = comp.optJSONArray("competitors") ?: continue
+                var home: JSONObject? = null
+                var away: JSONObject? = null
+                for (j in 0 until competitors.length()) {
+                    val c = competitors.optJSONObject(j) ?: continue
+                    when (c.optString("homeAway")) {
+                        "home" -> home = c
+                        "away" -> away = c
+                    }
+                }
+                val h = home ?: continue
+                val a = away ?: continue
+                val homeName = h.optJSONObject("team")?.optString("displayName") ?: ""
+                val awayName = a.optJSONObject("team")?.optString("displayName") ?: ""
+                if (homeName.isBlank() || awayName.isBlank()) continue
+                val hs = h.optString("score").ifBlank { null }
+                val as_ = a.optString("score").ifBlank { null }
+                val typeObj = ev.optJSONObject("status")?.optJSONObject("type")
+                val status = typeObj?.optString("name")?.ifBlank { typeObj.optString("detail") } ?: "Not Started"
+                out.add(
+                    EspnMatch(
+                        league = league,
+                        homeTeam = arabicTeamName(homeName),
+                        awayTeam = arabicTeamName(awayName),
+                        homeScore = hs,
+                        awayScore = as_,
+                        status = status.ifBlank { "Not Started" },
+                        utcDate = ev.optString("date").ifBlank { null }
+                    )
+                )
+            }
+        } catch (_: Exception) {}
+        return out
+    }
+
+    // ----- جدول الترتيب: ESPN standings (مع بديل TheSportsDB lookuptable) -----
     suspend fun fetchEspnStandings(): List<EspnStanding> = withContext(Dispatchers.IO) {
-        readCachedString("thesportsdb_table", CACHE_TTL_MS)?.let { cached ->
-            try { return@withContext parseStandings(cached) } catch (_: Exception) {}
+        readCachedString("espn_standings", CACHE_TTL_MS)?.let { cached ->
+            try { return@withContext parseStandingArray(cached) } catch (_: Exception) {}
         }
-        if (gateDue("thesportsdb_table", MATCHES_FETCH_GAP)) {
-            val url = "https://www.thesportsdb.com/api/v1/json/3/lookuptable.php?l=4328&s=${currentSeason()}"
-            val raw = httpGet(url)
-            if (raw != null) {
-                cacheString("thesportsdb_table", raw)
-                return@withContext parseStandings(raw)
+        if (gateDue("espn_standings", MATCHES_FETCH_GAP)) {
+            val rows = loadStandingsForLeague("ksa.1")
+            if (rows.isNotEmpty()) {
+                val arr = JSONArray()
+                rows.forEach { r -> arr.put(standingToJson(r)) }
+                cacheString("espn_standings", arr.toString())
+                return@withContext rows
             } else {
-                markAttempted("thesportsdb_table")
+                markAttempted("espn_standings")
             }
         }
-        readStale("thesportsdb_table")?.let { cached -> try { return@withContext parseStandings(cached) } catch (_: Exception) {} }
+        readStale("espn_standings")?.let { cached -> try { return@withContext parseStandingArray(cached) } catch (_: Exception) {} }
         emptyList()
     }
 
-    private fun currentSeason(): String {
-        val cal = Calendar.getInstance()
-        val year = cal.get(Calendar.YEAR)
-        val month = cal.get(Calendar.MONTH) // 0-based
-        val startYear = if (month >= 6) year else year - 1
-        return "$startYear-${startYear + 1}"
+    private suspend fun loadStandingsForLeague(league: String): List<EspnStanding> {
+        val raw = httpGet(ESPN_STANDINGS + league + "/standings")
+        val rows = if (raw != null) parseEspnStandings(raw) else emptyList()
+        if (rows.isNotEmpty()) return rows
+        // بديل TheSportsDB: 4335 = دوري روشن السعودي، 4328 = الدوري الإنجليزي
+        val tsdbId = if (league == "ksa.1") "4335" else "4328"
+        val raw2 = httpGet(TSDB_API + "lookuptable.php?l=$tsdbId&s=${currentSeason()}")
+        return if (raw2 != null) parseTsdbStandings(raw2) else emptyList()
     }
 
-    private fun parseStandings(raw: String): List<EspnStanding> {
+    private fun standingToJson(s: EspnStanding): JSONObject = JSONObject()
+        .put("position", s.position)
+        .put("team", s.team)
+        .put("played", s.played)
+        .put("won", s.won)
+        .put("drawn", s.drawn)
+        .put("lost", s.lost)
+        .put("points", s.points)
+        .put("league", s.league)
+
+    private fun parseStandingArray(raw: String): List<EspnStanding> {
+        val out = mutableListOf<EspnStanding>()
+        try {
+            val arr = JSONArray(raw)
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                out.add(
+                    EspnStanding(
+                        position = o.optInt("position", i + 1),
+                        team = o.optString("team"),
+                        played = o.optInt("played"),
+                        won = o.optInt("won"),
+                        drawn = o.optInt("drawn"),
+                        lost = o.optInt("lost"),
+                        points = o.optInt("points"),
+                        league = o.optString("league")
+                    )
+                )
+            }
+        } catch (_: Exception) {}
+        return out
+    }
+
+    private fun parseEspnStandings(raw: String): List<EspnStanding> {
+        val out = mutableListOf<EspnStanding>()
+        try {
+            val root = JSONObject(raw)
+            val groups = mutableListOf<JSONArray>()
+            val children = root.optJSONArray("children")
+            if (children != null) {
+                for (i in 0 until children.length()) {
+                    val entries = children.optJSONObject(i)?.optJSONObject("standings")?.optJSONArray("entries")
+                    if (entries != null && entries.length() > 0) groups.add(entries)
+                }
+            }
+            val own = root.optJSONObject("standings")?.optJSONArray("entries")
+            if (groups.isEmpty() && own != null && own.length() > 0) groups.add(own)
+            for (entries in groups) {
+                for (i in 0 until entries.length()) {
+                    val e = entries.optJSONObject(i) ?: continue
+                    val team = e.optJSONObject("team")
+                    val name = team?.optString("displayName")?.ifBlank { team?.optString("name") } ?: ""
+                    if (name.isBlank()) continue
+                    val st = mutableMapOf<String, Double>()
+                    val stats = e.optJSONArray("stats")
+                    if (stats != null) {
+                        for (k in 0 until stats.length()) {
+                            val s = stats.optJSONObject(k) ?: continue
+                            val key = s.optString("name")
+                            val v = if (!s.isNull("value")) s.optDouble("value")
+                            else s.optString("displayValue").toDoubleOrNull() ?: Double.NaN
+                            st[key] = v
+                        }
+                    }
+                    fun num(k: String): Int {
+                        val d = st[k]
+                        return if (d == null || d.isNaN()) 0 else d.toInt()
+                    }
+                    val rank = num("rank")
+                    if (rank <= 0) continue
+                    out.add(
+                        EspnStanding(
+                            position = rank,
+                            team = arabicTeamName(name),
+                            played = num("gamesPlayed"),
+                            won = num("wins"),
+                            drawn = num("ties"),
+                            lost = num("losses"),
+                            points = num("points"),
+                            league = ""
+                        )
+                    )
+                }
+            }
+        } catch (_: Exception) {}
+        return out
+    }
+
+    private fun parseTsdbStandings(raw: String): List<EspnStanding> {
         val out = mutableListOf<EspnStanding>()
         try {
             val arr = JSONObject(raw).optJSONArray("table") ?: return out
             for (i in 0 until arr.length()) {
                 val e = arr.optJSONObject(i) ?: continue
+                val name = e.optString("strTeam")
+                if (name.isBlank()) continue
                 out.add(
                     EspnStanding(
                         position = e.optInt("intRank", i + 1),
-                        team = e.optString("strTeam"),
+                        team = arabicTeamName(name),
                         played = e.optInt("intPlayed"),
                         won = e.optInt("intWin"),
                         drawn = e.optInt("intDraw"),
@@ -475,29 +603,284 @@ object LiveRepository {
         return out
     }
 
-    // ----- الأخبار: خلاصات RSS عربية سريعة حسب الدولة -----
-    suspend fun fetchNews(country: String): List<NewsArticle> = withContext(Dispatchers.IO) {
-        val url = when (country) {
-            "JO", "Jordan" -> "https://royanews.tv/rss"
-            "SA", "Saudi" -> "https://www.alarabiya.net/feed/rss2/ar.xml"
-            "EG", "Egypt" -> "https://www.youm7.com/rss/SectionRss"
-            else -> "https://www.maannews.net/rss.aspx"
+    private fun currentSeason(): String {
+        val cal = Calendar.getInstance()
+        val year = cal.get(Calendar.YEAR)
+        val month = cal.get(Calendar.MONTH) // 0-based
+        val startYear = if (month >= 6) year else year - 1
+        return "$startYear-${startYear + 1}"
+    }
+
+    // ---------- تعريب أسماء الأندية والمنتخبات (assets/sports/*.json) ----------
+    private val teamArMap: Map<String, String> by lazy { loadTeamArMap() }
+    private val nationalTeamIdMap: Map<String, String> by lazy { loadNationalTeams() }
+
+    private fun loadTeamArMap(): Map<String, String> {
+        val out = linkedMapOf<String, String>()
+        val ctx = appContext ?: return out
+        try {
+            val txt = ctx.assets.open("sports/teams-ar.json").bufferedReader().use { it.readText() }
+            val o = JSONObject(txt)
+            o.keys().forEach { k -> out[k] = o.optString(k) }
+        } catch (_: Exception) {}
+        try {
+            val txt2 = ctx.assets.open("sports/teams-ar-europe.json").bufferedReader().use { it.readText() }
+            val root = JSONObject(txt2)
+            root.keys().forEach { cc ->
+                val m = root.optJSONObject(cc) ?: return@forEach
+                m.keys().forEach { k -> if (!out.containsKey(k)) out[k] = m.optString(k) }
+            }
+        } catch (_: Exception) {}
+        return out
+    }
+
+    private fun loadNationalTeams(): Map<String, String> {
+        val out = linkedMapOf<String, String>()
+        val ctx = appContext ?: return out
+        try {
+            val txt = ctx.assets.open("sports/national-teams.json").bufferedReader().use { it.readText() }
+            val arr = JSONArray(txt)
+            for (i in 0 until arr.length()) {
+                val pair = arr.optJSONArray(i) ?: continue
+                val id = pair.optString(0)
+                val name = pair.optString(1)
+                if (id.isNotBlank() && name.isNotBlank()) out[id] = name
+            }
+        } catch (_: Exception) {}
+        return out
+    }
+
+    fun arabicTeamName(en: String): String {
+        val name = en.trim()
+        if (name.isBlank()) return name
+        // معرّف رقمي (TheSportsDB) -> اسم إنجليزي -> عربي
+        if (name.all { it.isDigit() }) {
+            nationalTeamIdMap[name]?.let { en2 -> teamArMap[en2]?.let { return it } }
         }
-        val cacheKey = "news_$country"
+        teamArMap[name]?.let { return it }
+        val norm = name.lowercase().replace(Regex("[^a-z0-9]"), "")
+        if (norm.isNotBlank()) {
+            teamArMap.entries.firstOrNull { it.key.lowercase().replace(Regex("[^a-z0-9]"), "") == norm }?.let { return it.value }
+        }
+        return name
+    }
+
+    // ================= الأخبار (3 فئات + مصادر مخصصة) =================
+    data class NewsSource(val id: String, val name: String, val url: String)
+
+    private fun gnSearch(q: String, days: Int = 2): String =
+        "https://news.google.com/rss/search?q=" + URLEncoder.encode("$q when:${days}d", "UTF-8") + "&hl=ar&gl=SA&ceid=SA:ar"
+
+    private fun gnCC(q: String, cc: String, days: Int = 2): String =
+        "https://news.google.com/rss/search?q=" + URLEncoder.encode("$q when:${days}d", "UTF-8") + "&hl=ar&gl=$cc&ceid=$cc:ar"
+
+    // أخبار الدولة المختارة (COUNTRY_NEWS من assets/saudi-tv.html)
+    fun countryNewsSources(cc: String): List<NewsSource> = when (cc.uppercase()) {
+        "SA" -> listOf(
+            NewsSource("aawsat", "الشرق الأوسط", "https://aawsat.com/feed"),
+            NewsSource("okaz", "عكاظ", "https://www.okaz.com.sa/rssFeed/1"),
+            NewsSource("sabq", "سبق", gnSearch("site:sabq.org")),
+            NewsSource("spa", "واس", gnSearch("site:spa.gov.sa")),
+            NewsSource("alarabiya", "العربية", gnSearch("site:alarabiya.net")),
+            NewsSource("alriyadh", "الرياض", gnSearch("site:alriyadh.com")),
+            NewsSource("alwatan", "الوطن", "https://www.alwatan.com.sa/rssFeed/1"),
+            NewsSource("bbc", "بي بي سي عربي", "https://feeds.bbci.co.uk/arabic/rss.xml"),
+            NewsSource("google", "أخبار السعودية", "https://news.google.com/rss?hl=ar&gl=SA&ceid=SA:ar")
+        )
+        "EG" -> listOf(
+            NewsSource("ahram", "الأهرام", gnCC("site:ahram.org.eg", "EG")),
+            NewsSource("youm7", "اليوم السابع", gnCC("site:youm7.com", "EG")),
+            NewsSource("almasryalyoum", "المصري اليوم", "https://www.almasryalyoum.com/rss/rssfeed"),
+            NewsSource("masrawy", "مصراوي", gnCC("site:masrawy.com", "EG")),
+            NewsSource("shorouk", "الشروق", gnCC("site:shorouknews.com", "EG"))
+        )
+        "AE" -> listOf(
+            NewsSource("albayan", "البيان", gnCC("site:albayan.ae", "AE")),
+            NewsSource("emaratalyoum", "الإمارات اليوم", gnCC("site:emaratalyoum.com", "AE")),
+            NewsSource("alkhaleej", "الخليج", gnCC("site:alkhaleej.ae", "AE")),
+            NewsSource("wam", "وام", gnCC("site:wam.ae", "AE"))
+        )
+        "KW" -> listOf(
+            NewsSource("alrai", "الراي", "https://www.alraimedia.com/rssFeed/0"),
+            NewsSource("alanba", "الأنباء", gnCC("site:alanba.com.kw", "KW")),
+            NewsSource("kuna", "كونا", gnCC("site:kuna.net.kw", "KW")),
+            NewsSource("aljarida", "الجريدة", "https://www.aljarida.com/rssFeed/1"),
+            NewsSource("alqabas", "القبس", gnCC("site:alqabas.com", "KW"))
+        )
+        "QA" -> listOf(
+            NewsSource("alsharq", "الشرق", "https://al-sharq.com/rss/latestNews"),
+            NewsSource("alraya", "الراية", "https://www.raya.com/rssFeed/0"),
+            NewsSource("alwatan", "الوطن", "https://www.al-watan.com/rssFeed/0"),
+            NewsSource("qna", "قنا", gnCC("site:qna.org.qa", "QA"))
+        )
+        "BH" -> listOf(
+            NewsSource("alayam", "الأيام", gnCC("site:alayam.com", "BH")),
+            NewsSource("alwatan", "الوطن", gnCC("site:alwatannews.net", "BH")),
+            NewsSource("akhbaralkhaleej", "أخبار الخليج", gnCC("site:akhbar-alkhaleej.com", "BH"))
+        )
+        "OM" -> listOf(
+            NewsSource("omandaily", "جريدة عمان", "https://www.omandaily.om/rssFeed/0"),
+            NewsSource("alroya", "الرؤية", "https://alroya.om/rss"),
+            NewsSource("atheer", "أثير", gnCC("site:atheer.om", "OM", 3))
+        )
+        "JO" -> listOf(
+            NewsSource("alrai", "الرأي", gnCC("site:alrai.com", "JO")),
+            NewsSource("alghad", "الغد", gnCC("site:alghad.com", "JO")),
+            NewsSource("ammon", "عمون", gnCC("site:ammonnews.net", "JO")),
+            NewsSource("roya", "رؤيا", gnCC("site:royanews.tv", "JO")),
+            NewsSource("petra", "بترا", gnCC("site:petra.gov.jo", "JO"))
+        )
+        "IQ" -> listOf(
+            NewsSource("alsumaria", "السومرية", gnCC("site:alsumaria.tv", "IQ")),
+            NewsSource("shafaq", "شفق نيوز", "https://shafaq.com/ar?rss=1"),
+            NewsSource("baghdadtoday", "بغداد اليوم", "https://baghdadtoday.news/rss"),
+            NewsSource("alsabaah", "الصباح", gnCC("site:alsabaah.iq", "IQ"))
+        )
+        "LB" -> listOf(
+            NewsSource("annahar", "النهار", gnCC("site:annahar.com", "LB")),
+            NewsSource("almodon", "المدن", "https://www.almodon.com/rss"),
+            NewsSource("lbci", "LBCI", "https://www.lbcgroup.tv/Rss/News/ar"),
+            NewsSource("alakhbar", "الأخبار", gnCC("site:al-akhbar.com", "LB"))
+        )
+        "SY" -> listOf(
+            NewsSource("sana", "سانا", "https://sana.sy/feed/"),
+            NewsSource("enabbaladi", "عنب بلدي", gnCC("site:enabbaladi.net", "SY", 3)),
+            NewsSource("syriatv", "تلفزيون سوريا", gnCC("site:syria.tv", "SY")),
+            NewsSource("alwatan", "الوطن", "https://alwatan.sy/feed")
+        )
+        "PS" -> listOf(
+            NewsSource("wafa", "وفا", gnCC("site:wafa.ps", "PS")),
+            NewsSource("maan", "معا", gnCC("site:maannews.net", "PS")),
+            NewsSource("alquds", "القدس", "https://www.alquds.com/feed"),
+            NewsSource("arab48", "عرب 48", gnCC("site:arab48.com", "PS")),
+            NewsSource("palinfo", "المركز الفلسطيني للإعلام", "https://palinfo.com/feed/")
+        )
+        "YE" -> listOf(
+            NewsSource("almasdar", "المصدر أونلاين", gnCC("site:almasdaronline.com", "YE", 3)),
+            NewsSource("yemenmonitor", "يمن مونيتور", "https://www.yemenmonitor.com/feed")
+        )
+        "SD" -> listOf(
+            NewsSource("altaghyeer", "التغيير", "https://www.altaghyeer.info/ar/feed/"),
+            NewsSource("sudantribune", "سودان تربيون", gnCC("site:sudantribune.net", "SD", 3))
+        )
+        "LY" -> listOf(
+            NewsSource("alwasat", "بوابة الوسط", gnCC("site:alwasat.ly", "LY")),
+            NewsSource("eanlibya", "عين ليبيا", "https://www.eanlibya.com/feed/"),
+            NewsSource("almarsad", "المرصد", "https://almarsad.co/feed/")
+        )
+        "TN" -> listOf(
+            NewsSource("mosaique", "موزاييك", "https://www.mosaiquefm.net/ar/rss"),
+            NewsSource("assabah", "الصباح نيوز", gnCC("site:assabahnews.tn", "TN")),
+            NewsSource("alchourouk", "الشروق", "https://www.alchourouk.com/rss"),
+            NewsSource("tap", "وات", gnCC("site:tap.info.tn", "TN"))
+        )
+        "DZ" -> listOf(
+            NewsSource("echorouk", "الشروق", "https://www.echoroukonline.com/feed"),
+            NewsSource("ennahar", "النهار", "https://www.ennaharonline.com/feed/"),
+            NewsSource("elkhabar", "الخبر", gnCC("site:elkhabar.com", "DZ")),
+            NewsSource("aps", "واج", gnCC("site:aps.dz", "DZ"))
+        )
+        "MA" -> listOf(
+            NewsSource("hespress", "هسبريس", "https://www.hespress.com/feed"),
+            NewsSource("alyaoum24", "اليوم 24", "https://alyaoum24.com/feed"),
+            NewsSource("hibapress", "هبة بريس", gnCC("site:hibapress.com", "MA")),
+            NewsSource("le360", "لو360", gnCC("site:ar.le360.ma", "MA"))
+        )
+        else -> listOf(
+            NewsSource("google", "أخبار $cc", gnCC("\"$cc\"", cc.ifBlank { "PS" }, 1)),
+            NewsSource("bing", "بينج", "https://www.bing.com/news/search?q=" + URLEncoder.encode(cc.ifBlank { "PS" }, "UTF-8") + "&format=rss&mkt=ar-" + cc.ifBlank { "PS" })
+        )
+    }
+
+    // أخبار التقنية والذكاء الاصطناعي
+    val TECH_NEWS_SOURCES: List<NewsSource> = listOf(
+        NewsSource("techwd", "عالم التقنية", "https://www.tech-wd.com/wd/feed/"),
+        NewsSource("aitnews", "البوابة العربية للأخبار التقنية", gnSearch("site:aitnews.com", 3)),
+        NewsSource("aawsat", "الشرق الأوسط", gnSearch("site:aawsat.com الذكاء الاصطناعي OR تقنية OR التقنية", 3)),
+        NewsSource("bbc", "بي بي سي عربي", gnSearch("site:bbc.com/arabic", 7)),
+        NewsSource("argaam", "أرقام", gnSearch("site:argaam.com الذكاء الاصطناعي OR تقنية OR التقنية", 7)),
+        NewsSource("google", "أخبار التقنية", gnSearch("الذكاء الاصطناعي OR التقنية"))
+    )
+
+    // أخبار العالم
+    val WORLD_NEWS_SOURCES: List<NewsSource> = listOf(
+        NewsSource("alarabiya", "العربية", gnSearch("site:alarabiya.net")),
+        NewsSource("skynews", "سكاي نيوز عربية", "https://www.skynewsarabia.com/rss"),
+        NewsSource("bbc", "بي بي سي عربي", "https://feeds.bbci.co.uk/arabic/rss.xml"),
+        NewsSource("aawsat", "الشرق الأوسط", "https://aawsat.com/feed"),
+        NewsSource("aljazeera", "الجزيرة", "https://www.aljazeera.net/aljazeerarss/a7c186be-1baa-4bd4-9d80-a84db769f779/73d0e1b4-532f-45ef-b135-bfdff8b8cab9"),
+        NewsSource("france24", "فرانس 24", "https://www.france24.com/ar/rss"),
+        NewsSource("google", "أخبار العالم", "https://news.google.com/rss/headlines/section/topic/WORLD?hl=ar&gl=SA&ceid=SA:ar")
+    )
+
+    fun newsSourcesFor(country: String, category: String): List<NewsSource> = when (category) {
+        "tech" -> TECH_NEWS_SOURCES
+        "world" -> WORLD_NEWS_SOURCES
+        else -> countryNewsSources(country)
+    }
+
+    private fun buildNewsSources(country: String, category: String, customSources: List<String>, enabledIds: Set<String>): List<NewsSource> {
+        val base = newsSourcesFor(country, category)
+        val filtered = if (enabledIds.isEmpty()) base else base.filter { it.id in enabledIds }
+        val customs = customSources.mapIndexed { i, u -> NewsSource("custom$i", "مصدر مخصص", u) }
+        return filtered + customs
+    }
+
+    suspend fun fetchNews(
+        country: String,
+        category: String = "country",
+        customSources: List<String> = emptyList(),
+        enabledIds: Set<String> = emptySet()
+    ): List<NewsArticle> = withContext(Dispatchers.IO) {
+        val sources = buildNewsSources(country, category, customSources, enabledIds)
+        val cacheKey = "news_${category}_$country"
         readCachedString(cacheKey)?.let { cached ->
-            try { return@withContext parseRss(cached, country) } catch (_: Exception) {}
+            try { return@withContext parseArticleArray(cached) } catch (_: Exception) {}
         }
         if (gateDue(cacheKey, NEWS_FETCH_GAP)) {
-            val raw = httpGet(url)
-            if (raw != null) {
-                cacheString(cacheKey, raw)
-                return@withContext parseRss(raw, country)
+            val articles = mutableListOf<NewsArticle>()
+            for (s in sources) {
+                val raw = httpGet(s.url) ?: continue
+                articles += parseRss(raw, s.name)
+            }
+            if (articles.isNotEmpty()) {
+                val arr = JSONArray()
+                articles.forEach { a -> arr.put(articleToJson(a)) }
+                cacheString(cacheKey, arr.toString())
+                return@withContext articles
             } else {
                 markAttempted(cacheKey)
             }
         }
-        readStale(cacheKey)?.let { cached -> try { return@withContext parseRss(cached, country) } catch (_: Exception) {} }
+        readStale(cacheKey)?.let { cached -> try { return@withContext parseArticleArray(cached) } catch (_: Exception) {} }
         emptyList()
+    }
+
+    private fun articleToJson(a: NewsArticle): JSONObject = JSONObject()
+        .put("source", a.source)
+        .put("title", a.title)
+        .put("link", a.link)
+        .put("description", a.description)
+        .put("pubDate", a.pubDate)
+
+    private fun parseArticleArray(raw: String): List<NewsArticle> {
+        val out = mutableListOf<NewsArticle>()
+        try {
+            val arr = JSONArray(raw)
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                out.add(
+                    NewsArticle(
+                        source = o.optString("source"),
+                        title = o.optString("title"),
+                        link = o.optString("link"),
+                        description = o.optString("description"),
+                        pubDate = o.optString("pubDate")
+                    )
+                )
+            }
+        } catch (_: Exception) {}
+        return out
     }
 
     private fun parseRss(raw: String, source: String): List<NewsArticle> {

@@ -463,7 +463,7 @@ val mediaPlayer = remember { MediaPlayer() }
         }
     }
 
-    LaunchedEffect(config.cityLat, config.cityLon, config.cityTimeZone, config.countryCode, config.favoriteTeam) {
+    LaunchedEffect(config.cityLat, config.cityLon, config.cityTimeZone, config.countryCode, config.favoriteTeam, config.newsCategory, config.newsEnabledSources, config.customNewsSources) {
         // إطلاق مهام الجلب داخل نطاق LaunchedEffect نفسه (ليس scope.launch الخارجي)
         coroutineScope {
             // الصلاة
@@ -509,7 +509,12 @@ val mediaPlayer = remember { MediaPlayer() }
 
             // الأخبار
             launch {
-                newsArticles = LiveRepository.fetchNews(config.countryCode)
+                newsArticles = LiveRepository.fetchNews(
+                    country = config.countryCode,
+                    category = config.newsCategory,
+                    customSources = config.customNewsSources,
+                    enabledIds = config.newsEnabledSources[config.newsCategory] ?: emptySet()
+                )
             }
 
             // الفوركس (اتجاه التغير الحقيقي)

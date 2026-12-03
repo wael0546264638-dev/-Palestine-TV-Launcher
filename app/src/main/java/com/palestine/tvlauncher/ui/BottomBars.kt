@@ -44,40 +44,43 @@ import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
 
+// أسماء العملات العربية (TAPE_CUR_NAME من assets/saudi-tv.html)
+private val tapeCurName: Map<String, String> = mapOf(
+    "EGP" to "الجنيه", "SDG" to "الجنيه", "SSP" to "الجنيه", "GBP" to "الجنيه",
+    "AED" to "الدرهم", "MAD" to "الدرهم", "KWD" to "الدينار", "JOD" to "الدينار",
+    "BHD" to "الدينار", "IQD" to "الدينار", "LYD" to "الدينار", "TND" to "الدينار",
+    "DZD" to "الدينار", "QAR" to "الريال", "OMR" to "الريال", "YER" to "الريال",
+    "SAR" to "الريال", "LBP" to "الليرة", "SYP" to "الليرة", "TRY" to "الليرة",
+    "ILS" to "الشيكل", "EUR" to "اليورو", "JPY" to "الين", "CNY" to "اليوان",
+    "INR" to "الروبية", "RUB" to "الروبل", "KRW" to "الوون", "CAD" to "الكندي",
+    "AUD" to "الأسترالي", "NZD" to "النيوزيلندي", "CHF" to "الفرنك", "USD" to "الدولار"
+)
+
 internal fun tickerArabicName(pair: String): String {
     val key = pair.trim().uppercase()
     return when (key) {
         "GOLD" -> "الذهب"
         "SILVER" -> "الفضة"
         "OIL" -> "النفط"
-        "BRENT" -> "برنت"
-        "SPX" -> "S&P 500"
-        "NASDAQ" -> "ناسداك"
+        "BRENT" -> "نفط برنت"
+        "SPX", "GSPC" -> "إس آند بي 500"
+        "NASDAQ", "IXIC" -> "ناسداك"
         "DJI" -> "داو جونز"
-        "TASI" -> "تاسي"
-        "BTC", "BTCUSDT", "BTC-USD" -> "بتكوين"
-        "ETH", "ETHUSDT", "ETH-USD" -> "إيثيريوم"
-        "XRP", "XRPUSDT", "XRP-USD" -> "ريبل"
+        "TASI", "^TASI.SR" -> "تاسي"
+        "BTC", "BTCUSDT", "BTC-USD" -> "البيتكوين"
+        "ETH", "ETHUSDT", "ETH-USD" -> "الإيثريوم"
+        "XRP", "XRPUSDT", "XRP-USD" -> "الريبل"
         "SOL", "SOLUSDT", "SOL-USD" -> "سولانا"
         "ADA", "ADAUSDT" -> "كاردانو"
         "DOT", "DOTUSDT" -> "بولكادوت"
         "MATIC", "MATICUSDT" -> "بوليغون"
         "LINK", "LINKUSDT" -> "تشينلينك"
-        "USD/ILS", "ILS/USD" -> "دولار/شيكل"
-        "EUR/USD" -> "يورو/دولار"
-        "GBP/USD" -> "جنيه/دولار"
-        "USD/JPY" -> "دولار/ين"
-        "USD/CHF" -> "دولار/فرنك"
-        "AUD/USD" -> "دولار أسترالي/دولار"
-        "USD/CAD" -> "دولار/كندي"
-        "NZD/USD" -> "دولار نيوزيلندي/دولار"
-        "USD/SAR" -> "دولار/ريال سعودي"
-        "USD/AED" -> "دولار/درهم"
-        "USD/JOD" -> "دولار/دينار أردني"
-        "USD/QAR" -> "دولار/ريال قطري"
-        "USD/BHD" -> "دولار/دينار بحريني"
-        "USD/OMR" -> "دولار/ريال عماني"
-        else -> if (key.contains("/")) key.replace("/", " / ") else key
+        else -> if (key.contains("/")) {
+            val parts = key.split("/")
+            val a = tapeCurName[parts.getOrNull(0)?.trim().orEmpty()]
+            val b = tapeCurName[parts.getOrNull(1)?.trim().orEmpty()]
+            if (a != null && b != null) "$a/$b" else key.replace("/", " / ")
+        } else tapeCurName[key] ?: key
     }
 }
 
@@ -129,7 +132,7 @@ fun BottomTickerBar(
 
                 info?.let { (value, isUp) ->
                     withStyle(SpanStyle(color = Color.White, fontWeight = FontWeight.Bold)) {
-                        append("   ${tickerArabicName(pair)} ($pair): $value   ")
+                        append("   ${tickerArabicName(pair)}: $value   ")
                     }
                     // إخفاء التغيير الوهمي (< 1%) للعملات المربوطة بالدولار
                     if (!pegged.contains(pair)) {

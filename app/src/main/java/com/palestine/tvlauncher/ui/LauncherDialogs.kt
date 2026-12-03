@@ -1582,8 +1582,21 @@ fun NewsSourcesSection(
     prefs: LauncherPreferences,
     scope: kotlinx.coroutines.CoroutineScope
 ) {
+    val countries = listOf(
+        "PS" to "فلسطين", "SA" to "السعودية", "JO" to "الأردن", "EG" to "مصر",
+        "AE" to "الإمارات", "KW" to "الكويت", "QA" to "قطر", "BH" to "البحرين",
+        "OM" to "عُمان", "IQ" to "العراق", "LB" to "لبنان", "SY" to "سوريا",
+        "YE" to "اليمن", "SD" to "السودان", "LY" to "ليبيا", "TN" to "تونس",
+        "DZ" to "الجزائر", "MA" to "المغرب"
+    )
+    val categories = listOf(
+        "country" to "أخبار الدولة",
+        "tech" to "التقنية والذكاء الاصطناعي",
+        "world" to "أخبار العالم"
+    )
+    var newSourceUrl by remember { mutableStateOf("") }
+
     SettingsCategoryBox("اختيار دولة مصدر الأخبار") {
-        val countries = listOf("PS" to "فلسطين (معا)", "JO" to "الأردن (رؤيا)", "SA" to "السعودية (العربية)", "EG" to "مصر (اليوم السابع)")
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(countries) { (code, label) ->
                 SettingOptionPill(label, config.countryCode == code) {
@@ -1593,9 +1606,106 @@ fun NewsSourcesSection(
                 }
             }
         }
+        Spacer(modifier = Modifier.height(8.dp))
+        Text("الدولة المختارة: ${countries.firstOrNull { it.first == config.countryCode }?.second ?: config.countryCode}", color = Color(0xFF94A3B8), fontSize = 12.sp)
+    }
+
+    SettingsCategoryBox("فئة الأخبار") {
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(categories) { (key, label) ->
+                SettingOptionPill(label, config.newsCategory == key) {
+                    scope.launch {
+                        prefs.updateConfig { it[LauncherPreferences.NEWS_CATEGORY] = key }
+                    }
+                }
+            }
+        }
+    }
+
+    // تبديل المصادر لكل فئة
+    categories.forEach { (catKey, catLabel) ->
+        val sources = LiveRepository.newsSourcesFor(config.countryCode, catKey)
+        val enabled = config.newsEnabledSources[catKey] ?: sources.map { it.id }.toSet()
+        SettingsCategoryBox("مصادر $catLabel") {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(sources) { src ->
+                    SettingOptionPill(src.name, enabled.contains(src.id)) {
+                        scope.launch {
+                            prefs.updateConfig { p ->
+                                val current = config.newsEnabledSources[catKey] ?: sources.map { it.id }.toSet()
+                                val next = if (current.contains(src.id)) current - src.id else current + src.id
+                                val map = config.newsEnabledSources.toMutableMap().apply { this[catKey] = next }
+                                p[LauncherPreferences.NEWS_ENABLED_SOURCES] = encodeNewsEnabled(map)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // إضافة مصدر RSS مخصص
+    SettingsCategoryBox("أضف مصدراً (رابط RSS مخصص)") {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            OutlinedTextField(
+                value = newSourceUrl,
+                onValueChange = { newSourceUrl = it },
+                placeholder = { Text("https://example.com/feed", color = Color.Gray) },
+                modifier = Modifier.weight(1f),
+                singleLine = true
+            )
+            Button(
+                onClick = {
+                    val url = newSourceUrl.trim()
+                    if (url.startsWith("http")) {
+                        scope.launch {
+                            prefs.updateConfig { p ->
+                                val list = customNewsFromRaw(p[LauncherPreferences.CUSTOM_NEWS_SOURCES]).toMutableList()
+                                list += url
+                                p[LauncherPreferences.CUSTOM_NEWS_SOURCES] = list.joinToString("||")
+                            }
+                        }
+                        newSourceUrl = ""
+                    }
+                }
+            ) {
+                Text("أضف")
+            }
+        }
+        if (config.customNewsSources.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(8.dp))
+            config.customNewsSources.forEachIndexed { index, url ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(url, color = Color(0xFFCBD5E1), fontSize = 12.sp, modifier = Modifier.weight(1f))
+                    TextButton(onClick = {
+                        scope.launch {
+                            prefs.updateConfig { p ->
+                                val list = customNewsFromRaw(p[LauncherPreferences.CUSTOM_NEWS_SOURCES]).toMutableList()
+                                if (index in list.indices) list.removeAt(index)
+                                p[LauncherPreferences.CUSTOM_NEWS_SOURCES] = list.joinToString("||")
+                            }
+                        }
+                    }) { Text("حذف", color = Color(0xFFF87171)) }
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(4.dp))
         Text("يتطلب تحديث البطاقة أو إعادة فتح اللانشر لتطبيق التغيير", color = Color(0xFF94A3B8), fontSize = 12.sp)
     }
 }
+
+// قراءة المجموعة الحالية لفئة معينة (مع تفعيل الكل عند غيابها)
+private fun encodeNewsEnabled(map: Map<String, Set<String>>): String =
+    map.entries.filter { it.value.isNotEmpty() }
+        .joinToString(";") { "${it.key}:${it.value.joinToString(",")}" }
 
 @Composable
 fun FavoriteTeamSection(
