@@ -12,16 +12,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedTextField
@@ -29,7 +24,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -50,7 +44,6 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
@@ -59,17 +52,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import android.content.Context
-import android.graphics.Typeface
-import android.media.AudioAttributes
-import android.media.MediaPlayer
-import android.net.Uri
-import android.os.PowerManager
 import androidx.activity.compose.BackHandler
 import com.palestine.tvlauncher.data.LauncherConfig
-import com.palestine.tvlauncher.data.LauncherPreferences
 import com.palestine.tvlauncher.data.PalestineData
-import com.palestine.tvlauncher.network.LiveRepository
-import com.palestine.tvlauncher.network.QuranRadio
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -83,9 +68,6 @@ private val svBorder = Color(0xFF2E374A)      // --pd  الفواصل والحد
 private val svPanel = Color(0xA8161C2A)       // rgba(22,28,42,.66) خلفية البطاقات
 private val svPanelSolid = Color(0xFF161C2A)  // --pn
 private val svGold = Color(0xFFFACC15)        // إطار التركيز الذهبي الساطع
-private val svGood = Color(0xFF57D294)        // --green-lt
-private val svRed = Color(0xFFEE6A50)         // --red
-
 
 // ===================== مكوّن الزر المخصّص (إصلاح التركيز بالريموت) =====================
 // onFocusChanged + focusable() قبل clickable ليظهر إطار ذهبي ساطع (3.dp) فور المرور بالأسهم.
@@ -221,7 +203,8 @@ fun HadithDialog(config: LauncherConfig, onDismiss: () -> Unit) {
     var query by remember { mutableStateOf("") }
     var showSearch by remember { mutableStateOf(false) }
     var selected by remember { mutableIntStateOf(0) }
-    var toolbarFocus by remember { mutableStateOf(false) }
+    // منطقة التركيز: false = لوحة القراءة (اليسرى)، true = عمود قائمة الأحاديث (الأيمن)
+    var listFocused by remember { mutableStateOf(false) }
 
     val listState = rememberLazyListState()
     val detailState = rememberLazyListState()
@@ -271,18 +254,27 @@ fun HadithDialog(config: LauncherConfig, onDismiss: () -> Unit) {
                     .onPreviewKeyEvent { event ->
                         if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                         when (event.key) {
+                            // يمين: الانتقال مباشرةً إلى عمود قائمة الأحاديث الأيمن
+                            Key.DirectionRight -> {
+                                listFocused = true
+                                scope.launch { listState.scrollToItem(selected) }
+                                true
+                            }
+                            // يسار: العودة إلى لوحة القراءة اليسرى للتمرير في الشرح
+                            Key.DirectionLeft -> {
+                                listFocused = false
+                                true
+                            }
                             Key.DirectionDown -> {
-                                scope.launch { detailState.scroll { scrollBy(140f) } }
+                                if (listFocused) move(1) else scope.launch { detailState.scroll { scrollBy(140f) } }
                                 true
                             }
                             Key.DirectionUp -> {
-                                scope.launch { detailState.scroll { scrollBy(-140f) } }
+                                if (listFocused) move(-1) else scope.launch { detailState.scroll { scrollBy(-140f) } }
                                 true
                             }
-                            Key.DirectionLeft -> { if (!toolbarFocus) { move(-1); true } else false }
-                            Key.DirectionRight -> { if (!toolbarFocus) { move(1); true } else false }
                             Key.Enter, Key.DirectionCenter -> {
-                                if (!toolbarFocus) { toggleFavorite(); true } else false
+                                if (listFocused) { toggleFavorite(); true } else false
                             }
                             Key.Back -> { onDismiss(); true }
                             else -> false
@@ -301,17 +293,17 @@ fun HadithDialog(config: LauncherConfig, onDismiss: () -> Unit) {
                         ) {
                             Text("الأحاديث", color = svAccent, fontSize = 24.sp, fontWeight = FontWeight.Bold)
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                SvButton("الموضوع: ${topicLabel(topic)}", topic != 0, onFocus = { toolbarFocus = it }) {
+                                SvButton("الموضوع: ${topicLabel(topic)}", topic != 0) {
                                     topic = (topic + 1) % hadithTopics.size
                                     selected = 0
                                 }
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                SvButton("المصدر: ${sourceLabel(source)}", source != 0, onFocus = { toolbarFocus = it }) {
+                                SvButton("المصدر: ${sourceLabel(source)}", source != 0) {
                                     source = (source + 1) % 4
                                     selected = 0
                                 }
-                                SvButton("المفضلة", onlyFav, onFocus = { toolbarFocus = it }) { onlyFav = !onlyFav; selected = 0 }
+                                SvButton("المفضلة", onlyFav) { onlyFav = !onlyFav; selected = 0 }
                             }
                             Text(
                                 PalestineData.toArabicDigits("${filtered.size} حديثاً"),
@@ -345,11 +337,11 @@ fun HadithDialog(config: LauncherConfig, onDismiss: () -> Unit) {
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    SvButton("بحث", showSearch, onFocus = { toolbarFocus = it }) {
+                                    SvButton("بحث", showSearch) {
                                         showSearch = !showSearch
                                         if (!showSearch) query = ""
                                     }
-                                    SvButton("أضف إلى المفضلة", current?.let { favorites.contains(it.id) } ?: false, onFocus = { toolbarFocus = it }) {
+                                    SvButton("أضف إلى المفضلة", current?.let { favorites.contains(it.id) } ?: false) {
                                         toggleFavorite()
                                     }
                                 }
@@ -470,26 +462,19 @@ private fun SectionHeader(text: String) {
 
 @Composable
 private fun HadithListRow(entry: HadithEx, selected: Boolean, favorite: Boolean, onClick: () -> Unit) {
-    var focused by remember { mutableStateOf(false) }
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 2.dp)
-            .focusable()
-            .onFocusChanged { focused = it.isFocused }
             .clickable { onClick() },
         shape = RoundedCornerShape(8.dp),
-        color = when {
-            focused -> svGold.copy(alpha = 0.16f)
-            selected -> svAccent.copy(alpha = 0.16f)
-            else -> Color.Transparent
-        },
-        border = BorderStroke(if (focused) 3.dp else 1.dp, if (focused) svGold else svBorder)
+        color = if (selected) svGold.copy(alpha = 0.16f) else Color.Transparent,
+        border = BorderStroke(if (selected) 3.dp else 1.dp, if (selected) svGold else svBorder)
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(8.dp)) {
             Text(
                 entry.brief.ifBlank { entry.fullText.take(80) },
-                color = if (focused) svGold else svText,
+                color = if (selected) svGold else svText,
                 fontSize = 14.sp,
                 maxLines = 2,
                 textAlign = TextAlign.Right
@@ -503,203 +488,5 @@ private fun HadithListRow(entry: HadithEx, selected: Boolean, favorite: Boolean,
                 if (favorite) Text("★", color = svGold, fontSize = 12.sp)
             }
         }
-    }
-}
-
-// ===================== نظام الأذكار =====================
-private data class AthkarItem(val text: String, val virtue: String, val count: Int)
-
-// تحميل أذكار الصباح (المشترك + الصباح) من assets/adhkar/adhkar.txt
-private fun loadMorningAthkar(context: Context): List<AthkarItem> {
-    val list = mutableListOf<AthkarItem>()
-    runCatching {
-        context.assets.open("adhkar/adhkar.txt").bufferedReader().use { reader ->
-            reader.forEachLine { line ->
-                if (line.isBlank()) return@forEachLine
-                val p = line.split("|")
-                if (p.size >= 4) {
-                    val type = p[1].toIntOrNull() ?: 0
-                    val count = p[2].toIntOrNull() ?: 1
-                    val text = p[3].trim()
-                    val virtue = p.getOrNull(4)?.trim() ?: ""
-                    if (text.isNotBlank() && (type == 0 || type == 1)) {
-                        list += AthkarItem(text, virtue, count)
-                    }
-                }
-            }
-        }
-    }
-    return list
-}
-
-private fun arDigits(n: Int): String = PalestineData.toArabicDigits(n.toString())
-
-@Composable
-fun AthkarPanel(modifier: Modifier = Modifier) {
-    val context = LocalContext.current
-    var items by remember { mutableStateOf<List<AthkarItem>>(emptyList()) }
-    LaunchedEffect(Unit) { items = withContext(Dispatchers.IO) { loadMorningAthkar(context) } }
-
-    var index by remember { mutableIntStateOf(0) }
-    var done by remember { mutableIntStateOf(0) }
-    val enterDownAt = remember { mutableStateOf(0L) }
-    val rootFocus = remember { FocusRequester() }
-
-    // تهيئة العداد عند تغيّر الذكر: يبدأ فارغاً (0) ويمتلئ مع كل ضغطة OK
-    LaunchedEffect(index, items) {
-        done = 0
-    }
-
-    LaunchedEffect(Unit) { runCatching { rootFocus.requestFocus() } }
-
-    fun go(step: Int) {
-        if (items.isEmpty()) return
-        index = ((index + step) % items.size + items.size) % items.size
-    }
-
-    val current = items.getOrNull(index)
-
-    Surface(modifier = modifier.fillMaxSize(), color = svBg) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .focusRequester(rootFocus)
-                .focusable()
-                .onPreviewKeyEvent { event ->
-                    when (event.key) {
-                        Key.DirectionLeft -> { if (event.type == KeyEventType.KeyDown) go(-1); true }
-                        Key.DirectionRight -> { if (event.type == KeyEventType.KeyDown) go(1); true }
-                        Key.Enter, Key.DirectionCenter -> {
-                            when (event.type) {
-                                KeyEventType.KeyDown -> { enterDownAt.value = System.currentTimeMillis(); true }
-                                KeyEventType.KeyUp -> {
-                                    val elapsed = System.currentTimeMillis() - enterDownAt.value
-                                    if (elapsed >= 700L) { go(1) } else {
-                                        val max = current?.count ?: 0
-                                        if (done < max) done += 1
-                                    }
-                                    true
-                                }
-                                else -> false
-                            }
-                        }
-                        else -> false
-                    }
-                }
-        ) {
-            Column(modifier = Modifier.fillMaxSize().padding(horizontal = 40.dp, vertical = 26.dp)) {
-                // ===== الرأس: العنوان يميناً والعداد يساراً =====
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("أذكار الصباح", color = svAccent, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                    Text(
-                        arDigits(index + 1) + " من " + arDigits(items.size.coerceAtLeast(1)),
-                        color = svMuted,
-                        fontSize = 18.sp
-                    )
-                }
-                Spacer(Modifier.height(10.dp))
-                HorizontalDivider(color = svBorder)
-                Spacer(Modifier.height(10.dp))
-
-                // ===== المنتصف: نص الذكر =====
-                Box(
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (current == null) {
-                        Text("جارٍ تحميل الأذكار...", color = svMuted, fontSize = 18.sp)
-                    } else {
-                        Text(
-                            current.text,
-                            color = svText,
-                            fontSize = 30.sp,
-                            lineHeight = 52.sp,
-                            fontFamily = AppFontCache.notoNaskh,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp)
-                        )
-                    }
-                }
-
-                // ===== الأسفل: نقاط التكرار + الرقم + الفضل =====
-                if (current != null) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        repeat(current.count) { i ->
-                            val filled = i < done
-                            Box(
-                                modifier = Modifier
-                                    .padding(horizontal = 3.dp)
-                                    .size(if (filled) 12.dp else 9.dp)
-                                    .background(
-                                        if (filled) svGold else svBorder,
-                                        CircleShape
-                                    )
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        arDigits(done) + " من " + arDigits(current.count),
-                        color = if (done >= current.count && current.count > 0) svGood else svGold,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.fillMaxWidth(),
-                        textAlign = TextAlign.Center
-                    )
-                    if (current.virtue.isNotBlank()) {
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            current.virtue,
-                            color = svMuted,
-                            fontSize = 15.sp,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp)
-                        )
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-
-                // ===== الشريط السفلي: خط فاصل + إرشادات الريموت =====
-                HorizontalDivider(color = svBorder)
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("موافق: عدّ • مطوّل: إنهاء الذكر", color = svMuted, fontSize = 14.sp)
-                    Text("يمين ويسار: السابق والتالي", color = svMuted, fontSize = 14.sp)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun AthkarDialog(onDismiss: () -> Unit) {
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-        Dialog(
-            onDismissRequest = onDismiss,
-            properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = true)
-        ) {
-            BackHandler(onBack = onDismiss)
-            AthkarPanel(modifier = Modifier.fillMaxSize())
-        }
-    }
-}
-
-@Composable
-fun AdhkarExpandedDialog(onDismiss: () -> Unit) {
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-        BackHandler(onBack = onDismiss)
-        AthkarPanel(modifier = Modifier.fillMaxSize())
     }
 }
