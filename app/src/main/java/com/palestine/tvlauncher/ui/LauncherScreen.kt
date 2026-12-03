@@ -389,10 +389,20 @@ val mediaPlayer = remember { MediaPlayer() }
         }
     }
 
+    // مكتبة الخلفيات المختارة (٢١٩ خلفية) — تُحمَّل محلياً من الأصول
+    var curatedWallpapers by remember { mutableStateOf<List<String>>(emptyList()) }
+    LaunchedEffect(Unit) {
+        curatedWallpapers = LiveRepository.loadCuratedWallpapers(context)
+    }
+
     // مؤقت تغيير الخلفية تلقائياً بالدقائق
-    LaunchedEffect(config.wallpaperIntervalMinutes, config.customWallpaperUri) {
+    LaunchedEffect(config.wallpaperIntervalMinutes, config.customWallpaperUri, config.wallpaperSource, curatedWallpapers.size) {
         if (config.customWallpaperUri.isEmpty() && config.wallpaperIntervalMinutes > 0) {
-            val totalOnline = LiveRepository.natureWallpapers.count { it.second.isNotEmpty() }
+            val totalOnline = if (config.wallpaperSource == 1 && curatedWallpapers.isNotEmpty()) {
+                curatedWallpapers.size
+            } else {
+                LiveRepository.natureWallpapers.count { it.second.isNotEmpty() }
+            }
             if (totalOnline > 1) {
                 while (true) {
                     delay(config.wallpaperIntervalMinutes * 60_000L)
@@ -645,9 +655,11 @@ val mediaPlayer = remember { MediaPlayer() }
         liveWallpapers = LiveRepository.fetchLiveWallpapers(context, cat)
     }
 
-    val activeWallpaperModel: Any? = remember(config.customWallpaperUri, config.wallpaperIndex, liveWallpapers) {
+    val activeWallpaperModel: Any? = remember(config.customWallpaperUri, config.wallpaperIndex, liveWallpapers, config.wallpaperSource, curatedWallpapers) {
         if (config.customWallpaperUri.isNotEmpty()) {
             Uri.parse(config.customWallpaperUri)
+        } else if (config.wallpaperSource == 1 && curatedWallpapers.isNotEmpty()) {
+            curatedWallpapers.getOrElse(config.wallpaperIndex % curatedWallpapers.size) { curatedWallpapers.first() }
         } else if (liveWallpapers.isNotEmpty()) {
             liveWallpapers.getOrElse(config.wallpaperIndex % liveWallpapers.size) { liveWallpapers.first() }
         } else {
@@ -1191,63 +1203,77 @@ AppDockRow(
                     when (expandedDialog) {
                         "prayer" -> PrayerExpandedDialog(
                             prayerInfo = prayerInfo, config = config,
-                            onDismiss = { expandedDialog = null }
+                            onDismiss = { expandedDialog = null },
+                            onNavigate = { expandedDialog = it }
                         )
                         "weather" -> WeatherExpandedDialog(
                             weatherDetail = weatherDetail, config = config,
-                            onDismiss = { expandedDialog = null }
+                            onDismiss = { expandedDialog = null },
+                            onNavigate = { expandedDialog = it }
                         )
                         "matches" -> MatchesExpandedDialog(
                             espnMatches = espnMatches, espnStandings = espnStandings,
-                            config = config, onDismiss = { expandedDialog = null }
+                            config = config, onDismiss = { expandedDialog = null },
+                            onNavigate = { expandedDialog = it }
                         )
                         "news" -> NewsExpandedDialog(
                             newsArticles = newsArticles, config = config,
-                            onDismiss = { expandedDialog = null }
+                            onDismiss = { expandedDialog = null },
+                            onNavigate = { expandedDialog = it }
                         )
                         "prices" -> MarketExpandedDialog(
                             forexRates = forexRates, cryptoPrices = cryptoPrices, config = config,
-                            onDismiss = { expandedDialog = null }
+                            onDismiss = { expandedDialog = null },
+                            onNavigate = { expandedDialog = it }
                         )
                         "all" -> AllExpandedDialog(
                             prayerInfo = prayerInfo, weatherDetail = weatherDetail,
                             espnMatches = espnMatches, newsArticles = newsArticles,
                             liveFeed = liveFeed, hijriDate = hijriDate, gregorianDate = gregorianDate,
-                            config = config, onDismiss = { expandedDialog = null }
+                            config = config, onDismiss = { expandedDialog = null },
+                            onNavigate = { expandedDialog = it }
                         )
                         "occasions" -> OccasionsExpandedDialog(
-                            config = config, onDismiss = { expandedDialog = null }
+                            config = config, onDismiss = { expandedDialog = null },
+                            onNavigate = { expandedDialog = it }
                         )
                         "device" -> DeviceExpandedDialog(
-                            config = config, onDismiss = { expandedDialog = null }
+                            config = config, onDismiss = { expandedDialog = null },
+                            onNavigate = { expandedDialog = it }
                         )
                         "tasks" -> TasksExpandedDialog(
                             config = config,
                             onAddTask = { task -> scope.launch { prefs.saveTasks(config.tasks + task) } },
                             onRemoveTask = { task -> scope.launch { prefs.saveTasks(config.tasks - task) } },
-                            onDismiss = { expandedDialog = null }
+                            onDismiss = { expandedDialog = null },
+                            onNavigate = { expandedDialog = it }
                         )
                         "reminders" -> RemindersExpandedDialog(
                             config = config,
                             onAddReminder = { rem -> scope.launch { prefs.saveReminders(config.reminders + rem) } },
-                            onDismiss = { expandedDialog = null }
+                            onDismiss = { expandedDialog = null },
+                            onNavigate = { expandedDialog = it }
                         )
                         "date" -> DateExpandedDialog(
                             hijriDate = hijriDate, gregorianDate = gregorianDate,
-                            config = config, onDismiss = { expandedDialog = null }
+                            config = config, onDismiss = { expandedDialog = null },
+                            onNavigate = { expandedDialog = it }
                         )
                         "verse" -> VerseExpandedDialog(
-                            onDismiss = { expandedDialog = null }
+                            onDismiss = { expandedDialog = null },
+                            onNavigate = { expandedDialog = it }
                         )
                         "hadith" -> HadithExpandedDialog(
-                            config = config, onDismiss = { expandedDialog = null }
+                            config = config, onDismiss = { expandedDialog = null },
+                            onNavigate = { expandedDialog = it }
                         )
                         "adhkar" -> AdhkarExpandedDialog(
                             onDismiss = { expandedDialog = null }
                         )
                         "quran_radios" -> QuranRadiosExpandedDialog(
                             quranRadios = quranRadios, config = config, prefs = prefs,
-                            scope = scope, onDismiss = { expandedDialog = null }
+                            scope = scope, onDismiss = { expandedDialog = null },
+                            onNavigate = { expandedDialog = it }
                         )
                         else -> {}
                     }

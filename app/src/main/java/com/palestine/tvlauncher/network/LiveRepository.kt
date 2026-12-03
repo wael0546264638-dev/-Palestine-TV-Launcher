@@ -162,6 +162,29 @@ object LiveRepository {
         filtered.ifEmpty { emptyList() }
     }
 
+    // ---------- مكتبة الخلفيات المختارة (٢١٩ خلفية) ----------
+    // تُحمَّل محلياً من assets/backgrounds/curated_wallpapers.json (روابط فقط، دون أسماء خارجية)
+    @Volatile
+    private var curatedWallpaperCache: List<String>? = null
+
+    suspend fun loadCuratedWallpapers(context: Context): List<String> = withContext(Dispatchers.IO) {
+        curatedWallpaperCache?.let { return@withContext it }
+        val list = try {
+            val raw = context.assets.open("backgrounds/curated_wallpapers.json").bufferedReader().use { it.readText() }
+            val arr = JSONArray(raw)
+            val out = ArrayList<String>(arr.length())
+            for (i in 0 until arr.length()) {
+                val u = arr.optString(i).trim()
+                if (u.isNotEmpty()) out.add(u)
+            }
+            out.toList()
+        } catch (_: Exception) {
+            emptyList()
+        }
+        curatedWallpaperCache = list
+        list
+    }
+
     private suspend fun cacheLiveWallpapers(context: Context, category: LiveWallpaperCategory, list: List<String>) = withContext(Dispatchers.IO) {
         try {
             val arr = JSONArray()
@@ -499,6 +522,9 @@ object LiveRepository {
         .put("lost", s.lost)
         .put("points", s.points)
         .put("league", s.league)
+        .put("gf", s.gf)
+        .put("ga", s.ga)
+        .put("gd", s.gd)
 
     private fun parseStandingArray(raw: String): List<EspnStanding> {
         val out = mutableListOf<EspnStanding>()
@@ -515,7 +541,10 @@ object LiveRepository {
                         drawn = o.optInt("drawn"),
                         lost = o.optInt("lost"),
                         points = o.optInt("points"),
-                        league = o.optString("league")
+                        league = o.optString("league"),
+                        gf = o.optInt("gf"),
+                        ga = o.optInt("ga"),
+                        gd = o.optInt("gd")
                     )
                 )
             }
@@ -569,7 +598,10 @@ object LiveRepository {
                             drawn = num("ties"),
                             lost = num("losses"),
                             points = num("points"),
-                            league = ""
+                            league = "",
+                            gf = num("pointsFor"),
+                            ga = num("pointsAgainst"),
+                            gd = num("pointDifferential")
                         )
                     )
                 }
@@ -595,7 +627,10 @@ object LiveRepository {
                         drawn = e.optInt("intDraw"),
                         lost = e.optInt("intLoss"),
                         points = e.optInt("intPoints"),
-                        league = e.optString("strLeague")
+                        league = e.optString("strLeague"),
+                        gf = e.optInt("intGoalsFor"),
+                        ga = e.optInt("intGoalsAgainst"),
+                        gd = e.optInt("intGoalDiff")
                     )
                 )
             }
@@ -1304,7 +1339,10 @@ data class EspnStanding(
     val drawn: Int,
     val lost: Int,
     val points: Int,
-    val league: String
+    val league: String,
+    val gf: Int = 0,
+    val ga: Int = 0,
+    val gd: Int = 0
 )
 
 data class EspnMatch(

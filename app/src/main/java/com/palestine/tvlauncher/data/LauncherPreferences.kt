@@ -132,6 +132,8 @@ data class LauncherConfig(
     val wallpaperIndex: Int = 0,
     val wallpaperIntervalMinutes: Int = 5,
     val customWallpaperUri: String = "",
+    // مصدر الخلفية: 0 = الافتراضية (nature)، 1 = مكتبة الخلفيات المختارة (٢١٩ خلفية)
+    val wallpaperSource: Int = 0,
     val cardBgOpacity: Float = 0.72f,
     val dockBgOpacity: Float = 0.55f,
     val tickerBgOpacity: Float = 0.65f,
@@ -300,6 +302,7 @@ class LauncherPreferences(private val context: Context) {
         val LAST_AYAH_NUMBER = intPreferencesKey("last_ayah_number")
         val WALLPAPER_IDX = intPreferencesKey("wallpaper_idx")
         val WALLPAPER_INTERVAL = intPreferencesKey("wallpaper_interval")
+        val WALLPAPER_SOURCE = intPreferencesKey("wallpaper_source")
         val CUSTOM_WALLPAPER_URI = stringPreferencesKey("custom_wallpaper_uri")
         val CARD_OPACITY = floatPreferencesKey("card_opacity")
         val DOCK_OPACITY = floatPreferencesKey("dock_opacity")
@@ -447,6 +450,7 @@ class LauncherPreferences(private val context: Context) {
             lastAyahNumber = p[LAST_AYAH_NUMBER] ?: 1,
             wallpaperIndex = p[WALLPAPER_IDX] ?: 0,
             wallpaperIntervalMinutes = p[WALLPAPER_INTERVAL] ?: 5,
+            wallpaperSource = p[WALLPAPER_SOURCE] ?: 0,
             customWallpaperUri = p[CUSTOM_WALLPAPER_URI] ?: "",
             cardBgOpacity = p[CARD_OPACITY] ?: 0.72f,
             dockBgOpacity = p[DOCK_OPACITY] ?: 0.55f,

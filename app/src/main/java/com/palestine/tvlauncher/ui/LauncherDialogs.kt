@@ -399,6 +399,7 @@ fun SectionContentView(
                 ) }
                 "المظهر والخلفيات" -> {
                     item { WallpapersSection(config = config, prefs = prefs, scope = scope, onPickDeviceImage = onPickDeviceImage) }
+                    item { CuratedWallpapersSection(config = config, prefs = prefs, scope = scope, context = context) }
                     item { LiveWallpaperLibrarySection(config = config, prefs = prefs, scope = scope, context = context) }
                     item { AnimatedWallpapersSection(config = config, prefs = prefs, scope = scope) }
                 }
@@ -597,6 +598,88 @@ fun WallpapersSection(
             items(intervals) { (mins, label) ->
                 SettingOptionPill(label, config.wallpaperIntervalMinutes == mins) {
                     scope.launch { prefs.updateConfig { it[LauncherPreferences.WALLPAPER_INTERVAL] = mins } }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun CuratedWallpapersSection(
+    config: LauncherConfig,
+    prefs: LauncherPreferences,
+    scope: kotlinx.coroutines.CoroutineScope,
+    context: Context
+) {
+    var curatedCount by remember { mutableStateOf(0) }
+    LaunchedEffect(Unit) {
+        curatedCount = LiveRepository.loadCuratedWallpapers(context).size
+    }
+    SettingsCategoryBox("مكتبة الخلفيات المختارة (٢١٩ خلفية)") {
+        Text(
+            "مصدر الخلفية — اختر المكتبة المختارة أو الافتراضية:",
+            color = Color(0xFFCBD5E1),
+            fontSize = 13.sp
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SettingOptionPill("مكتبة الخلفيات المختارة (٢١٩ خلفية)", config.wallpaperSource == 1) {
+                scope.launch {
+                    prefs.updateConfig {
+                        it[LauncherPreferences.CUSTOM_WALLPAPER_URI] = ""
+                        it[LauncherPreferences.WALLPAPER_SOURCE] = 1
+                        it[LauncherPreferences.WALLPAPER_IDX] = 0
+                    }
+                }
+            }
+            SettingOptionPill("الخلفيات الافتراضية", config.wallpaperSource == 0) {
+                scope.launch {
+                    prefs.updateConfig {
+                        it[LauncherPreferences.CUSTOM_WALLPAPER_URI] = ""
+                        it[LauncherPreferences.WALLPAPER_SOURCE] = 0
+                        it[LauncherPreferences.WALLPAPER_IDX] = 0
+                    }
+                }
+            }
+        }
+        if (config.wallpaperSource == 1) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SettingOptionPill("تغيير الخلفية الآن", false) {
+                    scope.launch {
+                        val size = if (curatedCount > 0) curatedCount else LiveRepository.loadCuratedWallpapers(context).size
+                        if (size > 0) {
+                            val next = (config.wallpaperIndex + 1) % size
+                            prefs.updateConfig {
+                                it[LauncherPreferences.CUSTOM_WALLPAPER_URI] = ""
+                                it[LauncherPreferences.WALLPAPER_IDX] = next
+                            }
+                        }
+                    }
+                }
+            }
+            Text("اختر خلفية مباشرة (٢١٩ خلفية):", color = Color(0xFFCBD5E1), fontSize = 13.sp)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(curatedCount) { idx ->
+                    SettingOptionPill(
+                        PalestineData.toArabicDigits((idx + 1).toString()),
+                        config.customWallpaperUri.isEmpty() && config.wallpaperIndex == idx,
+                        onClick = {
+                            scope.launch {
+                                prefs.updateConfig {
+                                    it[LauncherPreferences.CUSTOM_WALLPAPER_URI] = ""
+                                    it[LauncherPreferences.WALLPAPER_IDX] = idx
+                                }
+                            }
+                        }
+                    )
+                }
+            }
+            Text("مدة التقليب التلقائي:", color = Color(0xFFCBD5E1), fontSize = 13.sp)
+            val curatedIntervals = listOf(0 to "إيقاف", 1 to "كل ١ دقيقة", 5 to "كل ٥ دقائق", 15 to "كل ١٥ دقيقة", 30 to "كل ٣٠ دقيقة")
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(curatedIntervals) { (mins, label) ->
+                    SettingOptionPill(label, config.wallpaperIntervalMinutes == mins) {
+                        scope.launch { prefs.updateConfig { it[LauncherPreferences.WALLPAPER_INTERVAL] = mins } }
+                    }
                 }
             }
         }
