@@ -54,6 +54,7 @@ import com.palestine.tvlauncher.data.liveWallpapers
 import com.palestine.tvlauncher.data.FamilyReminder
 import com.palestine.tvlauncher.data.LauncherConfig
 import com.palestine.tvlauncher.data.LauncherPreferences
+import com.palestine.tvlauncher.data.customNewsFromRaw
 import com.palestine.tvlauncher.data.PalestinianCity
 import com.palestine.tvlauncher.data.TabItem
 import com.palestine.tvlauncher.data.cardTabs

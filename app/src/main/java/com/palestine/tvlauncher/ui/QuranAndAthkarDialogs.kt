@@ -787,7 +787,7 @@ fun AthkarPanel(modifier: Modifier = Modifier) {
             }
             Spacer(Modifier.height(12.dp))
             LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                items(tabs.getOrElse(selectedTab) { emptyList() }) { item ->
+                items(tabs.getOrNull(selectedTab)?.second ?: emptyList()) { item ->
                     AthkarRow(item)
                 }
             }

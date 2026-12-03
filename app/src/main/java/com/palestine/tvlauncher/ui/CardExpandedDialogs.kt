@@ -408,7 +408,7 @@ private fun ExTable(
     rows: List<List<String>>,
     weights: List<Float>,
     nameIndex: Int = -1,
-    rowColors: List<List<Color>?> = emptyList(),
+    rowColors: List<List<Color?>?> = emptyList(),
     highlightRows: List<Boolean> = emptyList(),
     boldLastIndex: Int = -1
 ) {

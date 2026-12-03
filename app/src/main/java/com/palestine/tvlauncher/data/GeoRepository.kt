@@ -3,7 +3,7 @@ package com.palestine.tvlauncher.data
 import android.content.Context
 
 /**
- * قاعدة بيانات الدول والمدن العربية المستخرجة من assets/geo/ (countries.tsv + cities/*.tsv).
+ * قاعدة بيانات الدول والمدن العربية المستخرجة من assets/geo/ (countries.tsv + cities).
  * تُستخدم للبحث عن المدن والقرى وربطها بالإحداثيات والمنطقة الزمنية.
  */
 object GeoRepository {
