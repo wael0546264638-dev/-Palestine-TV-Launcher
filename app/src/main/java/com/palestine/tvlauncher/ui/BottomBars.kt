@@ -135,7 +135,8 @@ fun BottomTickerBar(
     cryptoPrices: List<Triple<String, String, String>> = emptyList(),
     mode: Int = 0,
     newsTitles: List<String> = emptyList(),
-    hadithText: String = ""
+    hadithText: String = "",
+    dominantColor: Color = Color(0xFF161C2A)
 ) {
     // الوضع المخفي (5): لا يُعرض الشريط السفلي
     if (mode == 5) return
@@ -233,23 +234,44 @@ fun BottomTickerBar(
         buildAnnotatedString { repeat(24) { append(segmentText) } }
     }
 
+    // خلفية داكنة متكيفة مع لون الخلفية السائد (مزيج داكن شبه شفاف) — بلا لون أزرق ثابت
+    val adaptiveBg = remember(dominantColor) {
+        Color(
+            (dominantColor.red * 0.5f).coerceIn(0f, 1f),
+            (dominantColor.green * 0.5f).coerceIn(0f, 1f),
+            (dominantColor.blue * 0.5f).coerceIn(0f, 1f),
+            0.60f
+        )
+    }
+
     // الحركة معزولة في مكوّن مستقل صغير حتى لا يُعاد رسم الشاشة الرئيسية كل إطار
-    ForexTickerStrip(repeatedText = repeatedText, segmentWidthPx = segmentWidthPx, barFontSize = barFontSize)
+    ForexTickerStrip(
+        repeatedText = repeatedText,
+        segmentWidthPx = segmentWidthPx,
+        barFontSize = barFontSize,
+        backgroundColor = adaptiveBg
+    )
 }
 
 // شريط الفوركس المتحرك — مكوّن مستقل يحوي الأنيميشن فقط (تصميم SaudiTV الحرفي)
+// الحركة من اليسار إلى اليمين (العناصر تتحرك يميناً) بسرعة 35dp/ثانية في حلقة دائرية مستمرة.
 @Composable
-private fun ForexTickerStrip(repeatedText: AnnotatedString, segmentWidthPx: Int, barFontSize: TextUnit) {
-    // سرعة أبطأ وأهدأ من SaudiTV (55px/s): 30.dp في الثانية في حلقة دائرية مستمرة بلا اختفاء
+private fun ForexTickerStrip(
+    repeatedText: AnnotatedString,
+    segmentWidthPx: Int,
+    barFontSize: TextUnit,
+    backgroundColor: Color
+) {
     val density = LocalDensity.current
-    val speedPxPerMs = remember(density) { with(density) { 30.dp.toPx() } / 1000f }
+    val speedPxPerMs = remember(density) { with(density) { 35.dp.toPx() } / 1000f }
     val durationMs = remember(segmentWidthPx, speedPxPerMs) {
         if (segmentWidthPx <= 0 || speedPxPerMs <= 0f) 1 else (segmentWidthPx / speedPxPerMs).toInt().coerceAtLeast(1)
     }
     val transition = rememberInfiniteTransition(label = "tickerScroll")
+    // من -segmentWidth إلى 0: العناصر تتحرك من اليسار إلى اليمين
     val scrollPx by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = segmentWidthPx.toFloat().coerceAtLeast(1f),
+        initialValue = segmentWidthPx.toFloat().coerceAtLeast(1f),
+        targetValue = 0f,
         animationSpec = infiniteRepeatable(
             animation = tween(durationMillis = durationMs, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
@@ -260,7 +282,7 @@ private fun ForexTickerStrip(repeatedText: AnnotatedString, segmentWidthPx: Int,
     // شريط مسطّح بعرض كامل مطابق لـ .tape في SaudiTV (بلا حواف زرقاء قديمة)
     Surface(
         modifier = Modifier.fillMaxWidth().height(52.dp),
-        color = Color(0x99161C2A)
+        color = backgroundColor
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             // حد علوي رفيع rgba(157,184,242,.16)

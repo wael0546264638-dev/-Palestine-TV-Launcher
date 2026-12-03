@@ -180,7 +180,8 @@ private fun TvAppTile(
                 .size(tileW, tileH)
                 .graphicsLayer {
                     if (isFocused && glowAlpha > 0f) {
-                        shadowElevation = 22.dp.toPx() * glowAlpha
+                        // ظل أخف على معالج التلفاز لتقليل تكلفة الرسم أثناء التنقل
+                        shadowElevation = 14.dp.toPx() * glowAlpha
                         spotShadowColor = effectiveGlowColor
                         ambientShadowColor = effectiveGlowColor
                     }

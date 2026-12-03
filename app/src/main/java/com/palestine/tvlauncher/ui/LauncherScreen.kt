@@ -406,6 +406,12 @@ val mediaPlayer = remember { MediaPlayer() }
     // مصادر الصور (مستخرجة من SaudiTV) — تُحمَّل مرة واحدة وتُطبّق على الشاشة الرئيسية وشاشة التوقف
     var curatedWallpapers by remember { mutableStateOf<List<String>>(emptyList()) }
     LaunchedEffect(config.imageSources) {
+        // تحميل الصور المرفقة محلياً فوراً حتى لا تختفي/تتوقف عند اختيار المصادر
+        val effective = if (config.imageSources.isEmpty()) setOf("curated") else config.imageSources
+        if ("curated" in effective) {
+            curatedWallpapers = LiveRepository.loadCuratedWallpapers(context)
+        }
+        // ثم دمجها مع مصادر الشبكة المختارة (Bing/ويكيميديا/لوحات) جميعها معاً
         curatedWallpapers = LiveRepository.fetchWallpapersForSources(context, config.imageSources)
     }
 
@@ -956,7 +962,8 @@ val mediaPlayer = remember { MediaPlayer() }
                             cryptoPrices = cryptoPrices,
                             mode = config.bottomBarMode,
                             newsTitles = bottomNewsTitles,
-                            hadithText = bottomHadithText
+                            hadithText = bottomHadithText,
+                            dominantColor = wallpaperDominant
                         )
                     }
                 }

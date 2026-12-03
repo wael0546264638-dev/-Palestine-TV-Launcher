@@ -670,6 +670,32 @@ fun CardTransparencySection(
             item { SettingOptionPill("إعدادات الجهاز", config.showTopDeviceSettings) { scope.launch { prefs.updateConfig { it[LauncherPreferences.SHOW_TOP_DEVICE_SETTINGS] = !config.showTopDeviceSettings } } } }
             item { SettingOptionPill("VPN", config.showTopVpn) { scope.launch { prefs.updateConfig { it[LauncherPreferences.SHOW_VPN] = !config.showTopVpn } } } }
         }
+        Spacer(modifier = Modifier.height(12.dp))
+        // منزلق التحكم بحجم الأزرار العلوية
+        var topScale by remember(config.topBarButtonScale) { mutableFloatStateOf(config.topBarButtonScale) }
+        Text(
+            "حجم الأزرار العلوية: " + PalestineData.toArabicDigits("${(topScale * 100).toInt()}%"),
+            color = Color.White,
+            fontSize = 14.sp
+        )
+        Slider(
+            value = topScale,
+            onValueChange = { topScale = it },
+            onValueChangeFinished = {
+                scope.launch { prefs.updateConfig { it[LauncherPreferences.TOP_BAR_BUTTON_SCALE] = topScale } }
+            },
+            valueRange = 0.8f..1.4f
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Text("شكل الأزرار العلوية:", color = Color.White, fontSize = 14.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SettingOptionPill("بيضاوي", config.topBarButtonShape == 0) {
+                scope.launch { prefs.updateConfig { it[LauncherPreferences.TOP_BAR_BUTTON_SHAPE] = 0 } }
+            }
+            SettingOptionPill("دائري يتمدد عند التركيز", config.topBarButtonShape == 1) {
+                scope.launch { prefs.updateConfig { it[LauncherPreferences.TOP_BAR_BUTTON_SHAPE] = 1 } }
+            }
+        }
     }
 }
 

@@ -9,6 +9,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import com.palestine.tvlauncher.data.PrayerMath
@@ -159,13 +160,22 @@ object LiveRepository {
     fun imageSourceTitle(id: String): String = IMAGE_SOURCES.firstOrNull { it.id == id }?.title ?: id
 
     // تجميع روابط الصور من المصادر المختارة (فارغ = الافتراضية: صورنا المرفقة)
+    // الصور المرفقة (curated) تُقرأ محلياً فوراً وتُدمج مع مصادر الشبكة، ولا يؤخر فشل الشبكة ظهورها.
     suspend fun fetchWallpapersForSources(context: Context, sources: Set<String>): List<String> = withContext(Dispatchers.IO) {
         val result = mutableListOf<String>()
         val effective = if (sources.isEmpty()) setOf("curated") else sources
+        // 1) الصور المرفقة أولاً (محلياً، سريع، لا يفشل)
         if ("curated" in effective) result += loadCuratedWallpapers(context)
-        if ("bing" in effective) appendBingWallpapers(result)
-        if ("wikimedia" in effective) appendCommonsCategory("Category:Nature_photographs", result)
-        if ("art" in effective) appendCommonsCategory("Category:Paintings", result)
+        // 2) مصادر الشبكة — كل مصدر مستقل بحد زمني حتى لا يجمّد الشريط أو يؤخّر الصور المرفقة
+        if ("bing" in effective) {
+            runCatching { withTimeoutOrNull(12_000L) { appendBingWallpapers(result) } }
+        }
+        if ("wikimedia" in effective) {
+            runCatching { withTimeoutOrNull(12_000L) { appendCommonsCategory("Category:Nature_photographs", result) } }
+        }
+        if ("art" in effective) {
+            runCatching { withTimeoutOrNull(12_000L) { appendCommonsCategory("Category:Paintings", result) } }
+        }
         // "device" (صوري) يُ handled عبر customWallpaperUri في الواجهة
         val distinct = result.distinct()
         if (distinct.isNotEmpty()) {

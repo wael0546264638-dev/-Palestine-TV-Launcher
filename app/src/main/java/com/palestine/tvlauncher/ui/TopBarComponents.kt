@@ -1,7 +1,12 @@
 package com.palestine.tvlauncher.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -78,11 +83,11 @@ fun TopControlBar(
                     modifier = Modifier
                         .fillMaxWidth()
                         .then(if (headerFocusRequester != null) Modifier.focusRequester(headerFocusRequester) else Modifier),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (updateInfo?.hasUpdate == true) {
@@ -93,13 +98,15 @@ fun TopControlBar(
                                 isHighlighted = true,
                                 onClick = onTriggerUpdate,
                                 headerOpacity = headerOpacity,
-                                headerFontScale = headerFontScale
+                                headerFontScale = headerFontScale,
+                                sizeScale = config.topBarButtonScale,
+                                shape = config.topBarButtonShape
                             )
                         }
                     }
 
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -111,7 +118,9 @@ fun TopControlBar(
                                 onClick = onOpenSettings,
                                 headerOpacity = headerOpacity,
                                 headerFontScale = headerFontScale,
-                                focusRequester = settingsFocusRequester
+                                focusRequester = settingsFocusRequester,
+                                sizeScale = config.topBarButtonScale,
+                                shape = config.topBarButtonShape
                             )
                         }
                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -123,7 +132,9 @@ fun TopControlBar(
                                 onClick = onOpenApps,
                                 headerOpacity = headerOpacity,
                                 headerFontScale = headerFontScale,
-                                focusRequester = appsFocusRequester
+                                focusRequester = appsFocusRequester,
+                                sizeScale = config.topBarButtonScale,
+                                shape = config.topBarButtonShape
                             )
                         }
                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -135,7 +146,9 @@ fun TopControlBar(
                                 onClick = onToggleTools,
                                 headerOpacity = headerOpacity,
                                 headerFontScale = headerFontScale,
-                                focusRequester = toolsFocusRequester
+                                focusRequester = toolsFocusRequester,
+                                sizeScale = config.topBarButtonScale,
+                                shape = config.topBarButtonShape
                             )
                         }
                     }
@@ -160,15 +173,23 @@ fun ToolsMenuButton(
     onClick: () -> Unit,
     headerOpacity: Float = 0.55f,
     headerFontScale: Float = 1.0f,
-    focusRequester: FocusRequester? = null
+    focusRequester: FocusRequester? = null,
+    sizeScale: Float = 1.0f,
+    shape: Int = 0
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
+    val highlighted = isFocused || isFocusedOverride
     val scale by animateFloatAsState(
-        targetValue = if (isFocused || isFocusedOverride) 1.04f else 1f,
+        targetValue = if (highlighted) 1.04f else 1f,
         animationSpec = tween(70),
         label = "tool_menu_scale"
     )
+    // دائري (1): يظهر النص فقط عند التركيز ويتمدد بنعومة؛ بيضاوي (0): نص ثابت
+    val expanded = shape == 0 || highlighted
+    val iconSize = 17.dp * sizeScale
+    val hPad = 11.dp * sizeScale
+    val vPad = 7.dp * sizeScale
 
     Surface(
         modifier = Modifier
@@ -177,29 +198,37 @@ fun ToolsMenuButton(
             .focusRequester(focusRequester ?: remember { FocusRequester() })
             .clickable(interactionSource = interactionSource, indication = null, onClick = onClick),
         shape = CircleShape,
-        color = if (isFocused || isFocusedOverride) activeColor else Color.Black.copy(alpha = headerOpacity),
+        color = if (highlighted) activeColor else Color.Black.copy(alpha = headerOpacity),
         border = BorderStroke(
-            width = if (isFocused || isFocusedOverride) 3.dp else 1.dp,
-            color = if (isFocused || isFocusedOverride) Color(0xFFFACC15) else activeColor.copy(alpha = 0.5f)
+            width = if (highlighted) 3.dp else 1.dp,
+            color = if (highlighted) Color(0xFFFACC15) else activeColor.copy(alpha = 0.5f)
         )
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = hPad, vertical = vPad),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = if (isFocused || isFocusedOverride) Color.Black else activeColor,
-                modifier = Modifier.size(18.dp)
+                tint = if (highlighted) Color.Black else activeColor,
+                modifier = Modifier.size(iconSize)
             )
-            Text(
-                text = label,
-                color = if (isFocused || isFocusedOverride) Color.Black else Color.White,
-                fontSize = (13.sp * headerFontScale),
-                fontWeight = if (isFocused || isFocusedOverride) FontWeight.Bold else FontWeight.Medium
-            )
+            AnimatedVisibility(
+                visible = expanded,
+                enter = expandHorizontally(animationSpec = tween(160)) + fadeIn(),
+                exit = shrinkHorizontally(animationSpec = tween(140)) + fadeOut()
+            ) {
+                Text(
+                    text = label,
+                    color = if (highlighted) Color.Black else Color.White,
+                    fontSize = (12.5.sp * sizeScale * headerFontScale),
+                    fontWeight = if (highlighted) FontWeight.Bold else FontWeight.Medium,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
         }
     }
 }
@@ -240,7 +269,9 @@ fun ToolsDropdownMenu(
                 onClick = { onOpenWifi(); onDismiss() },
                 headerOpacity = headerOpacity,
                 headerFontScale = headerFontScale,
-                focusRequester = wifiFocusRequester
+                focusRequester = wifiFocusRequester,
+                sizeScale = config.topBarButtonScale,
+                shape = config.topBarButtonShape
             )
         }
         if (config.showTopQuranBook) {
@@ -252,7 +283,9 @@ fun ToolsDropdownMenu(
                 onClick = { onOpenQuranBook(); onDismiss() },
                 headerOpacity = headerOpacity,
                 headerFontScale = headerFontScale,
-                focusRequester = bookFocusRequester
+                focusRequester = bookFocusRequester,
+                sizeScale = config.topBarButtonScale,
+                shape = config.topBarButtonShape
             )
         }
         if (config.showTopQuranRadio) {
@@ -264,7 +297,9 @@ fun ToolsDropdownMenu(
                 onClick = { onToggleQuran() },
                 headerOpacity = headerOpacity,
                 headerFontScale = headerFontScale,
-                focusRequester = quranFocusRequester
+                focusRequester = quranFocusRequester,
+                sizeScale = config.topBarButtonScale,
+                shape = config.topBarButtonShape
             )
         }
         if (config.showTopScreensaver) {
@@ -276,7 +311,9 @@ fun ToolsDropdownMenu(
                 onClick = { onOpenScreensaver(); onDismiss() },
                 headerOpacity = headerOpacity,
                 headerFontScale = headerFontScale,
-                focusRequester = screensaverFocusRequester
+                focusRequester = screensaverFocusRequester,
+                sizeScale = config.topBarButtonScale,
+                shape = config.topBarButtonShape
             )
         }
         if (config.showTopDeviceSettings) {
@@ -288,7 +325,9 @@ fun ToolsDropdownMenu(
                 onClick = { onOpenDeviceSettings(); onDismiss() },
                 headerOpacity = headerOpacity,
                 headerFontScale = headerFontScale,
-                focusRequester = deviceSettingsFocusRequester
+                focusRequester = deviceSettingsFocusRequester,
+                sizeScale = config.topBarButtonScale,
+                shape = config.topBarButtonShape
             )
         }
         if (config.showTopHadith) {
@@ -300,7 +339,9 @@ fun ToolsDropdownMenu(
                 onClick = { onOpenHadith(); onDismiss() },
                 headerOpacity = headerOpacity,
                 headerFontScale = headerFontScale,
-                focusRequester = hadithFocusRequester
+                focusRequester = hadithFocusRequester,
+                sizeScale = config.topBarButtonScale,
+                shape = config.topBarButtonShape
             )
         }
     }
@@ -315,7 +356,9 @@ fun TopPillButton(
     onClick: () -> Unit,
     headerOpacity: Float = 0.55f,
     headerFontScale: Float = 1.0f,
-    focusRequester: FocusRequester? = null
+    focusRequester: FocusRequester? = null,
+    sizeScale: Float = 1.0f,
+    shape: Int = 0
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
@@ -324,6 +367,11 @@ fun TopPillButton(
         animationSpec = tween(70),
         label = "pill_scale"
     )
+    // دائري (1): يظهر النص فقط عند التركيز ويتمدد بنعومة؛ بيضاوي (0): نص ثابت
+    val expanded = shape == 0 || isFocused
+    val iconSize = 17.dp * sizeScale
+    val hPad = 12.dp * sizeScale
+    val vPad = 7.dp * sizeScale
 
     val bgColor = when {
         isFocused -> Color.White
@@ -350,22 +398,30 @@ fun TopPillButton(
         )
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = hPad, vertical = vPad),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
                 tint = if (isFocused) Color(0xFF0F172A) else activeColor,
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size(iconSize)
             )
-            Text(
-                text = label,
-                color = if (isFocused) Color(0xFF0F172A) else Color.White,
-                fontSize = (13.sp * headerFontScale),
-                fontWeight = if (isFocused || isHighlighted) FontWeight.Bold else FontWeight.Medium
-            )
+            AnimatedVisibility(
+                visible = expanded,
+                enter = expandHorizontally(animationSpec = tween(160)) + fadeIn(),
+                exit = shrinkHorizontally(animationSpec = tween(140)) + fadeOut()
+            ) {
+                Text(
+                    text = label,
+                    color = if (isFocused) Color(0xFF0F172A) else Color.White,
+                    fontSize = (12.5.sp * sizeScale * headerFontScale),
+                    fontWeight = if (isFocused || isHighlighted) FontWeight.Bold else FontWeight.Medium,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
         }
     }
 }

@@ -246,10 +246,8 @@ fun FullQuranDialog(context: Context, onDismiss: () -> Unit) {
         localQuran = withContext(Dispatchers.IO) { loadQuranLocalData(context) }
     }
 
-    val quranFontFamily = remember(context) {
-        runCatching { FontFamily(Typeface.createFromAsset(context.assets, "fonts/AmiriQuran-Regular.ttf")) }
-            .getOrNull()
-    }
+    // خط المصحف العثماني (AmiriQuran) من الذاكرة المؤقتة — يُقرأ مرة واحدة لا أثناء الرسم
+    val quranFontFamily = AppFontCache.amiriQuran
 
     LaunchedEffect(selectedSurah, selectedAyah) {
         prefs.edit().putInt("last_surah", selectedSurah).putInt("last_ayah", selectedAyah).apply()
@@ -761,6 +759,8 @@ private fun saveHadithFavorites(context: Context, ids: Set<Int>) {
 fun HadithDialog(config: LauncherConfig, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    // خط الحديث (Noto Naskh) من الذاكرة المؤقتة
+    val hadithFont = AppFontCache.notoNaskh
 
     var all by remember { mutableStateOf<List<HadithEx>>(emptyList()) }
     var favorites by remember { mutableStateOf<Set<Int>>(emptySet()) }
@@ -942,6 +942,7 @@ fun HadithDialog(config: LauncherConfig, onDismiss: () -> Unit) {
                                                 color = svText,
                                                 fontSize = 24.sp,
                                                 lineHeight = 44.sp,
+                                                fontFamily = hadithFont,
                                                 modifier = Modifier.fillMaxWidth().padding(20.dp),
                                                 textAlign = TextAlign.Right
                                             )
@@ -966,6 +967,7 @@ fun HadithDialog(config: LauncherConfig, onDismiss: () -> Unit) {
                                                 color = svText,
                                                 fontSize = 19.sp,
                                                 lineHeight = 34.sp,
+                                                fontFamily = hadithFont,
                                                 modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
                                                 textAlign = TextAlign.Right
                                             )
@@ -1093,13 +1095,13 @@ fun AthkarPanel(modifier: Modifier = Modifier) {
     LaunchedEffect(Unit) { items = withContext(Dispatchers.IO) { loadMorningAthkar(context) } }
 
     var index by remember { mutableIntStateOf(0) }
-    var remaining by remember { mutableIntStateOf(0) }
+    var done by remember { mutableIntStateOf(0) }
     val enterDownAt = remember { mutableStateOf(0L) }
     val rootFocus = remember { FocusRequester() }
 
-    // تهيئة العداد عند تغيّر الذكر
+    // تهيئة العداد عند تغيّر الذكر: يبدأ فارغاً (0) ويمتلئ مع كل ضغطة OK
     LaunchedEffect(index, items) {
-        remaining = items.getOrNull(index)?.count ?: 0
+        done = 0
     }
 
     LaunchedEffect(Unit) { runCatching { rootFocus.requestFocus() } }
@@ -1127,7 +1129,8 @@ fun AthkarPanel(modifier: Modifier = Modifier) {
                                 KeyEventType.KeyUp -> {
                                     val elapsed = System.currentTimeMillis() - enterDownAt.value
                                     if (elapsed >= 700L) { go(1) } else {
-                                        if (remaining > 0) remaining -= 1
+                                        val max = current?.count ?: 0
+                                        if (done < max) done += 1
                                     }
                                     true
                                 }
@@ -1169,6 +1172,7 @@ fun AthkarPanel(modifier: Modifier = Modifier) {
                             color = svText,
                             fontSize = 30.sp,
                             lineHeight = 52.sp,
+                            fontFamily = AppFontCache.notoNaskh,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp)
                         )
@@ -1183,12 +1187,13 @@ fun AthkarPanel(modifier: Modifier = Modifier) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         repeat(current.count) { i ->
+                            val filled = i < done
                             Box(
                                 modifier = Modifier
                                     .padding(horizontal = 3.dp)
-                                    .size(if (i < remaining) 12.dp else 9.dp)
+                                    .size(if (filled) 12.dp else 9.dp)
                                     .background(
-                                        if (i < remaining) svGold else svBorder,
+                                        if (filled) svGold else svBorder,
                                         CircleShape
                                     )
                             )
@@ -1196,8 +1201,8 @@ fun AthkarPanel(modifier: Modifier = Modifier) {
                     }
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        arDigits(remaining) + " من " + arDigits(current.count),
-                        color = if (remaining == 0) svGood else svGold,
+                        arDigits(done) + " من " + arDigits(current.count),
+                        color = if (done >= current.count && current.count > 0) svGood else svGold,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.fillMaxWidth(),

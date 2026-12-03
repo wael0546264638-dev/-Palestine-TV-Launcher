@@ -237,6 +237,9 @@ data class LauncherConfig(
     val swapTopBottomBars: Boolean = false,
     // إظهار/إخفاء زر إعدادات الجهاز في قائمة الأزرار العلوية
     val showTopDeviceSettings: Boolean = true,
+    // حجم الأزرار العلوية (1.0 = افتراضي) وشكلها (0 = بيضاوي، 1 = دائري يتمدد عند التركيز)
+    val topBarButtonScale: Float = 1.0f,
+    val topBarButtonShape: Int = 0,
     // مصادر الصور المختارة (فارغ = الافتراضية) تنطبق على الشاشة الرئيسية وشاشة التوقف
     val imageSources: Set<String> = emptySet(),
 
@@ -410,6 +413,8 @@ class LauncherPreferences(private val context: Context) {
         val BOTTOM_BAR_MODE = intPreferencesKey("bottom_bar_mode")
         val SWAP_TOP_BOTTOM_BARS = booleanPreferencesKey("swap_top_bottom_bars")
         val SHOW_TOP_DEVICE_SETTINGS = booleanPreferencesKey("show_top_device_settings")
+        val TOP_BAR_BUTTON_SCALE = floatPreferencesKey("top_bar_button_scale")
+        val TOP_BAR_BUTTON_SHAPE = intPreferencesKey("top_bar_button_shape")
         val IMAGE_SOURCES = stringSetPreferencesKey("image_sources")
         val CUSTOM_EVENTS_RAW = stringPreferencesKey("custom_events_raw")
         val BIRTHDAYS_RAW = stringPreferencesKey("birthdays_raw")
@@ -554,6 +559,8 @@ class LauncherPreferences(private val context: Context) {
             bottomBarMode = p[BOTTOM_BAR_MODE] ?: 0,
             swapTopBottomBars = p[SWAP_TOP_BOTTOM_BARS] ?: false,
             showTopDeviceSettings = p[SHOW_TOP_DEVICE_SETTINGS] ?: true,
+            topBarButtonScale = p[TOP_BAR_BUTTON_SCALE] ?: 1.0f,
+            topBarButtonShape = p[TOP_BAR_BUTTON_SHAPE] ?: 0,
             imageSources = p[IMAGE_SOURCES] ?: emptySet(),
             customEvents = customEventsFromRaw(p[CUSTOM_EVENTS_RAW]),
             birthdays = birthdaysFromRaw(p[BIRTHDAYS_RAW]),
