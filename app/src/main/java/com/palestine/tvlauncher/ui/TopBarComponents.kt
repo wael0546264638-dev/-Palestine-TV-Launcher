@@ -70,6 +70,8 @@ fun TopControlBar(
     toolsMenuContent: (@Composable () -> Unit)? = null
 ) {
     val context = LocalContext.current
+    // نُجبر المقياس على النطاق المصغّر الآمن حتى لا يسبب تداخل الأزرار عند القيم القديمة الكبيرة
+    val btnScale = config.topBarButtonScale.coerceIn(0.70f, 1.00f)
     Box(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 26.dp),
         contentAlignment = Alignment.TopCenter
@@ -83,11 +85,11 @@ fun TopControlBar(
                     modifier = Modifier
                         .fillMaxWidth()
                         .then(if (headerFocusRequester != null) Modifier.focusRequester(headerFocusRequester) else Modifier),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (updateInfo?.hasUpdate == true) {
@@ -99,14 +101,14 @@ fun TopControlBar(
                                 onClick = onTriggerUpdate,
                                 headerOpacity = headerOpacity,
                                 headerFontScale = headerFontScale,
-                                sizeScale = config.topBarButtonScale,
+                                sizeScale = btnScale,
                                 shape = config.topBarButtonShape
                             )
                         }
                     }
 
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -119,7 +121,7 @@ fun TopControlBar(
                                 headerOpacity = headerOpacity,
                                 headerFontScale = headerFontScale,
                                 focusRequester = settingsFocusRequester,
-                                sizeScale = config.topBarButtonScale,
+                                sizeScale = btnScale,
                                 shape = config.topBarButtonShape
                             )
                         }
@@ -133,7 +135,7 @@ fun TopControlBar(
                                 headerOpacity = headerOpacity,
                                 headerFontScale = headerFontScale,
                                 focusRequester = appsFocusRequester,
-                                sizeScale = config.topBarButtonScale,
+                                sizeScale = btnScale,
                                 shape = config.topBarButtonShape
                             )
                         }
@@ -147,7 +149,7 @@ fun TopControlBar(
                                 headerOpacity = headerOpacity,
                                 headerFontScale = headerFontScale,
                                 focusRequester = toolsFocusRequester,
-                                sizeScale = config.topBarButtonScale,
+                                sizeScale = btnScale,
                                 shape = config.topBarButtonShape
                             )
                         }
@@ -187,9 +189,9 @@ fun ToolsMenuButton(
     )
     // دائري (1): يظهر النص فقط عند التركيز ويتمدد بنعومة؛ بيضاوي (0): نص ثابت
     val expanded = shape == 0 || highlighted
-    val iconSize = 17.dp * sizeScale
-    val hPad = 11.dp * sizeScale
-    val vPad = 7.dp * sizeScale
+    val iconSize = 15.dp * sizeScale
+    val hPad = 9.dp * sizeScale
+    val vPad = 6.dp * sizeScale
 
     Surface(
         modifier = Modifier
@@ -207,7 +209,7 @@ fun ToolsMenuButton(
         Row(
             modifier = Modifier.padding(horizontal = hPad, vertical = vPad),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Icon(
                 imageVector = icon,
@@ -223,7 +225,7 @@ fun ToolsMenuButton(
                 Text(
                     text = label,
                     color = if (highlighted) Color.Black else Color.White,
-                    fontSize = (12.5.sp * sizeScale * headerFontScale),
+                    fontSize = (11.5.sp * sizeScale * headerFontScale),
                     fontWeight = if (highlighted) FontWeight.Bold else FontWeight.Medium,
                     maxLines = 1,
                     softWrap = false
@@ -255,6 +257,7 @@ fun ToolsDropdownMenu(
     deviceSettingsFocusRequester: FocusRequester? = null,
     onDismiss: () -> Unit
 ) {
+    val btnScale = config.topBarButtonScale.coerceIn(0.70f, 1.00f)
     Row(
         modifier = Modifier.horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -270,7 +273,7 @@ fun ToolsDropdownMenu(
                 headerOpacity = headerOpacity,
                 headerFontScale = headerFontScale,
                 focusRequester = wifiFocusRequester,
-                sizeScale = config.topBarButtonScale,
+                sizeScale = btnScale,
                 shape = config.topBarButtonShape
             )
         }
@@ -284,7 +287,7 @@ fun ToolsDropdownMenu(
                 headerOpacity = headerOpacity,
                 headerFontScale = headerFontScale,
                 focusRequester = bookFocusRequester,
-                sizeScale = config.topBarButtonScale,
+                sizeScale = btnScale,
                 shape = config.topBarButtonShape
             )
         }
@@ -298,7 +301,7 @@ fun ToolsDropdownMenu(
                 headerOpacity = headerOpacity,
                 headerFontScale = headerFontScale,
                 focusRequester = quranFocusRequester,
-                sizeScale = config.topBarButtonScale,
+                sizeScale = btnScale,
                 shape = config.topBarButtonShape
             )
         }
@@ -312,7 +315,7 @@ fun ToolsDropdownMenu(
                 headerOpacity = headerOpacity,
                 headerFontScale = headerFontScale,
                 focusRequester = screensaverFocusRequester,
-                sizeScale = config.topBarButtonScale,
+                sizeScale = btnScale,
                 shape = config.topBarButtonShape
             )
         }
@@ -326,7 +329,7 @@ fun ToolsDropdownMenu(
                 headerOpacity = headerOpacity,
                 headerFontScale = headerFontScale,
                 focusRequester = deviceSettingsFocusRequester,
-                sizeScale = config.topBarButtonScale,
+                sizeScale = btnScale,
                 shape = config.topBarButtonShape
             )
         }
@@ -340,7 +343,7 @@ fun ToolsDropdownMenu(
                 headerOpacity = headerOpacity,
                 headerFontScale = headerFontScale,
                 focusRequester = hadithFocusRequester,
-                sizeScale = config.topBarButtonScale,
+                sizeScale = btnScale,
                 shape = config.topBarButtonShape
             )
         }
@@ -369,9 +372,9 @@ fun TopPillButton(
     )
     // دائري (1): يظهر النص فقط عند التركيز ويتمدد بنعومة؛ بيضاوي (0): نص ثابت
     val expanded = shape == 0 || isFocused
-    val iconSize = 17.dp * sizeScale
-    val hPad = 12.dp * sizeScale
-    val vPad = 7.dp * sizeScale
+    val iconSize = 15.dp * sizeScale
+    val hPad = 9.dp * sizeScale
+    val vPad = 6.dp * sizeScale
 
     val bgColor = when {
         isFocused -> Color.White
@@ -400,7 +403,7 @@ fun TopPillButton(
         Row(
             modifier = Modifier.padding(horizontal = hPad, vertical = vPad),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Icon(
                 imageVector = icon,
@@ -416,7 +419,7 @@ fun TopPillButton(
                 Text(
                     text = label,
                     color = if (isFocused) Color(0xFF0F172A) else Color.White,
-                    fontSize = (12.5.sp * sizeScale * headerFontScale),
+                    fontSize = (11.5.sp * sizeScale * headerFontScale),
                     fontWeight = if (isFocused || isHighlighted) FontWeight.Bold else FontWeight.Medium,
                     maxLines = 1,
                     softWrap = false

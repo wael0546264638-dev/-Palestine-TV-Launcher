@@ -420,10 +420,13 @@ val mediaPlayer = remember { MediaPlayer() }
         if (config.customWallpaperUri.isEmpty() && config.wallpaperIntervalMinutes > 0) {
             val totalOnline = curatedWallpapers.size
             if (totalOnline > 1) {
+                // نبدأ من الفهرس الحالي ثم نزيده محلياً في كل دورة؛ لا نقرأ config.wallpaperIndex
+                // داخل الحلقة لأنه لقطة ثابتة لا تتحدث، ما كان يعلق الصور المرفقة عند فهرس واحد.
+                var idx = config.wallpaperIndex % totalOnline
                 while (true) {
                     delay(config.wallpaperIntervalMinutes * 60_000L)
-                    val nextIdx = (config.wallpaperIndex + 1) % totalOnline
-                    prefs.updateConfig { it[LauncherPreferences.WALLPAPER_IDX] = nextIdx }
+                    idx = (idx + 1) % totalOnline
+                    prefs.updateConfig { it[LauncherPreferences.WALLPAPER_IDX] = idx }
                 }
             }
         }

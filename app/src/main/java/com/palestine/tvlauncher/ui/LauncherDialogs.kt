@@ -672,7 +672,7 @@ fun CardTransparencySection(
         }
         Spacer(modifier = Modifier.height(12.dp))
         // منزلق التحكم بحجم الأزرار العلوية
-        var topScale by remember(config.topBarButtonScale) { mutableFloatStateOf(config.topBarButtonScale) }
+        var topScale by remember(config.topBarButtonScale) { mutableFloatStateOf(config.topBarButtonScale.coerceIn(0.70f, 1.00f)) }
         Text(
             "حجم الأزرار العلوية: " + PalestineData.toArabicDigits("${(topScale * 100).toInt()}%"),
             color = Color.White,
@@ -680,11 +680,12 @@ fun CardTransparencySection(
         )
         Slider(
             value = topScale,
-            onValueChange = { topScale = it },
-            onValueChangeFinished = {
-                scope.launch { prefs.updateConfig { it[LauncherPreferences.TOP_BAR_BUTTON_SCALE] = topScale } }
+            onValueChange = {
+                topScale = it
+                // حفظ فوري أثناء التحريك ليغيّر حجم الأزرار والأيقونات فعلياً وفورياً
+                scope.launch { prefs.updateConfig { cfg -> cfg[LauncherPreferences.TOP_BAR_BUTTON_SCALE] = it } }
             },
-            valueRange = 0.8f..1.4f
+            valueRange = 0.70f..1.00f
         )
         Spacer(modifier = Modifier.height(8.dp))
         Text("شكل الأزرار العلوية:", color = Color.White, fontSize = 14.sp)
