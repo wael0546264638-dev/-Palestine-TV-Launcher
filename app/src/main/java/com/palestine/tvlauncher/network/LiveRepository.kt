@@ -447,7 +447,7 @@ object LiveRepository {
             val events = JSONObject(raw).optJSONArray("events") ?: return out
             for (i in 0 until events.length()) {
                 val ev = events.optJSONObject(i) ?: continue
-                val comp = ev.optJSONObject("competitions")?.optJSONObject(0) ?: continue
+                val comp = ev.optJSONObject("competitions")?.optJSONObject("0") ?: continue
                 val competitors = comp.optJSONArray("competitors") ?: continue
                 var home: JSONObject? = null
                 var away: JSONObject? = null
@@ -1021,7 +1021,7 @@ object LiveRepository {
         val out = JSONObject()
         out.put("rates", rates)
         out.put("prev", prev)
-        out
+        return out
     }
 
     suspend fun fetchForex(): Map<String, Pair<Double, Boolean>> = withContext(Dispatchers.IO) {
