@@ -227,7 +227,7 @@ fun ToolsDropdownMenu(
     onDismiss: () -> Unit
 ) {
     Row(
-        modifier = Modifier,
+        modifier = Modifier.horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -279,18 +279,6 @@ fun ToolsDropdownMenu(
                 focusRequester = screensaverFocusRequester
             )
         }
-        if (config.showTopHadith) {
-            ToolsMenuButton(
-                icon = Icons.Default.MenuBook,
-                label = "الحديث الشريف",
-                activeColor = Color(0xFF34D399),
-                isFocusedOverride = false,
-                onClick = { onOpenHadith(); onDismiss() },
-                headerOpacity = headerOpacity,
-                headerFontScale = headerFontScale,
-                focusRequester = hadithFocusRequester
-            )
-        }
         if (config.showTopDeviceSettings) {
             ToolsMenuButton(
                 icon = Icons.Default.Settings,
@@ -301,6 +289,18 @@ fun ToolsDropdownMenu(
                 headerOpacity = headerOpacity,
                 headerFontScale = headerFontScale,
                 focusRequester = deviceSettingsFocusRequester
+            )
+        }
+        if (config.showTopHadith) {
+            ToolsMenuButton(
+                icon = Icons.Default.MenuBook,
+                label = "الحديث الشريف",
+                activeColor = Color(0xFF34D399),
+                isFocusedOverride = false,
+                onClick = { onOpenHadith(); onDismiss() },
+                headerOpacity = headerOpacity,
+                headerFontScale = headerFontScale,
+                focusRequester = hadithFocusRequester
             )
         }
     }

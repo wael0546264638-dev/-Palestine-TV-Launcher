@@ -138,7 +138,6 @@ fun InteractiveTabsCard(
     val actualCardFocusRequester = cardFocusRequester ?: internalCardFocusRequester
     var textFieldFocused by remember { mutableStateOf(false) }
     var isCardEntered by remember { mutableStateOf(false) }
-    var progress by remember { mutableFloatStateOf(1f) }
     val tabFocusRequesters = remember { mutableMapOf<Int, FocusRequester>() }
 
     val focusBorderGold = Color(0xFFFACC15)
@@ -184,42 +183,6 @@ fun InteractiveTabsCard(
     // عند تغيير وضع التقليب من الإعدادات: صفّر الدخول فوراً ليبدأ المؤقت وشريط التقدم في نفس اللحظة
     LaunchedEffect(config.cardFlipMode) {
         isCardEntered = false
-    }
-
-    LaunchedEffect(config.cardFlipMode, config.tabAutoRotateIntervalMinutes, isCardEntered) {
-        // «يدوي فقط» (1): إيقاف مؤقت التقليب التلقائي وشريط التقدم السفلي تماماً
-        if (config.cardFlipMode == 1) {
-            progress = 0f
-            return@LaunchedEffect
-        }
-        // إيقاف المؤقت مؤقتاً فقط عند الدخول إلى البطاقة بـ OK (التفاعل اليدوي داخلها)
-        if (isCardEntered) {
-            progress = 0f
-            return@LaunchedEffect
-        }
-        // «تلقائي فقط» (0) أو «تلقائي مع توقف عند الدخول» (2) دون دخول: بدء المؤقت فوراً
-        // (الوقوف على البطاقة من الخارج لا يوقف المؤقت ولا شريط التقدم)
-        if (config.tabAutoRotateIntervalMinutes <= 0) {
-            progress = 0f
-            return@LaunchedEffect
-        }
-        while (true) {
-            progress = 1f
-            val total = config.tabAutoRotateIntervalMinutes * 60_000L
-            val start = System.currentTimeMillis()
-            while (System.currentTimeMillis() - start < total) {
-                progress = 1f - ((System.currentTimeMillis() - start).toFloat() / total.toFloat())
-                delay(100L)
-                if (isCardEntered) {
-                    progress = 0f
-                    return@LaunchedEffect
-                }
-            }
-            progress = 0f
-            if (effectiveTabs.isNotEmpty()) {
-                selectedTab = (selectedTab + 1) % effectiveTabs.size
-            }
-        }
     }
 
     // تمييز مزدوج: إطار خارجي 2dp عند الوقوف، ونمط مختلف (إطار أعرض + توهّج داخلي) عند الدخول
@@ -846,21 +809,14 @@ fun InteractiveTabsCard(
                 }
             }
 
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(3.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(accent.copy(alpha = 0.15f))
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(progress.coerceIn(0f, 1f))
-                        .height(3.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(accent)
-                )
-            }
+            // شريط التقدم معزول في مكوّن مستقل حتى لا يُعاد رسم البطاقة كل 100ms
+            CardFlipProgress(
+                accent = accent,
+                flipMode = config.cardFlipMode,
+                intervalMinutes = config.tabAutoRotateIntervalMinutes,
+                isCardEntered = isCardEntered,
+                onFlip = { if (effectiveTabs.isNotEmpty()) selectedTab = (selectedTab + 1) % effectiveTabs.size }
+            )
         }
 
         // إطار داخلي مزدوج (توهّج داخلي مميز) عند الدخول إلى البطاقة فقط
@@ -873,5 +829,64 @@ fun InteractiveTabsCard(
                     .border(1.dp, innerFrameColor, RoundedCornerShape(16.dp))
             )
         }
+    }
+}
+
+// شريط تقدم التقليب — مكوّن مستقل صغير يحوي المؤقت والأنيميشن فقط
+// حتى لا يُعاد رسم البطاقة الرئيسية كل 100ms
+@Composable
+private fun CardFlipProgress(
+    accent: Color,
+    flipMode: Int,
+    intervalMinutes: Int,
+    isCardEntered: Boolean,
+    onFlip: () -> Unit
+) {
+    var progress by remember { mutableFloatStateOf(1f) }
+    LaunchedEffect(flipMode, intervalMinutes, isCardEntered) {
+        // «يدوي فقط» (1): إيقاف المؤقت وشريط التقدم تماماً
+        if (flipMode == 1) {
+            progress = 0f
+            return@LaunchedEffect
+        }
+        // إيقاف مؤقت فقط عند الدخول إلى البطاقة بـ OK
+        if (isCardEntered) {
+            progress = 0f
+            return@LaunchedEffect
+        }
+        if (intervalMinutes <= 0) {
+            progress = 0f
+            return@LaunchedEffect
+        }
+        while (true) {
+            progress = 1f
+            val total = intervalMinutes * 60_000L
+            val start = System.currentTimeMillis()
+            while (System.currentTimeMillis() - start < total) {
+                progress = 1f - ((System.currentTimeMillis() - start).toFloat() / total.toFloat())
+                delay(100L)
+                if (isCardEntered) {
+                    progress = 0f
+                    return@LaunchedEffect
+                }
+            }
+            progress = 0f
+            onFlip()
+        }
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(3.dp)
+            .clip(RoundedCornerShape(50))
+            .background(accent.copy(alpha = 0.15f))
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(progress.coerceIn(0f, 1f))
+                .height(3.dp)
+                .clip(RoundedCornerShape(50))
+                .background(accent)
+        )
     }
 }

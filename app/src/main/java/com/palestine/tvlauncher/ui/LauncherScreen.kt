@@ -940,7 +940,14 @@ val mediaPlayer = remember { MediaPlayer() }
                 val bottomNewsTitles = remember(newsArticles) { newsArticles.map { it.title }.filter { it.isNotBlank() } }
                 val bottomHadithText = remember(config.cityTimeZone) { HadithRepository.daily(context, config.cityTimeZone)?.text ?: "" }
                 val bottomBar: @Composable () -> Unit = {
-                    if (config.showBottomTicker && config.bottomBarMode != 5) {
+                    val showForex = config.showBottomTicker && config.bottomBarMode != 5
+                    val showEvents = config.showBottomEvents && config.bottomBarEnabled
+                    // شريط المعلومات والمهام والتذكيرات أولاً، مباشرةً فوق شريط الفوركس
+                    if (showEvents) {
+                        BottomEventsBar(config = config, prayerInfo = prayerInfo)
+                        if (showForex) Spacer(modifier = Modifier.height(8.dp))
+                    }
+                    if (showForex) {
                         BottomTickerBar(
                             config = config,
                             prayerInfo = prayerInfo,

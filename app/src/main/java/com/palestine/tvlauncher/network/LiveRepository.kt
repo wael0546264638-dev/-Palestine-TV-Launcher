@@ -43,7 +43,9 @@ object LiveRepository {
                     connectTimeout = 15000
                     readTimeout = 15000
                     instanceFollowRedirects = true
-                    setRequestProperty("User-Agent", "urtv/2 (Android TV)")
+                    setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 11; Android TV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36")
+                    setRequestProperty("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8")
+                    setRequestProperty("Accept-Language", "en-US,en;q=0.9,ar;q=0.8")
                 }
                 val code = conn.responseCode
                 when {
@@ -74,9 +76,13 @@ object LiveRepository {
         direct()
     }
 
-    private fun isValidWallpaperUrl(url: String): Boolean =
-        url.startsWith("https", ignoreCase = true) &&
-            (url.endsWith(".jpg", ignoreCase = true) || url.endsWith(".png", ignoreCase = true))
+    private fun isValidWallpaperUrl(url: String): Boolean {
+        if (!url.startsWith("https", ignoreCase = true)) return false
+        // Bing يضع الامتداد داخل معامل id=...jpg، وCommons في المسار؛ لذا افحص الامتداد في كامل الرابط
+        val lower = url.lowercase(Locale.US)
+        return lower.contains(".jpg") || lower.contains(".jpeg") ||
+            lower.contains(".png") || lower.contains(".webp")
+    }
 
     private suspend fun appendBingWallpapers(sink: MutableList<String>) {
         try {
@@ -161,7 +167,33 @@ object LiveRepository {
         if ("wikimedia" in effective) appendCommonsCategory("Category:Nature_photographs", result)
         if ("art" in effective) appendCommonsCategory("Category:Paintings", result)
         // "device" (صوري) يُ handled عبر customWallpaperUri في الواجهة
-        result.distinct()
+        val distinct = result.distinct()
+        if (distinct.isNotEmpty()) {
+            saveLastWallpapers(distinct)
+            distinct
+        } else {
+            // لم ينجح أي مصدر محاول: استخدم آخر قائمة ناجحة حتى لا تبقى الخلفية سوداء
+            loadLastWallpapers() ?: distinct
+        }
+    }
+
+    // ---------- آخر قائمة خلفيات ناجحة (منع الشاشة السوداء) ----------
+    private const val LAST_WALLPAPERS_KEY = "last_wallpapers"
+
+    private suspend fun saveLastWallpapers(list: List<String>) {
+        val ctx = appContext ?: return
+        try {
+            ctx.liveDataStore.edit { it[stringPreferencesKey(LAST_WALLPAPERS_KEY)] = list.joinToString("\n") }
+        } catch (_: Exception) {}
+    }
+
+    private suspend fun loadLastWallpapers(): List<String>? {
+        val ctx = appContext ?: return null
+        return try {
+            val prefs = ctx.liveDataStore.data.first()
+            val raw = prefs[stringPreferencesKey(LAST_WALLPAPERS_KEY)] ?: return null
+            raw.split('\n').map { it.trim() }.filter { it.isNotEmpty() }.ifEmpty { null }
+        } catch (_: Exception) { null }
     }
 
     // ---------- Cached fetch helpers ----------
