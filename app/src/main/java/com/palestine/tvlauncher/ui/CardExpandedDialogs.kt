@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.palestine.tvlauncher.data.PalestineData
+import com.palestine.tvlauncher.data.HadithRepository
 import com.palestine.tvlauncher.data.AdhanManager
 import com.palestine.tvlauncher.data.liveWallpapers
 import com.palestine.tvlauncher.data.FamilyReminder
@@ -60,7 +61,12 @@ import com.palestine.tvlauncher.data.Birthday
 import com.palestine.tvlauncher.network.LiveFeedState
 import com.palestine.tvlauncher.network.LiveRepository
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import java.util.*
 import java.util.UUID
 
@@ -1166,13 +1172,39 @@ fun VerseExpandedDialog(onDismiss: () -> Unit) {
 
 @Composable
 fun HadithExpandedDialog(config: LauncherConfig, onDismiss: () -> Unit) {
-    val hadith = PalestineData.getDailyHadith(config.cityTimeZone)
-    ExpandedScaffold("حديث اليوم", onDismiss) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(hadith.text, color = Color.White, fontSize = 20.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-            Text("المصدر: ${hadith.source}", color = Color(0xFF38BDF8), fontSize = 14.sp)
-            Text("الشرح: ${hadith.explanation}", color = Color(0xFFCBD5E1), fontSize = 15.sp)
-            Text("الفوائد: ${hadith.benefits}", color = Color(0xFFE1BEE7), fontSize = 15.sp)
+    val context = LocalContext.current
+    var hadith by remember(config.cityTimeZone) { mutableStateOf<HadithItem?>(null) }
+    LaunchedEffect(config.cityTimeZone) {
+        hadith = withContext(Dispatchers.IO) { HadithRepository.daily(context, config.cityTimeZone) }
+    }
+    ExpandedScaffold("الحديث الشريف", onDismiss) {
+        val h = hadith
+        if (h != null) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(h.text, color = Color.White, fontSize = 20.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                Text("المصدر: ${h.source}", color = Color(0xFF38BDF8), fontSize = 14.sp)
+                if (h.explanation.isNotBlank()) {
+                    Text("الشرح: ${h.explanation}", color = Color(0xFFCBD5E1), fontSize = 15.sp)
+                }
+                if (h.benefits.isNotBlank()) {
+                    Text("الفوائد: ${h.benefits}", color = Color(0xFFE1BEE7), fontSize = 15.sp)
+                }
+            }
+        } else {
+            Text("جاري تحميل الحديث الشريف...", color = Color(0xFF94A3B8), fontSize = 16.sp)
+        }
+    }
+}
+
+@Composable
+fun HadithDialog(config: LauncherConfig, onDismiss: () -> Unit) {
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        Dialog(
+            onDismissRequest = onDismiss,
+            properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = true)
+        ) {
+            BackHandler(onBack = onDismiss)
+            HadithExpandedDialog(config = config, onDismiss = onDismiss)
         }
     }
 }

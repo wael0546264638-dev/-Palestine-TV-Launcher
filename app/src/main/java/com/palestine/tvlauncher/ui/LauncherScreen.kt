@@ -229,6 +229,7 @@ fun LauncherScreen() {
 var showSettingsDrawer by remember { mutableStateOf(false) }
     var showAdhkarDialog by remember { mutableStateOf(false) }
     var showQuranDialog by remember { mutableStateOf(false) }
+    var showHadithDialog by remember { mutableStateOf(false) }
     var showUpdateDialog by remember { mutableStateOf(false) }
     var tabCardExpanded by remember { mutableStateOf(false) }
     var expandedDialog by remember { mutableStateOf<String?>(null) }
@@ -255,6 +256,7 @@ var showSettingsDrawer by remember { mutableStateOf(false) }
     val wifiFocusRequester = remember { FocusRequester() }
     val quranFocusRequester = remember { FocusRequester() }
     val bookFocusRequester = remember { FocusRequester() }
+    val hadithFocusRequester = remember { FocusRequester() }
     val favoritesFocusRequester = remember { FocusRequester() }
     val gridFocusRequester = remember { FocusRequester() }
     val dhikrFocusRequester = remember { FocusRequester() }
@@ -904,12 +906,14 @@ val mediaPlayer = remember { MediaPlayer() }
                                     }
                                 },
                                 onOpenScreensaver = { isScreensaverMode = true },
+                                onOpenHadith = { showHadithDialog = true },
                                 headerOpacity = 0.55f,
                                 headerFontScale = 1.0f,
                                 wifiFocusRequester = wifiFocusRequester,
                                 bookFocusRequester = bookFocusRequester,
                                 quranFocusRequester = quranFocusRequester,
                                 screensaverFocusRequester = screensaverFocusRequester,
+                                hadithFocusRequester = hadithFocusRequester,
                                 onDismiss = { showToolsMenu = false }
                             )
                         }
@@ -1169,6 +1173,10 @@ AppDockRow(
 
         if (showQuranDialog) {
             FullQuranDialog(context = context, onDismiss = { showQuranDialog = false })
+        }
+
+        if (showHadithDialog) {
+            HadithDialog(config = config, onDismiss = { showHadithDialog = false })
         }
 
         if (expandedDialog != null) {

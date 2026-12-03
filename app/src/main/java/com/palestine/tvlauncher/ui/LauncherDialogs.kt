@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.palestine.tvlauncher.data.PalestineData
+import com.palestine.tvlauncher.data.GeoRepository
 import com.palestine.tvlauncher.data.AdhanManager
 import com.palestine.tvlauncher.data.liveWallpapers
 import com.palestine.tvlauncher.data.FamilyReminder
@@ -61,8 +62,10 @@ import com.palestine.tvlauncher.data.Birthday
 import com.palestine.tvlauncher.network.LiveFeedState
 import com.palestine.tvlauncher.network.LiveRepository
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import java.util.*
@@ -516,7 +519,14 @@ fun GeneralLocationSection(
             }
             SettingOptionPill("بحث", false) {
                 if (searchQuery.isNotBlank()) {
-                    scope.launch { onSearchResultsChange(emptyList()) }
+                    onLocationStatusChange("جاري البحث...")
+                    scope.launch {
+                        val results = withContext(Dispatchers.IO) { GeoRepository.search(context, searchQuery) }
+                        onSearchResultsChange(results)
+                        onLocationStatusChange(
+                            if (results.isEmpty()) "لا توجد نتائج مطابقة" else "تم العثور على ${results.size} نتيجة"
+                        )
+                    }
                 }
             }
         }
@@ -742,6 +752,7 @@ fun CardTransparencySection(
             item { SettingOptionPill("إذاعة القرآن", config.showTopQuranRadio) { scope.launch { prefs.updateConfig { it[LauncherPreferences.SHOW_QURAN] = !config.showTopQuranRadio } } } }
             item { SettingOptionPill("المصحف", config.showTopQuranBook) { scope.launch { prefs.updateConfig { it[LauncherPreferences.SHOW_BOOK] = !config.showTopQuranBook } } } }
             item { SettingOptionPill("شاشة التوقف", config.showTopScreensaver) { scope.launch { prefs.updateConfig { it[LauncherPreferences.SHOW_SS] = !config.showTopScreensaver } } } }
+            item { SettingOptionPill("الحديث الشريف", config.showTopHadith) { scope.launch { prefs.updateConfig { it[LauncherPreferences.SHOW_HADITH] = !config.showTopHadith } } } }
             item { SettingOptionPill("VPN", config.showTopVpn) { scope.launch { prefs.updateConfig { it[LauncherPreferences.SHOW_VPN] = !config.showTopVpn } } } }
         }
     }

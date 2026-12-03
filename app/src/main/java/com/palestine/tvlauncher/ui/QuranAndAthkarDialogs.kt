@@ -43,6 +43,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
@@ -664,165 +665,34 @@ private val athkarDoneColor = Color(0xFF34D399)
 
 private data class AthkarItem(val text: String, val virtue: String, val count: Int)
 
-private val morningAthkar: List<AthkarItem> = listOf(
-    AthkarItem(
-        "أَعُوذُ بِاللَّهِ مِنَ الشَّيْطَانِ الرَّجِيمِ. اللَّهُ لَا إِلَهَ إِلَّا هُوَ الْحَيُّ الْقَيُّومُ لَا تَأْخُذُهُ سِنَةٌ وَلَا نَوْمٌ ... (آية الكرسي)",
-        "من قالها حين يصبح أُجير من الجن حتى يمسي.",
-        1
-    ),
-    AthkarItem(
-        "قُلْ هُوَ اللَّهُ أَحَدٌ ... (الإخلاص) + قُلْ أَعُوذُ بِرَبِّ الْفَلَقِ ... + قُلْ أَعُوذُ بِرَبِّ النَّاسِ ... (المعوذات)",
-        "من قالها حين يصبح وحين يمسي كفته من كل شيء.",
-        3
-    ),
-    AthkarItem(
-        "أَصْبَحْنَا وَأَصْبَحَ الْمُلْكُ لِلَّهِ، وَالْحَمْدُ لِلَّهِ، لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ.",
-        "من قالها موقناً بها فتح الله له أبواب الجنة.",
-        1
-    ),
-    AthkarItem(
-        "اللَّهُمَّ بِكَ أَصْبَحْنَا، وَبِكَ أَمْسَيْنَا، وَبِكَ نَحْيَا، وَبِكَ نَمُوتُ، وَإِلَيْكَ النُّشُورُ.",
-        "دعاء جامع للتفويض إلى الله.",
-        1
-    ),
-    AthkarItem(
-        "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ عَدَدَ خَلْقِهِ، وَرِضَا نَفْسِهِ، وَزِنَةَ عَرْشِهِ، وَمِدَادَ كَلِمَاتِهِ.",
-        "كلمات يحصيها الرحمن ويثقل بها الميزان.",
-        3
-    ),
-    AthkarItem(
-        "بِسْمِ اللَّهِ الَّذِي لَا يَضُرُّ مَعَ اسْمِهِ شَيْءٌ فِي الْأَرْضِ وَلَا فِي السَّمَاءِ وَهُوَ السَّمِيعُ الْعَلِيمُ.",
-        "من قالها ثلاثاً حين يصبح وحين يمسي لم يضره شيء.",
-        3
-    ),
-    AthkarItem(
-        "أَعُوذُ بِكَلِمَاتِ اللَّهِ التَّامَّاتِ مِنْ شَرِّ مَا خَلَقَ.",
-        "من قالها حين يمسي ثلاثاً لم تضره حُمَة تلك الليلة.",
-        3
-    ),
-    AthkarItem(
-        "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ.",
-        "من قالها مائة مرة حين يصبح وحين يمسي غُفرت خطاياه وإن كانت مثل زبد البحر.",
-        100
-    ),
-    AthkarItem(
-        "لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ.",
-        "من قالها عشراً حين يصبح كان له عدل رقبة من ولد إسماعيل.",
-        10
-    ),
-    AthkarItem(
-        "أَسْتَغْفِرُ اللَّهَ وَأَتُوبُ إِلَيْهِ.",
-        "من لزم الاستغفار جعل الله له من كل ضيق مخرجاً.",
-        100
-    )
-)
-
-private val eveningAthkar: List<AthkarItem> = listOf(
-    AthkarItem(
-        "أَعُوذُ بِاللَّهِ مِنَ الشَّيْطَانِ الرَّجِيمِ. اللَّهُ لَا إِلَهَ إِلَّا هُوَ الْحَيُّ الْقَيُّومُ ... (آية الكرسي)",
-        "من قالها حين يمسي أُجير من الجن حتى يصبح.",
-        1
-    ),
-    AthkarItem(
-        "قُلْ هُوَ اللَّهُ أَحَدٌ ... (الإخلاص) + المعوذتان.",
-        "من قالها حين يمسي ثلاثاً كفته من كل شيء.",
-        3
-    ),
-    AthkarItem(
-        "أَمْسَيْنَا وَأَمْسَى الْمُلْكُ لِلَّهِ، وَالْحَمْدُ لِلَّهِ، لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ.",
-        "من قالها موقناً بها فُتحت له أبواب الجنة.",
-        1
-    ),
-    AthkarItem(
-        "اللَّهُمَّ بِكَ أَمْسَيْنَا، وَبِكَ أَصْبَحْنَا، وَبِكَ نَحْيَا، وَبِكَ نَمُوتُ، وَإِلَيْكَ الْمَصِيرُ.",
-        "تفويض الأمر إلى الله في المساء.",
-        1
-    ),
-    AthkarItem(
-        "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ عَدَدَ خَلْقِهِ، وَرِضَا نَفْسِهِ، وَزِنَةَ عَرْشِهِ، وَمِدَادَ كَلِمَاتِهِ.",
-        "كلمات ثقيلة في الميزان.",
-        3
-    ),
-    AthkarItem(
-        "بِسْمِ اللَّهِ الَّذِي لَا يَضُرُّ مَعَ اسْمِهِ شَيْءٌ فِي الْأَرْضِ وَلَا فِي السَّمَاءِ وَهُوَ السَّمِيعُ الْعَلِيمُ.",
-        "من قالها ثلاثاً حين يمسي لم يضره شيء.",
-        3
-    ),
-    AthkarItem(
-        "أَعُوذُ بِكَلِمَاتِ اللَّهِ التَّامَّاتِ مِنْ شَرِّ مَا خَلَقَ.",
-        "من قالها حين يمسي ثلاثاً لم تضره حُمَة تلك الليلة.",
-        3
-    ),
-    AthkarItem(
-        "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ.",
-        "من قالها مائة مرة حين يمسي غُفرت خطاياه وإن كانت مثل زبد البحر.",
-        100
-    ),
-    AthkarItem(
-        "لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ.",
-        "من قالها عشراً حين يمسي كان له عدل رقبة.",
-        10
-    ),
-    AthkarItem(
-        "أَسْتَغْفِرُ اللَّهَ وَأَتُوبُ إِلَيْهِ.",
-        "لزوم الاستغفار سبب للفرج.",
-        100
-    )
-)
-
-private val afterPrayerAthkar: List<AthkarItem> = listOf(
-    AthkarItem(
-        "أَسْتَغْفِرُ اللَّهَ (ثلاثاً)، اللَّهُمَّ أَنْتَ السَّلَامُ وَمِنْكَ السَّلَامُ، تَبَارَكْتَ يَا ذَا الْجَلَالِ وَالْإِكْرَامِ.",
-        "أذكار تُقال عقب كل صلاة مفروضة.",
-        1
-    ),
-    AthkarItem(
-        "لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ، اللَّهُمَّ لَا مَانِعَ لِمَا أَعْطَيْتَ، وَلَا مُعْطِيَ لِمَا مَنَعْتَ، وَلَا يَنْفَعُ ذَا الْجَدِّ مِنْكَ الْجَدُّ.",
-        "من قالها دبر كل صلاة غُفرت ذنوبه وإن كانت مثل زبد البحر.",
-        1
-    ),
-    AthkarItem(
-        "سُبْحَانَ اللَّهِ.",
-        "التسبيح دبر الصلوات.",
-        33
-    ),
-    AthkarItem(
-        "الْحَمْدُ لِلَّهِ.",
-        "التحميد دبر الصلوات.",
-        33
-    ),
-    AthkarItem(
-        "اللَّهُ أَكْبَرُ.",
-        "التكبير دبر الصلوات (تمام المائة).",
-        34
-    ),
-    AthkarItem(
-        "آيَةُ الْكُرْسِيِّ دُبُرَ كُلِّ صَلَاةٍ مَكْتُوبَةٍ.",
-        "من قرأها دبر كل صلاة لم يمنعه من دخول الجنة إلا الموت.",
-        1
-    ),
-    AthkarItem(
-        "بِاسْمِكَ اللَّهُمَّ أَمُوتُ وَأَحْيَا (عند النوم).",
-        "يُقال عند أخذ المضجع للنوم.",
-        1
-    ),
-    AthkarItem(
-        "اللَّهُمَّ قَنِي عَذَابَكَ يَوْمَ تَبْعَثُ عِبَادَكَ (ثلاثاً).",
-        "من قالها عند النوم ثلاثاً.",
-        3
-    ),
-    AthkarItem(
-        "سُبْحَانَ اللَّهِ (ثلاثاً وثلاثين)، وَالْحَمْدُ لِلَّهِ (ثلاثاً وثلاثين)، وَاللَّهُ أَكْبَرُ (ثلاثاً وثلاثين)، وَلَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ ... (تمام المائة).",
-        "من قالها عند النوم خير له من خادم يخدمه.",
-        1
-    )
-)
-
-private val athkarTabs: List<Pair<String, List<AthkarItem>>> = listOf(
-    "أذكار الصباح" to morningAthkar,
-    "أذكار المساء" to eveningAthkar,
-    "أذكار بعد الصلاة والنوم" to afterPrayerAthkar
-)
+// تحميل الأذكار من assets/adhkar/adhkar.txt (type: 0=مشترك، 1=صباح، 2=مساء)
+private fun buildAthkarTabs(context: Context): List<Pair<String, List<AthkarItem>>> {
+    val morning = mutableListOf<AthkarItem>()
+    val evening = mutableListOf<AthkarItem>()
+    runCatching {
+        context.assets.open("adhkar/adhkar.txt").bufferedReader().use { reader ->
+            reader.forEachLine { line ->
+                if (line.isBlank()) return@forEachLine
+                val p = line.split("|")
+                if (p.size >= 4) {
+                    val type = p[1].toIntOrNull() ?: 0
+                    val count = p[2].toIntOrNull() ?: 1
+                    val text = p[3].trim()
+                    val virtue = p.getOrNull(4)?.trim() ?: ""
+                    if (text.isNotBlank()) {
+                        val item = AthkarItem(text, virtue, count)
+                        when (type) {
+                            1 -> morning += item
+                            2 -> evening += item
+                            else -> { morning += item; evening += item }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return listOf("أذكار الصباح" to morning, "أذكار المساء" to evening)
+}
 
 @Composable
 private fun AthkarRow(item: AthkarItem) {
@@ -872,6 +742,9 @@ private fun AthkarRow(item: AthkarItem) {
 
 @Composable
 fun AthkarPanel(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    var tabs by remember { mutableStateOf<List<Pair<String, List<AthkarItem>>>>(emptyList()) }
+    LaunchedEffect(Unit) { tabs = withContext(Dispatchers.IO) { buildAthkarTabs(context) } }
     var selectedTab by remember { mutableIntStateOf(0) }
     val firstFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { firstFocus.requestFocus() } }
@@ -890,7 +763,7 @@ fun AthkarPanel(modifier: Modifier = Modifier) {
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                athkarTabs.forEachIndexed { idx, (title, _) ->
+                tabs.forEachIndexed { idx, (title, _) ->
                     val active = selectedTab == idx
                     Surface(
                         modifier = Modifier
@@ -914,7 +787,7 @@ fun AthkarPanel(modifier: Modifier = Modifier) {
             }
             Spacer(Modifier.height(12.dp))
             LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                items(athkarTabs[selectedTab].second) { item ->
+                items(tabs.getOrElse(selectedTab) { emptyList() }) { item ->
                     AthkarRow(item)
                 }
             }

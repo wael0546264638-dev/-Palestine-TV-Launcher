@@ -214,12 +214,14 @@ fun ToolsDropdownMenu(
     onOpenQuranBook: () -> Unit,
     onToggleQuran: () -> Unit,
     onOpenScreensaver: () -> Unit,
+    onOpenHadith: () -> Unit,
     headerOpacity: Float = 0.55f,
     headerFontScale: Float = 1.0f,
     wifiFocusRequester: FocusRequester? = null,
     bookFocusRequester: FocusRequester? = null,
     quranFocusRequester: FocusRequester? = null,
     screensaverFocusRequester: FocusRequester? = null,
+    hadithFocusRequester: FocusRequester? = null,
     onDismiss: () -> Unit
 ) {
     Row(
@@ -273,6 +275,18 @@ fun ToolsDropdownMenu(
                 headerOpacity = headerOpacity,
                 headerFontScale = headerFontScale,
                 focusRequester = screensaverFocusRequester
+            )
+        }
+        if (config.showTopHadith) {
+            ToolsMenuButton(
+                icon = Icons.Default.MenuBook,
+                label = "الحديث الشريف",
+                activeColor = Color(0xFF34D399),
+                isFocusedOverride = false,
+                onClick = { onOpenHadith(); onDismiss() },
+                headerOpacity = headerOpacity,
+                headerFontScale = headerFontScale,
+                focusRequester = hadithFocusRequester
             )
         }
     }

@@ -153,6 +153,7 @@ data class LauncherConfig(
     val showTopQuranBook: Boolean = true,
     val showTopScreensaver: Boolean = true,
     val showTopVpn: Boolean = true,
+    val showTopHadith: Boolean = true,
     val showBottomBar: Boolean = true,
     val showDeviceGrid: Boolean = true,
     val appCustomNames: Map<String, String> = emptyMap(),
@@ -321,6 +322,7 @@ class LauncherPreferences(private val context: Context) {
         val SHOW_BOOK = booleanPreferencesKey("show_book")
         val SHOW_SS = booleanPreferencesKey("show_ss")
         val SHOW_VPN = booleanPreferencesKey("show_vpn")
+        val SHOW_HADITH = booleanPreferencesKey("show_hadith")
         val SHOW_BOTTOM = booleanPreferencesKey("show_bottom")
         val SHOW_DEVICE_GRID = booleanPreferencesKey("show_device_grid")
         val APP_CUSTOM_NAMES = stringPreferencesKey("app_custom_names")
@@ -465,6 +467,7 @@ class LauncherPreferences(private val context: Context) {
             showTopQuranBook = p[SHOW_BOOK] ?: true,
             showTopScreensaver = p[SHOW_SS] ?: true,
             showTopVpn = p[SHOW_VPN] ?: true,
+            showTopHadith = p[SHOW_HADITH] ?: true,
             showBottomBar = p[SHOW_BOTTOM] ?: true,
             showDeviceGrid = p[SHOW_DEVICE_GRID] ?: true,
             appCustomNames = appCustomNamesFromRaw(p[APP_CUSTOM_NAMES]),

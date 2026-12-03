@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.palestine.tvlauncher.data.PalestineData
+import com.palestine.tvlauncher.data.HadithRepository
 import com.palestine.tvlauncher.data.AdhanManager
 import com.palestine.tvlauncher.data.liveWallpapers
 import com.palestine.tvlauncher.data.FamilyReminder
@@ -148,12 +149,9 @@ fun InteractiveTabsCard(
     val glassAlpha = config.cardBgOpacity.coerceIn(0.08f, 0.92f)
 
     val scope = rememberCoroutineScope()
-    var todaysHadith by remember(config.cityTimeZone) {
-        mutableStateOf<HadithItem?>(
-            PalestineData.getDailyHadith(config.cityTimeZone).let {
-                HadithItem(0, it.text, it.explanation, it.benefits, it.source)
-            }
-        )
+    var todaysHadith by remember(config.cityTimeZone) { mutableStateOf<HadithItem?>(null) }
+    LaunchedEffect(config.cityTimeZone) {
+        todaysHadith = withContext(Dispatchers.IO) { HadithRepository.daily(context, config.cityTimeZone) }
     }
 
     LaunchedEffect(expanded) {

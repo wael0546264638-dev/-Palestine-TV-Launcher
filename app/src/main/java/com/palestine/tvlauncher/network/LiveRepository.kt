@@ -1189,22 +1189,63 @@ object LiveRepository {
         return out
     }
 
-    // ----- التحديد التلقائي للموقع: الإحداثيات والمدينة والمنطقة الزمنية من ipwho.is -----
+    // ----- التحديد التلقائي للموقع: الإحداثيات أولاً ثم ثلاثة مصادر عكسية بالتتابع -----
+    // المصادر المستخرجة من assets/saudi-tv.html: bigdatacloud ثم openstreetmap(nominatim) ثم komoot(photon)
     suspend fun fetchAutoLocation(): PalestinianCity? = withContext(Dispatchers.IO) {
-        val raw = httpGet("https://ipwho.is/") ?: return@withContext null
-        try {
-            val o = JSONObject(raw)
-            if (!o.optBoolean("success", true)) return@withContext null
-            val lat = o.optDouble("latitude", Double.NaN)
-            val lon = o.optDouble("longitude", Double.NaN)
-            if (lat.isNaN() || lon.isNaN()) return@withContext null
-            val city = o.optString("city").ifBlank { o.optString("country") }
-            val tz = o.optJSONObject("timezone")?.optString("id")?.ifBlank { null } ?: "Asia/Hebron"
-            val country = o.optString("country").ifBlank { o.optString("country_code") }
-            PalestinianCity(city, country, lat, lon, tz)
-        } catch (_: Exception) {
-            null
+        // (0) الإحداثيات والمنطقة الزمنية من ipwho.is (نقطة الانطلاق للتحديد العكسي)
+        var lat = Double.NaN
+        var lon = Double.NaN
+        var tz = "Asia/Hebron"
+        runCatching {
+            val raw = httpGet("https://ipwho.is/")
+            if (raw != null) {
+                val o = JSONObject(raw)
+                if (o.optBoolean("success", true)) {
+                    lat = o.optDouble("latitude", Double.NaN)
+                    lon = o.optDouble("longitude", Double.NaN)
+                    tz = o.optJSONObject("timezone")?.optString("id")?.ifBlank { null } ?: "Asia/Hebron"
+                }
+            }
         }
+        if (lat.isNaN() || lon.isNaN()) return@withContext null
+
+        // (1) bigdatacloud
+        runCatching {
+            val url = "https://api.bigdatacloud.net/data/reverse-geocode-client" +
+                "?latitude=$lat&longitude=$lon&localityLanguage=ar"
+            val o = JSONObject(httpGet(url) ?: "")
+            val city = o.optString("city").ifBlank { o.optString("locality") }
+            val country = o.optString("countryName").ifBlank { o.optString("countryCode") }
+            if (city.isNotBlank()) return@withContext PalestinianCity(city, country, lat, lon, tz)
+        }
+
+        // (2) openstreetmap (nominatim)
+        runCatching {
+            val url = "https://nominatim.openstreetmap.org/reverse?lat=$lat&lon=$lon" +
+                "&format=jsonv2&zoom=10&accept-language=ar"
+            val o = JSONObject(httpGet(url) ?: "")
+            val a = o.optJSONObject("address")
+            val city = a?.optString("city")?.ifBlank { a.optString("town") }
+                ?.ifBlank { a.optString("village") }?.ifBlank { a.optString("municipality") } ?: ""
+            val country = a?.optString("country") ?: ""
+            if (city.isNotBlank()) return@withContext PalestinianCity(city, country, lat, lon, tz)
+        }
+
+        // (3) komoot (photon)
+        runCatching {
+            val url = "https://photon.komoot.io/reverse?lat=$lat&lon=$lon&lang=ar"
+            val o = JSONObject(httpGet(url) ?: "")
+            val feats = o.optJSONArray("features")
+            val q = if (feats != null && feats.length() > 0) {
+                feats.optJSONObject(0)?.optJSONObject("properties")
+            } else null
+            val city = q?.optString("city")?.ifBlank { q.optString("town") }
+                ?.ifBlank { q.optString("village") } ?: ""
+            val country = q?.optString("country") ?: ""
+            if (city.isNotBlank()) return@withContext PalestinianCity(city, country, lat, lon, tz)
+        }
+
+        null
     }
 }
 
