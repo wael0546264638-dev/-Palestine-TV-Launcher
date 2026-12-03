@@ -1,9 +1,12 @@
 package com.palestine.tvlauncher.ui
 
 import kotlinx.coroutines.delay
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.animation.core.*
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -16,9 +19,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -48,6 +54,7 @@ internal fun tickerArabicName(pair: String): String {
         "SPX" -> "S&P 500"
         "NASDAQ" -> "ناسداك"
         "DJI" -> "داو جونز"
+        "TASI" -> "تاسي"
         "BTC", "BTCUSDT", "BTC-USD" -> "بتكوين"
         "ETH", "ETHUSDT", "ETH-USD" -> "إيثيريوم"
         "XRP", "XRPUSDT", "XRP-USD" -> "ريبل"
@@ -86,16 +93,20 @@ fun BottomTickerBar(
     startMinuteTicker(nowMillis)
 
     val tickerLine = remember(forexRates, cryptoPrices, liveFeed.prices, config.forexPairs) {
+        val pegged = setOf("USD/SAR", "USD/AED", "USD/QAR", "USD/BHD", "USD/OMR", "USD/JOD")
+        val upColor = Color(0xFF4ADE80)
+        val downColor = Color(0xFFF87171)
+        val sepColor = Color(0xFF9DB8F2)
         val built = buildAnnotatedString {
             val selected: (String) -> Boolean = { key ->
                 config.forexPairs.isEmpty() || config.forexPairs.contains(key)
             }
-            // العملات والمعادن والمؤشرات كاملة بالترتيب
+            // العملات والمعادن والطاقة والمؤشرات كاملة بالترتيب
             val forexOrder = listOf(
                 "USD/ILS", "EUR/USD", "GBP/USD", "USD/JPY", "USD/CHF", "AUD/USD", "USD/CAD", "NZD/USD",
                 "USD/SAR", "USD/AED", "USD/JOD", "USD/QAR", "USD/BHD", "USD/OMR",
                 "GOLD", "SILVER", "BRENT",
-                "SPX", "NASDAQ", "DJI"
+                "TASI", "SPX", "NASDAQ", "DJI"
             )
             val orderedKeys = mutableListOf<String>()
             forexOrder.forEach { if (selected(it)) orderedKeys.add(it) }
@@ -117,14 +128,17 @@ fun BottomTickerBar(
                 }
 
                 info?.let { (value, isUp) ->
-                    val arrow = if (isUp) "▲" else "▼"
-                    val arrowColor = if (isUp) Color(0xFF34D399) else Color(0xFFEF4444)
-                    val arabicName = tickerArabicName(pair)
                     withStyle(SpanStyle(color = Color.White, fontWeight = FontWeight.Bold)) {
-                        append("   |   $arabicName ($pair): $value ")
+                        append("   ${tickerArabicName(pair)} ($pair): $value   ")
                     }
-                    withStyle(SpanStyle(color = arrowColor, fontWeight = FontWeight.Bold)) {
-                        append(arrow)
+                    // إخفاء التغيير الوهمي (< 1%) للعملات المربوطة بالدولار
+                    if (!pegged.contains(pair)) {
+                        withStyle(SpanStyle(color = if (isUp) upColor else downColor, fontWeight = FontWeight.Bold)) {
+                            append(if (isUp) "▲" else "▼")
+                        }
+                    }
+                    withStyle(SpanStyle(color = sepColor, fontWeight = FontWeight.Bold)) {
+                        append("   •   ")
                     }
                 }
             }
@@ -132,48 +146,77 @@ fun BottomTickerBar(
         if (built.toString().isBlank()) buildAnnotatedString { append(" ") } else built
     }
 
-    val barHeight = config.tickerBarHeight.dp
     val barFontSize = config.tickerBarFontSize.sp
-    val barOpacity = config.tickerBarOpacity
+    val textMeasurer = rememberTextMeasurer()
 
-    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
-            color = Color(0xCC0B1120)
-        ) {
-            Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 5.dp)) {
-                val tickerText = buildAnnotatedString { append(tickerLine); append("      "); append(tickerLine) }
-                val textMeasurer = rememberTextMeasurer()
-                val segmentWidth = remember(textMeasurer, tickerLine) {
-                    textMeasurer.measure(
-                        text = buildAnnotatedString { append(tickerLine); append("      ") },
-                        style = TextStyle(
-                            fontSize = barFontSize,
-                            fontWeight = FontWeight.Bold
-                        ),
-                        maxLines = 1,
-                        softWrap = false
-                    ).size.width
-                }
-                val infiniteTransition = rememberInfiniteTransition()
-                val scrollX by infiniteTransition.animateFloat(
-                    initialValue = -segmentWidth.toFloat(),
-                    targetValue = 0f,
-                    animationSpec = infiniteRepeatable(
-                        animation = tween(durationMillis = 35000.coerceAtLeast(2000), easing = LinearEasing),
-                        repeatMode = RepeatMode.Restart
-                    )
-                )
+    val segmentText = remember(tickerLine) {
+        buildAnnotatedString {
+            append(tickerLine)
+            withStyle(SpanStyle(color = Color(0xFF9DB8F2), fontWeight = FontWeight.Bold)) { append("   •   ") }
+        }
+    }
+    val segmentWidthPx = remember(textMeasurer, segmentText, barFontSize) {
+        textMeasurer.measure(
+            text = segmentText,
+            style = TextStyle(fontSize = barFontSize, fontWeight = FontWeight.Bold),
+            maxLines = 1,
+            softWrap = false
+        ).size.width
+    }
+
+    // سرعة تمرير هادئة ومستمرة: 55.dp في الثانية على عرض المجموعة الفعلي
+    val density = LocalDensity.current
+    val speedPxPerMs = remember(density) { with(density) { 55.dp.toPx() } / 1000f }
+    val scrollPx = remember { mutableFloatStateOf(0f) }
+    val segmentWidthState = remember { mutableIntStateOf(segmentWidthPx) }
+    LaunchedEffect(segmentWidthPx) { segmentWidthState.intValue = segmentWidthPx }
+
+    // الأنيميشن مستقل عن تحديث البيانات (لا يُعاد تشغيله عند تغيّر forexRates)
+    LaunchedEffect(Unit) {
+        var last = withFrameNanos { it }
+        while (true) {
+            val frame = withFrameNanos { it }
+            val dt = (frame - last) / 1_000_000f
+            last = frame
+            val w = segmentWidthState.intValue
+            if (w > 0) scrollPx.floatValue = (scrollPx.floatValue + speedPxPerMs * dt) % w
+        }
+    }
+
+    // تكرار المجموعة لملء الشاشة
+    val repeatedText = remember(segmentText) {
+        buildAnnotatedString { repeat(24) { append(segmentText) } }
+    }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth().height(52.dp),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
+        color = Color(0x99161C2A)
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            // حد علوي رفيع
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(Color(0xFF9DB8F2).copy(alpha = 0.45f))
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .clipToBounds(),
+                contentAlignment = Alignment.CenterStart
+            ) {
                 Text(
-                    text = tickerText,
+                    text = repeatedText,
                     color = Color.White,
                     fontSize = barFontSize,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     softWrap = false,
                     overflow = TextOverflow.Clip,
-                    modifier = Modifier.graphicsLayer { translationX = scrollX }
+                    modifier = Modifier.graphicsLayer { translationX = -scrollPx.floatValue }
                 )
             }
         }

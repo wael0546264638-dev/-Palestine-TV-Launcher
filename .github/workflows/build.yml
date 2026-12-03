@@ -2,7 +2,7 @@ name: Build TV Launcher APK
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "test-sauditv-assets" ]
   workflow_dispatch:
 
 jobs:

@@ -51,12 +51,14 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import android.content.Context
+import android.graphics.Typeface
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.text.font.FontFamily
 import com.palestine.tvlauncher.network.LiveRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import org.json.JSONObject
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyListState
@@ -112,6 +114,65 @@ private val quranSurahNames: List<Pair<Int, String>> = listOf(
 
 private data class Ayah(val numberInSurah: Int, val text: String, val juz: Int, val page: Int)
 
+// بيانات القرآن المحلية المحمّلة مباشرة من assets/quran (بدون شبكة)
+private data class QuranLocalData(
+    val ayahsBySurah: Map<Int, List<Ayah>>,
+    val tafsirBySurah: Map<Int, List<String>>
+)
+
+// تحميل السور الـ 114 والآيات العثمانية والتفسير الميسر وأرقام الصفحات/الأجزاء من الأصول
+private fun loadQuranLocalData(context: Context): QuranLocalData {
+    val pageMap = HashMap<Int, IntArray>()
+    runCatching {
+        context.assets.open("quran/pages.txt").bufferedReader().use { reader ->
+            reader.forEachLine { line ->
+                if (line.isBlank() || line.startsWith("#")) return@forEachLine
+                val p = line.split("|")
+                if (p.size >= 4) {
+                    val surah = p[1].toIntOrNull() ?: return@forEachLine
+                    val aya = p[2].toIntOrNull() ?: return@forEachLine
+                    val page = p[0].toIntOrNull() ?: return@forEachLine
+                    val juz = p[3].toIntOrNull() ?: return@forEachLine
+                    pageMap[surah * 1000 + aya] = intArrayOf(page, juz)
+                }
+            }
+        }
+    }
+
+    val ayahs = HashMap<Int, MutableList<Ayah>>()
+    var currentPage = 1
+    var currentJuz = 1
+    runCatching {
+        context.assets.open("quran/quran-uthmani.txt").bufferedReader().use { reader ->
+            reader.forEachLine { line ->
+                if (line.isBlank()) return@forEachLine
+                val p = line.split("|", limit = 3)
+                if (p.size < 3) return@forEachLine
+                val surah = p[0].toIntOrNull() ?: return@forEachLine
+                val aya = p[1].toIntOrNull() ?: return@forEachLine
+                pageMap[surah * 1000 + aya]?.let { currentPage = it[0]; currentJuz = it[1] }
+                val list = ayahs.getOrPut(surah) { ArrayList() }
+                list.add(Ayah(aya, p[2], currentJuz, currentPage))
+            }
+        }
+    }
+
+    val tafsir = HashMap<Int, MutableList<String>>()
+    runCatching {
+        context.assets.open("quran/muyassar.txt").bufferedReader().use { reader ->
+            reader.forEachLine { line ->
+                if (line.isBlank()) return@forEachLine
+                val p = line.split("|", limit = 3)
+                if (p.size < 3) return@forEachLine
+                val surah = p[0].toIntOrNull() ?: return@forEachLine
+                tafsir.getOrPut(surah) { ArrayList() }.add(p[2])
+            }
+        }
+    }
+
+    return QuranLocalData(ayahs, tafsir)
+}
+
 @Composable
 fun FullQuranDialog(context: Context, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
@@ -119,9 +180,8 @@ fun FullQuranDialog(context: Context, onDismiss: () -> Unit) {
 
     var selectedSurah by remember { mutableIntStateOf(prefs.getInt("last_surah", 1).coerceIn(1, 114)) }
     var selectedAyah by remember { mutableIntStateOf(prefs.getInt("last_ayah", 1).coerceAtLeast(1)) }
-    var surahTextJson by remember { mutableStateOf<String?>(null) }
-    var tafsirJson by remember { mutableStateOf<String?>(null) }
-    var loading by remember { mutableStateOf(false) }
+    var localQuran by remember { mutableStateOf<QuranLocalData?>(null) }
+    val loading = localQuran == null
     var fullPage by remember { mutableStateOf(false) }
     var showTafsir by remember { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
@@ -146,24 +206,15 @@ fun FullQuranDialog(context: Context, onDismiss: () -> Unit) {
         runCatching { listFocus.requestFocus() }
     }
 
-    // تحميل السورة المختارة: من SharedPreferences للأبد، وإلا تُجلب وتحفظ
-    LaunchedEffect(selectedSurah) {
-        val cachedText = prefs.getString("surah_$selectedSurah", null)
-        val cachedTafsir = prefs.getString("tafsir_$selectedSurah", null)
-        surahTextJson = cachedText
-        tafsirJson = cachedTafsir
-        if (cachedText == null || cachedTafsir == null) {
-            loading = true
-            scope.launch(Dispatchers.IO) {
-                val text = if (cachedText == null) LiveRepository.fetchSurahUthmani(selectedSurah) else cachedText
-                val tafsir = if (cachedTafsir == null) LiveRepository.fetchSurahTafsir(selectedSurah) else cachedTafsir
-                if (text != null) prefs.edit().putString("surah_$selectedSurah", text).apply()
-                if (tafsir != null) prefs.edit().putString("tafsir_$selectedSurah", tafsir).apply()
-                surahTextJson = text ?: cachedText
-                tafsirJson = tafsir ?: cachedTafsir
-                loading = false
-            }
-        }
+    // تحميل القرآن كاملاً من الأصول المحلية فور فتح النافذة (بلا شاشة «جاري الاتصال...»)
+    LaunchedEffect(Unit) {
+        localQuran = withContext(Dispatchers.IO) { loadQuranLocalData(context) }
+    }
+
+    // خط الآيات العثمانية (AmiriQuran)
+    val quranFontFamily = remember(context) {
+        runCatching { FontFamily(Typeface.createFromAsset(context.assets, "fonts/AmiriQuran-Regular.ttf")) }
+            .getOrNull()
     }
 
     // حفظ آخر سورة/آية للمتابعة تلقائياً عند الفتح
@@ -227,8 +278,8 @@ fun FullQuranDialog(context: Context, onDismiss: () -> Unit) {
         if (fullPage) fullPage = false else onDismiss()
     }
 
-    val ayahs = remember(surahTextJson) { parseAyahs(surahTextJson) }
-    val tafsirLines = remember(tafsirJson) { parseTafsir(tafsirJson) }
+    val ayahs = remember(localQuran, selectedSurah) { localQuran?.ayahsBySurah?.get(selectedSurah) ?: emptyList() }
+    val tafsirLines = remember(localQuran, selectedSurah) { localQuran?.tafsirBySurah?.get(selectedSurah) ?: emptyList() }
     val surahName = quranSurahNames.firstOrNull { it.first == selectedSurah }?.second ?: ""
     val filteredSurahs = remember(searchQuery) {
         if (searchQuery.isBlank()) quranSurahNames
@@ -288,6 +339,7 @@ fun FullQuranDialog(context: Context, onDismiss: () -> Unit) {
                             selectedAyah = selectedAyah,
                             listState = ayahListState,
                             loading = loading,
+                            fontFamily = quranFontFamily,
                             onAyahClick = { selectedAyah = it.numberInSurah }
                         )
                     } else {
@@ -336,6 +388,7 @@ fun FullQuranDialog(context: Context, onDismiss: () -> Unit) {
                                 selectedAyah = selectedAyah,
                                 listState = ayahListState,
                                 loading = loading,
+                                fontFamily = quranFontFamily,
                                 onAyahClick = { selectedAyah = it.numberInSurah }
                             )
                         }
@@ -437,7 +490,7 @@ private fun SurahRow(num: Int, name: String, selected: Boolean, onClick: () -> U
 }
 
 @Composable
-private fun AyahRow(ayah: Ayah, selected: Boolean, onClick: () -> Unit) {
+private fun AyahRow(ayah: Ayah, selected: Boolean, fontFamily: FontFamily?, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     Surface(
         modifier = Modifier
@@ -453,7 +506,8 @@ private fun AyahRow(ayah: Ayah, selected: Boolean, onClick: () -> Unit) {
         Text(
             ayah.text,
             color = if (focused) quranFocusBorder else quranTextPrimary,
-            fontSize = 18.sp,
+            fontSize = 22.sp,
+            fontFamily = fontFamily,
             modifier = Modifier.fillMaxWidth().padding(8.dp),
             textAlign = TextAlign.Right
         )
@@ -468,6 +522,7 @@ private fun AyahPage(
     selectedAyah: Int,
     listState: LazyListState,
     loading: Boolean,
+    fontFamily: FontFamily?,
     onAyahClick: (Ayah) -> Unit
 ) {
     Surface(
@@ -512,6 +567,7 @@ private fun AyahPage(
                         AyahRow(
                             ayah = ayah,
                             selected = ayah.numberInSurah == selectedAyah,
+                            fontFamily = fontFamily,
                             onClick = { onAyahClick(ayah) }
                         )
                     }
@@ -594,34 +650,6 @@ private fun ReciterPickerOverlay(
                 }
             }
         }
-    }
-}
-
-private fun parseAyahs(json: String?): List<Ayah> {
-    if (json == null) return emptyList()
-    return try {
-        val arr = JSONObject(json).getJSONObject("data").getJSONArray("ayahs")
-        (0 until arr.length()).map { i ->
-            val o = arr.getJSONObject(i)
-            Ayah(
-                numberInSurah = o.optInt("numberInSurah"),
-                text = o.optString("text"),
-                juz = o.optInt("juz"),
-                page = o.optInt("page")
-            )
-        }
-    } catch (e: Exception) {
-        emptyList()
-    }
-}
-
-private fun parseTafsir(json: String?): List<String> {
-    if (json == null) return emptyList()
-    return try {
-        val arr = JSONObject(json).getJSONObject("data").getJSONArray("ayahs")
-        (0 until arr.length()).map { i -> arr.getJSONObject(i).optString("text") }
-    } catch (e: Exception) {
-        emptyList()
     }
 }
 

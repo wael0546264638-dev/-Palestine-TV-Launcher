@@ -32,8 +32,6 @@ object LiveRepository {
         appContext = context.applicationContext
     }
 
-    private fun context0LiveDataStore(): DataStore<Preferences>? = appContext?.liveDataStore
-
     val natureWallpapers = listOf(
         "غروب هادئ" to "https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=1920&q=80",
         "جبال الضباب" to "https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?w=1920&q=80",
@@ -44,31 +42,46 @@ object LiveRepository {
     )
 
     private suspend fun httpGet(urlStr: String): String? = withContext(Dispatchers.IO) {
-        try {
-            val url = URL(urlStr)
-            val conn = url.openConnection() as HttpsURLConnection
-            conn.apply {
-                connectTimeout = 15000
-                readTimeout = 15000
-                setRequestProperty("User-Agent", "urtv/2 (Android TV)")
+        var current = urlStr
+        var redirects = 0
+        while (redirects < 6) {
+            try {
+                val url = URL(current)
+                val conn = url.openConnection() as HttpsURLConnection
+                conn.apply {
+                    connectTimeout = 15000
+                    readTimeout = 15000
+                    instanceFollowRedirects = true
+                    setRequestProperty("User-Agent", "urtv/2 (Android TV)")
+                }
+                val code = conn.responseCode
+                when {
+                    code in 200..299 -> {
+                        return@withContext conn.inputStream.bufferedReader().use { it.readText() }
+                    }
+                    code in 300..399 -> {
+                        val loc = conn.getHeaderField("Location")
+                        if (loc.isNullOrBlank()) return@withContext null
+                        current = if (loc.startsWith("http")) loc
+                        else runCatching { URL(url, loc).toString() }.getOrNull() ?: return@withContext null
+                        redirects++
+                    }
+                    else -> {
+                        System.err.println("HTTP $code for $current: ${conn.responseMessage}")
+                        return@withContext null
+                    }
+                }
+            } catch (e: Exception) {
+                System.err.println("Network error for $current: ${e.message}")
+                return@withContext null
             }
-            if (conn.responseCode in 200..299) {
-                conn.inputStream.bufferedReader().use { it.readText() }
-            } else {
-                System.err.println("HTTP ${conn.responseCode} for $urlStr: ${conn.responseMessage}")
-                null
-            }
-        } catch (e: Exception) {
-            System.err.println("Network error for $urlStr: ${e.message}")
-            null
         }
+        null
     }
 
     private suspend fun readSmart(context: Context, url: String, direct: suspend () -> String?): String? = withContext(Dispatchers.IO) {
         direct()
     }
-
-    private const val LIVE_WALLPAPER_CACHE_HOURS = 6
 
     private fun isValidWallpaperUrl(url: String): Boolean =
         url.startsWith("https", ignoreCase = true) &&
@@ -149,23 +162,6 @@ object LiveRepository {
         filtered.ifEmpty { emptyList() }
     }
 
-    private suspend fun getCachedLiveWallpapers(context: Context, category: LiveWallpaperCategory): List<String> = withContext(Dispatchers.IO) {
-        try {
-            val jsonStr = context.liveDataStore.data.first()[stringPreferencesKey("cached_live_walls_${category.key}_v3")] ?: ""
-            if (jsonStr.isNotBlank()) {
-                val arr = JSONArray(jsonStr)
-                (0 until arr.length()).map { index -> arr.getString(index) }
-            } else emptyList()
-        } catch (_: Exception) { emptyList() }
-    }
-
-    private suspend fun isLiveWallpaperCacheValid(context: Context, category: LiveWallpaperCategory): Boolean = withContext(Dispatchers.IO) {
-        try {
-            val ts = context.liveDataStore.data.first()[longPreferencesKey("cached_live_walls_${category.key}_ts_v3")] ?: 0L
-            System.currentTimeMillis() - ts < LIVE_WALLPAPER_CACHE_HOURS * 60 * 60 * 1000L
-        } catch (_: Exception) { false }
-    }
-
     private suspend fun cacheLiveWallpapers(context: Context, category: LiveWallpaperCategory, list: List<String>) = withContext(Dispatchers.IO) {
         try {
             val arr = JSONArray()
@@ -193,7 +189,7 @@ object LiveRepository {
         } catch (_: Exception) { null }
     }
 
-    // ---------- UrTV methodology: NetGate-gated fetchers ----------
+    // ---------- NetGate-gated fetchers ----------
     // مدد الصلاحية (TTL) وفق docs/URTV_COMPARISON.md
     private const val WEATHER_DISPLAY_TTL = 3 * 60 * 60 * 1000L     // عرض المخزن حتى 3 ساعات
     private const val WEATHER_FETCH_GAP = 30 * 60 * 1000L          // جلب كل 30 دقيقة
@@ -527,20 +523,87 @@ object LiveRepository {
         return out
     }
 
-    // ----- الأسواق والفوركس: UrTV markets.json + fx.json (48 ساعة) + FX_PEGS -----
-    // تحميل markets.json مرة واحدة في استدعاء مشترك (يُستخدم للفوركس والعملات الرقمية)
-    private suspend fun loadMarketsRaw(): String? = withContext(Dispatchers.IO) {
-        readCachedString("markets_raw", MARKETS_TTL)?.let { return@withContext it }
-        if (gateDue("markets_raw", MARKETS_FETCH_GAP)) {
-            val raw = httpGet("https://raw.githubusercontent.com/tshi-dev/UrTV/data-markets/markets/markets.json")
-            if (raw != null) {
-                cacheString("markets_raw", raw)
-                return@withContext raw
-            } else {
-                markAttempted("markets_raw")
+    // ----- الأسواق والفوركس: Yahoo Finance + open.er-api.com (48 ساعة) + FX_PEGS -----
+
+    // ----- Yahoo Finance chart (مع بديلي فك الحجب) -----
+    private data class YahooQuote(val price: Double, val prev: Double)
+
+    private fun parseYahooChart(raw: String?): YahooQuote? {
+        if (raw.isNullOrBlank()) return null
+        return try {
+            val root = JSONObject(raw)
+            val result = root.optJSONObject("chart")?.optJSONArray("result") ?: return null
+            if (result.length() == 0) return null
+            val node = result.optJSONObject(0) ?: return null
+            val meta = node.optJSONObject("meta")
+            var price = meta?.optDouble("regularMarketPrice", Double.NaN) ?: Double.NaN
+            var prev = meta?.optDouble("chartPreviousClose", Double.NaN) ?: Double.NaN
+            val closes = node.optJSONObject("indicators")
+                ?.optJSONArray("quote")?.optJSONObject(0)?.optJSONArray("close")
+            if (closes != null && closes.length() > 0) {
+                if (price.isNaN()) price = closes.optDouble(closes.length() - 1, Double.NaN)
+                if (prev.isNaN() && closes.length() > 1) prev = closes.optDouble(closes.length() - 2, Double.NaN)
+            }
+            if (price.isNaN() || price <= 0.0) null else YahooQuote(price, if (prev.isNaN()) price else prev)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private suspend fun fetchYahooChart(sym: String): YahooQuote? = withContext(Dispatchers.IO) {
+        val target = "https://query1.finance.yahoo.com/v8/finance/chart/$sym?interval=1d&range=5d"
+        val encoded = URLEncoder.encode(target, "UTF-8")
+        // المصدر الأساسي ثم بديلي فك الحجب عند الفشل
+        val sources = listOf(
+            target to false,
+            "https://api.allorigins.win/get?url=$encoded" to true,
+            "https://corsproxy.io/?url=$encoded" to false
+        )
+        for ((src, wrapped) in sources) {
+            val raw = httpGet(src) ?: continue
+            val payload = if (wrapped) {
+                runCatching { JSONObject(raw).optString("contents") }.getOrNull()
+            } else raw
+            val quote = parseYahooChart(payload)
+            if (quote != null) return@withContext quote
+        }
+        null
+    }
+
+    // بناء بيانات الفوركس الحية: er-api للعملات + Yahoo للمعادن/الطاقة/المؤشرات/الأزواج
+    private suspend fun buildForexJsonLive(): JSONObject {
+        val rates = JSONObject()
+        val prev = JSONObject()
+
+        // العملات (عدد الوحدة لكل دولار أمريكي) من open.er-api.com
+        httpGet("https://open.er-api.com/v6/latest/USD")?.let { raw ->
+            try {
+                val r = JSONObject(raw).optJSONObject("rates") ?: return@let
+                r.keys().forEach { k -> rates.put(k.uppercase(), r.optDouble(k)) }
+            } catch (_: Exception) {}
+        }
+
+        // المعادن والطاقة والمؤشرات
+        listOf(
+            "GC=F" to "GC=F", "SI=F" to "SI=F", "BZ=F" to "BZ=F",
+            "^TASI.SR" to "^TASI.SR", "^GSPC" to "^GSPC",
+            "^IXIC" to "^IXIC", "^DJI" to "^DJI"
+        ).forEach { (sym, key) ->
+            fetchYahooChart(sym)?.let { q ->
+                rates.put(key, q.price)
+                prev.put(key, q.prev)
             }
         }
-        readStale("markets_raw")
+
+        // أزواج العملات عبر Yahoo (EURUSD=X = دولار لكل يورو، SAR=X/ILS=X = وحدة لكل دولار)
+        fetchYahooChart("EURUSD=X")?.let { if (it.price > 0.0) rates.put("EUR", 1.0 / it.price) }
+        fetchYahooChart("SAR=X")?.let { if (it.price > 0.0) rates.put("SAR", it.price) }
+        fetchYahooChart("ILS=X")?.let { if (it.price > 0.0) rates.put("ILS", it.price) }
+
+        val out = JSONObject()
+        out.put("rates", rates)
+        out.put("prev", prev)
+        out
     }
 
     suspend fun fetchForex(): Map<String, Pair<Double, Boolean>> = withContext(Dispatchers.IO) {
@@ -548,10 +611,7 @@ object LiveRepository {
             try { return@withContext parseForex(cached) } catch (_: Exception) {}
         }
         if (gateDue("forex", MARKETS_FETCH_GAP)) {
-            val fxRaw = httpGet("https://raw.githubusercontent.com/tshi-dev/UrTV/data-markets/markets/fx.json")
-            val mkRaw = loadMarketsRaw()
-            val ilsRaw = httpGet("https://open.er-api.com/v6/latest/USD")
-            val combined = buildForexJson(fxRaw, mkRaw, ilsRaw)
+            val combined = buildForexJsonLive()
             val ratesObj = combined.optJSONObject("rates")
             if (ratesObj != null && ratesObj.length() > 0) {
                 cacheString("forex", combined.toString())
@@ -562,50 +622,6 @@ object LiveRepository {
         }
         readStale("forex")?.let { cached -> try { return@withContext parseForex(cached) } catch (_: Exception) {} }
         emptyMap()
-    }
-
-    private fun buildForexJson(fxRaw: String?, mkRaw: String?, ilsRaw: String?): JSONObject {
-        val out = JSONObject()
-        val rates = JSONObject()
-        val prev = JSONObject()
-        // العملات من fx.json (عدد الوحدة لكل دولار)
-        fxRaw?.let { raw ->
-            try {
-                val o = JSONObject(raw)
-                val r = o.optJSONObject("rates") ?: o.optJSONObject("usd") ?: o
-                r?.keys()?.forEach { k -> rates.put(k.uppercase(), r.optDouble(k)) }
-            } catch (_: Exception) {}
-        }
-        // ILS (الشيكل) من open.er-api.com كتكملة لضمان توفر USD/ILS دائماً
-        ilsRaw?.let { raw ->
-            try {
-                val r = JSONObject(raw).optJSONObject("rates")
-                val ils = r?.optDouble("ILS", Double.NaN) ?: Double.NaN
-                if (!ils.isNaN() && ils > 0.0) rates.put("ILS", ils)
-            } catch (_: Exception) {}
-        }
-        // المعادن والطاقة والمؤشرات والعملات الرقمية من markets.json -> quotes بالرموز الفعلية
-        mkRaw?.let { raw ->
-            try {
-                val quotes = JSONObject(raw).optJSONObject("quotes") ?: return@let
-                listOf(
-                    "GC=F", "SI=F", "BZ=F",
-                    "^GSPC", "^IXIC", "^DJI",
-                    "BTC-USD", "ETH-USD", "XRP-USD", "SOL-USD"
-                ).forEach { sym ->
-                    val q = quotes.optJSONObject(sym) ?: return@forEach
-                    val price = q.optDouble("p", Double.NaN)
-                    if (!price.isNaN()) {
-                        rates.put(sym, price)
-                        val v = q.optDouble("v", Double.NaN)
-                        if (!v.isNaN()) prev.put(sym, v)
-                    }
-                }
-            } catch (_: Exception) {}
-        }
-        out.put("rates", rates)
-        out.put("prev", prev)
-        return out
     }
 
     private fun parseForex(raw: String): Map<String, Pair<Double, Boolean>> {
@@ -641,6 +657,7 @@ object LiveRepository {
             usd["SI=F"]?.let { out["SILVER"] = it to isUpOf("SI=F", it) }
             usd["BZ=F"]?.let { out["BRENT"] = it to isUpOf("BZ=F", it) }
             // المؤشرات
+            usd["^TASI.SR"]?.let { out["TASI"] = it to isUpOf("^TASI.SR", it) }
             usd["^GSPC"]?.let { out["SPX"] = it to isUpOf("^GSPC", it) }
             usd["^IXIC"]?.let { out["NASDAQ"] = it to isUpOf("^IXIC", it) }
             usd["^DJI"]?.let { out["DJI"] = it to isUpOf("^DJI", it) }
@@ -648,19 +665,19 @@ object LiveRepository {
         return out
     }
 
-    // ----- العملات الرقمية: UrTV markets.json quotes (BTC-USD, ETH-USD, XRP-USD, SOL-USD) -----
+    // ----- العملات الرقمية: CoinGecko -----
     suspend fun fetchCrypto(): List<Triple<String, String, String>> = withContext(Dispatchers.IO) {
         readCachedString("crypto", MARKETS_TTL)?.let { cached ->
             try { return@withContext parseCrypto(cached) } catch (_: Exception) {}
         }
         if (gateDue("crypto", MARKETS_FETCH_GAP)) {
-            val mkRaw = loadMarketsRaw()
-            if (mkRaw != null) {
-                val arr = buildCryptoJson(mkRaw)
-                if (arr.length() > 0) {
-                    cacheString("crypto", arr.toString())
-                    return@withContext parseCrypto(arr.toString())
-                }
+            val url = "https://api.coingecko.com/api/v3/simple/price" +
+                "?ids=bitcoin,ethereum,ripple,solana&vs_currencies=usd&include_24hr_change=true"
+            val raw = httpGet(url)
+            val arr = if (raw != null) buildCryptoJsonCoingecko(raw) else JSONArray()
+            if (arr.length() > 0) {
+                cacheString("crypto", arr.toString())
+                return@withContext parseCrypto(arr.toString())
             }
             markAttempted("crypto")
         }
@@ -668,21 +685,20 @@ object LiveRepository {
         emptyList()
     }
 
-    private fun buildCryptoJson(mkRaw: String): JSONArray {
+    private fun buildCryptoJsonCoingecko(raw: String): JSONArray {
         val arr = JSONArray()
         try {
-            val quotes = JSONObject(mkRaw).optJSONObject("quotes") ?: return arr
+            val root = JSONObject(raw)
             linkedMapOf(
-                "BTC" to "BTC-USD",
-                "ETH" to "ETH-USD",
-                "XRP" to "XRP-USD",
-                "SOL" to "SOL-USD"
-            ).forEach { (display, sym) ->
-                val q = quotes.optJSONObject(sym) ?: return@forEach
-                val price = q.optDouble("p", Double.NaN)
+                "BTC" to "bitcoin",
+                "ETH" to "ethereum",
+                "XRP" to "ripple",
+                "SOL" to "solana"
+            ).forEach { (display, id) ->
+                val o = root.optJSONObject(id) ?: return@forEach
+                val price = o.optDouble("usd", Double.NaN)
                 if (price.isNaN()) return@forEach
-                val prev = q.optDouble("v", price)
-                val change = if (prev != 0.0) (price - prev) / prev * 100.0 else 0.0
+                val change = o.optDouble("usd_24h_change", 0.0)
                 arr.put(
                     JSONObject()
                         .put("symbol", display)
@@ -709,15 +725,70 @@ object LiveRepository {
         return out
     }
 
-    // ----- إذاعات القرآن: محلية من assets/quran/stations.json (بدون شبكة) -----
+    // ----- إذاعات/قرّاء القرآن: mp3quran API (أساسي) + 17 احتياطياً (qurango/mp3quran) -----
     suspend fun fetchQuranRadios(context: Context): List<QuranRadio> = withContext(Dispatchers.IO) {
+        // 1) المصدر الحي: قائمة القرّاء من mp3quran
+        val net = try {
+            val raw = httpGet("https://www.mp3quran.net/api/v3/reciters?language=ar")
+            if (raw != null) parseQuranReciters(raw) else emptyList()
+        } catch (_: Exception) { emptyList() }
+        if (net.isNotEmpty()) return@withContext net
+
+        // 2) احتياطي محلي: stations.json
         try {
             val text = context.assets.open("quran/stations.json").bufferedReader().use { it.readText() }
-            parseQuranRadios(text)
+            val local = parseQuranRadios(text)
+            if (local.isNotEmpty()) return@withContext local
         } catch (e: Exception) {
             System.err.println("Quran stations load error: ${e.message}")
-            emptyList()
         }
+
+        // 3) احتياطي صلب: 17 قارئاً من qurango.net وmp3quran.net
+        fallbackQuranRadios()
+    }
+
+    private fun parseQuranReciters(raw: String): List<QuranRadio> {
+        val out = mutableListOf<QuranRadio>()
+        try {
+            val data = JSONObject(raw).optJSONArray("data") ?: return out
+            for (i in 0 until data.length()) {
+                val o = data.optJSONObject(i) ?: continue
+                val name = o.optString("name").ifBlank { o.optString("title") }
+                val moshaf = o.optJSONArray("moshaf")
+                var url = ""
+                if (moshaf != null && moshaf.length() > 0) {
+                    url = moshaf.optJSONObject(0)?.optString("server")?.trim().orEmpty()
+                }
+                if (name.isNotBlank() && url.isNotBlank()) out.add(QuranRadio(name, url))
+            }
+        } catch (_: Exception) {}
+        return out
+    }
+
+    // 17 قارئاً احتياطياً (qurango.net + mp3quran.net) عند انقطاع الشبكة
+    private fun fallbackQuranRadios(): List<QuranRadio> = listOf(
+        QuranRadio("القرآن الكريم - مكة المكرمة", "https://backup.qurango.net/radio/quran"),
+        QuranRadio("تلاوات خاشعة", "https://backup.qurango.net/radio/tarateel"),
+        QuranRadio("إذاعة القرآن الكريم - القاهرة", "https://backup.qurango.net/radio/cairo"),
+        QuranRadio("المسجد الأقصى - القدس", "https://stream.radiojar.com/8s5u5tpdtwzuv"),
+        QuranRadio("عبد الباسط عبد الصمد", "https://backup.qurango.net/radio/abdulbasit"),
+        QuranRadio("محمد صديق المنشاوي", "https://backup.qurango.net/radio/minshawi"),
+        QuranRadio("محمود خليل الحصري", "https://backup.qurango.net/radio/husary"),
+        QuranRadio("عبد الرحمن السديس", "https://backup.qurango.net/radio/sudais"),
+        QuranRadio("سعود الشريم", "https://backup.qurango.net/radio/shuraim"),
+        QuranRadio("مشاري العفاسي", "https://backup.qurango.net/radio/mishary"),
+        QuranRadio("ماهر المعيقلي", "https://backup.qurango.net/radio/mahri"),
+        QuranRadio("أبو بكر الشاطري", "https://backup.qurango.net/radio/shatri"),
+        QuranRadio("أحمد العجمي", "https://backup.qurango.net/radio/ahmadajamy"),
+        QuranRadio("علي الحذيفي", "https://backup.qurango.net/radio/hudhaify"),
+        QuranRadio("عبد الله المنيف", "https://backup.qurango.net/radio/almunif"),
+        QuranRadio("ياسر الدوسري", "https://mp3quran.net/radio/yasser"),
+        QuranRadio("ناصر القطامي", "https://mp3quran.net/radio/nasser")
+    )
+
+    // توقيت الآيات (للتحريك والتظليل الآلي) — mp3quran ayat_timing
+    suspend fun fetchAyatTiming(surah: Int, reciter: Int): String? = withContext(Dispatchers.IO) {
+        httpGet("https://www.mp3quran.net/api/v3/ayat_timing?surah=$surah&read=$reciter")
     }
 
     private fun parseQuranRadios(raw: String): List<QuranRadio> {
@@ -733,15 +804,6 @@ object LiveRepository {
             }
         } catch (_: Exception) {}
         return out
-    }
-
-    // ----- القرآن: النص العثماني والتفسير الميسر عبر الاتصال النظيف -----
-    suspend fun fetchSurahUthmani(surahNumber: Int): String? = withContext(Dispatchers.IO) {
-        httpGet("https://api.alquran.cloud/v1/surah/$surahNumber/quran-uthmani")
-    }
-
-    suspend fun fetchSurahTafsir(surahNumber: Int): String? = withContext(Dispatchers.IO) {
-        httpGet("https://api.alquran.cloud/v1/surah/$surahNumber/ar.muyassar")
     }
 
     // ----- التحديد التلقائي للموقع: الإحداثيات والمدينة والمنطقة الزمنية من ipwho.is -----
