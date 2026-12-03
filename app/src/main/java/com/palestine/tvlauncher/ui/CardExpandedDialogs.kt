@@ -1061,19 +1061,6 @@ fun HadithExpandedDialog(config: LauncherConfig, onDismiss: () -> Unit, onNaviga
 }
 
 @Composable
-fun HadithDialog(config: LauncherConfig, onDismiss: () -> Unit) {
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-        Dialog(
-            onDismissRequest = onDismiss,
-            properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = true)
-        ) {
-            BackHandler(onBack = onDismiss)
-            HadithExpandedDialog(config = config, onDismiss = onDismiss)
-        }
-    }
-}
-
-@Composable
 fun TasksExpandedDialog(
     config: LauncherConfig,
     onAddTask: (String) -> Unit,
