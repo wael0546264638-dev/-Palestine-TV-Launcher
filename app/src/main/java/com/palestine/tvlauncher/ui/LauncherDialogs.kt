@@ -303,7 +303,8 @@ fun MainSectionsView(onSectionClick: (String) -> Unit, modifier: Modifier = Modi
         "الأذان والعبادات" to Icons.Default.MusicNote,
         "مصادر الأخبار والرياضة" to Icons.Default.Newspaper,
         "الشريط السفلي" to Icons.Default.FormatListBulleted,
-        "حالة الجهاز" to Icons.Default.Memory
+        "حالة الجهاز" to Icons.Default.Memory,
+        "حول التطبيق والتراخيص" to Icons.Default.Info
     )
     Column(modifier = modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Text("اختر قسم الإعدادات", color = softAccentText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
@@ -420,6 +421,7 @@ fun SectionContentView(
                     item { QuranRadiosSection(config = config, prefs = prefs, scope = scope, context = context) }
                 }
                 "حالة الجهاز" -> item { DeviceStatusSection(config = config, prefs = prefs, scope = scope, context = context) }
+                "حول التطبيق والتراخيص" -> item { AboutLicensesSection() }
             }
         }
     }
@@ -1787,5 +1789,50 @@ fun DeviceStatusSection(
             }
         }
         Text("عند التفعيل، يعرض التبويب الأخير (الكل) جميع المحتويات في بطاقة واحدة قابلة للتمرير.", color = Color(0xFF94A3B8), fontSize = 12.sp)
+    }
+}
+
+@Composable
+private fun LicenseRow(license: String, detail: String) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = settingsCardBg,
+        border = BorderStroke(1.dp, settingsGlassBorder)
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Text(license, color = focusBorderGold, fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFamily = AppFontCache.thmanyah)
+            Spacer(Modifier.height(4.dp))
+            Text(detail, color = Color(0xFFE2E8F0), fontSize = 13.sp, fontFamily = AppFontCache.notoNaskh)
+        }
+    }
+}
+
+@Composable
+fun AboutLicensesSection() {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SettingsCategoryBox("حول التطبيق") {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    "هذا التطبيق قائم بذاته ولا يتبع أي جهة رسمية.",
+                    color = Color.White,
+                    fontSize = 14.sp,
+                    fontFamily = AppFontCache.notoNaskh
+                )
+                Text(
+                    "يجمع بين تصميم زجاجي موحّد مستوحى من واجهة SaudiTV الأصلية، مع إضافات اللانشر الخاص بنا (المهام والتذكيرات والعدّ التنازلي للعائلة ورمضان) دون حذف وظائفها.",
+                    color = Color(0xFFCBD5E1),
+                    fontSize = 13.sp,
+                    fontFamily = AppFontCache.notoNaskh
+                )
+            }
+        }
+        SettingsCategoryBox("إشعارات الرخص المفتوحة") {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                LicenseRow("MIT License", "المكونات المستلهمة من UrTV و SaudiTV.")
+                LicenseRow("CC BY 3.0", "نص القرآن الكريم من مشروع تنزيل ومجمع الملك فهد.")
+                LicenseRow("MIT License", "أذكار الصباح والمساء والخطوط المفتوحة (Thmanyah و NotoNaskh و AmiriQuran).")
+            }
+        }
     }
 }

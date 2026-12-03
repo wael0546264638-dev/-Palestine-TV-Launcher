@@ -279,6 +279,21 @@ private fun exIconOf(key: String): ImageVector = when (key) {
     else -> Icons.Default.Info
 }
 
+// تنظيف وسوم HTML الخامة لتظهر الأخبار نظيفة ومقروءة (مستوحى من plainText في saudi-tv.html)
+internal fun exStripHtml(input: String): String {
+    if (input.isBlank()) return ""
+    val noTags = input.replace(Regex("<[^>]*>"), " ")
+    val decoded = noTags
+        .replace("&nbsp;", " ")
+        .replace("&amp;", "&")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&apos;", "'")
+    return decoded.replace(Regex("\\s+"), " ").trim()
+}
+
 @Composable
 private fun ExNavArrow(label: String, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
@@ -353,7 +368,8 @@ private fun ExpandedScaffold(
                             exTitleOf(pageKey),
                             color = exAccent,
                             fontSize = 28.sp,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = AppFontCache.thmanyah
                         )
                     }
                     Spacer(Modifier.height(6.dp))
@@ -395,9 +411,9 @@ private fun ExSection(title: String, meta: String? = null) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Text(title, color = exAccent, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        Text(title, color = exAccent, fontSize = 19.sp, fontWeight = FontWeight.Bold, fontFamily = AppFontCache.thmanyah)
         if (meta != null) {
-            Text(meta, color = exMuted, fontSize = 14.sp)
+            Text(meta, color = exMuted, fontSize = 14.sp, fontFamily = AppFontCache.notoNaskh)
         }
     }
 }
@@ -430,6 +446,7 @@ private fun ExTable(
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
                         textAlign = TextAlign.Center,
+                        fontFamily = AppFontCache.thmanyah,
                         modifier = Modifier.weight(weights.getOrElse(i) { 1f })
                     )
                 }
@@ -455,6 +472,7 @@ private fun ExTable(
                             textAlign = if (i == nameIndex) TextAlign.Right else TextAlign.Center,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            fontFamily = AppFontCache.notoNaskh,
                             modifier = Modifier.weight(weights.getOrElse(i) { 1f })
                         )
                     }
@@ -474,9 +492,9 @@ private fun ExSummaryTile(title: String, value: String, accent: Color) {
         border = BorderStroke(1.dp, exBorder)
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
-            Text(title, color = accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text(title, color = accent, fontSize = 13.sp, fontWeight = FontWeight.Bold, fontFamily = AppFontCache.thmanyah)
             Spacer(Modifier.height(2.dp))
-            Text(value, color = exText, fontSize = 16.sp)
+            Text(value, color = exText, fontSize = 16.sp, fontFamily = AppFontCache.notoNaskh)
         }
     }
 }
@@ -495,11 +513,12 @@ private fun ExQuoteCard(text: String, source: String? = null, big: Boolean = tru
                 color = exText,
                 fontSize = if (big) 26.sp else 20.sp,
                 textAlign = TextAlign.Center,
+                fontFamily = AppFontCache.notoNaskh,
                 modifier = Modifier.fillMaxWidth()
             )
             if (!source.isNullOrBlank()) {
                 Spacer(Modifier.height(10.dp))
-                Text(source, color = exAccent, fontSize = 16.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                Text(source, color = exAccent, fontSize = 16.sp, textAlign = TextAlign.Center, fontFamily = AppFontCache.thmanyah, modifier = Modifier.fillMaxWidth())
             }
         }
     }
@@ -530,6 +549,26 @@ fun PrayerExpandedDialog(
         config.cityLat > 21.3891 && config.cityLon > 39.8579 -> "شمال شرق"
         else -> "جنوب شرق"
     }
+    // منتصف الليل والثلث الأخير محسوبان من المغرب إلى الفجر (مستوحى من مواقيت saudi-tv.html)
+    fun toMin(t: String): Int {
+        val clean = t.replace('٠', '0').replace('١', '1').replace('٢', '2')
+            .replace('٣', '3').replace('٤', '4').replace('٥', '5')
+            .replace('٦', '6').replace('٧', '7').replace('٨', '8').replace('٩', '9')
+        val parts = clean.split(":")
+        return if (parts.size >= 2) (parts[0].toIntOrNull() ?: 0) * 60 + (parts[1].toIntOrNull() ?: 0) else 0
+    }
+    val maghribMin = toMin(prayerInfo.maghrib)
+    var fajrMin = toMin(prayerInfo.fajr)
+    if (fajrMin <= maghribMin) fajrMin += 1440
+    val nightLen = (fajrMin - maghribMin).coerceAtLeast(1)
+    val midnightMin = maghribMin + nightLen / 2
+    val lastThirdMin = maghribMin + (nightLen * 2) / 3
+    fun fmtClock(mins: Int): String {
+        val m = ((mins % 1440) + 1440) % 1440
+        return String.format(Locale.US, "%02d:%02d", m / 60, m % 60)
+    }
+    val midnightText = PalestineData.toArabicDigits(fmtClock(midnightMin))
+    val lastThirdText = PalestineData.toArabicDigits(fmtClock(lastThirdMin))
 
     ExpandedScaffold("prayer", onNavigate, onDismiss) {
         Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
@@ -556,19 +595,24 @@ fun PrayerExpandedDialog(
                 weights = listOf(1.2f, 1f, 1.4f),
                 highlightRows = highlight
             )
+            ExSection("منتصف الليل والثلث الأخير")
+            ExSummaryTile("منتصف الليل", midnightText, exAccent)
+            ExSummaryTile("الثلث الأخير من الليل", lastThirdText, exHot)
             ExSection("الاتجاه نحو الكعبة")
             ExSummaryTile("الاتجاه التقريبي", qiblaDirection, exAccent)
             Text(
                 "ملاحظة: الاتجاه تقريبي، يرجى التحقق من تطبيق بوصلة دقيق",
                 color = exMuted,
                 fontSize = 12.sp,
+                fontFamily = AppFontCache.notoNaskh,
                 modifier = Modifier.padding(top = 4.dp)
             )
             Spacer(Modifier.height(8.dp))
             Text(
                 "المدينة: ${config.cityName}  |  المنطقة الزمنية: ${config.cityTimeZone}",
                 color = exMuted,
-                fontSize = 12.sp
+                fontSize = 12.sp,
+                fontFamily = AppFontCache.notoNaskh
             )
         }
     }
@@ -584,7 +628,7 @@ fun WeatherExpandedDialog(
     ExpandedScaffold("weather", onNavigate, onDismiss) {
         if (weatherDetail == null) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("جاري تحميل تفاصيل الطقس...", color = exAccent, fontSize = 18.sp)
+                Text("جاري تحميل تفاصيل الطقس...", color = exAccent, fontSize = 18.sp, fontFamily = AppFontCache.thmanyah)
             }
         } else {
             val detail = weatherDetail
@@ -672,8 +716,8 @@ fun WeatherExpandedDialog(
 @Composable
 fun WeatherInfoItem(label: String, value: String) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(label, color = exMuted, fontSize = 12.sp)
-        Text(PalestineData.toArabicDigits(value), color = exText, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        Text(label, color = exMuted, fontSize = 12.sp, fontFamily = AppFontCache.thmanyah)
+        Text(PalestineData.toArabicDigits(value), color = exText, fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = AppFontCache.notoNaskh)
     }
 }
 
@@ -706,7 +750,7 @@ fun MatchesExpandedDialog(
                     nameIndex = 1
                 )
             } else {
-                Text("لا توجد مباريات في الوقت الحالي", color = exMuted, fontSize = 15.sp)
+                Text("لا توجد مباريات في الوقت الحالي", color = exMuted, fontSize = 15.sp, fontFamily = AppFontCache.notoNaskh)
             }
 
             ExSection("جدول الترتيب")
@@ -742,7 +786,7 @@ fun MatchesExpandedDialog(
                     boldLastIndex = 9
                 )
             } else {
-                Text("لا يوجد جدول ترتيب متاح", color = exMuted, fontSize = 15.sp)
+                Text("لا يوجد جدول ترتيب متاح", color = exMuted, fontSize = 15.sp, fontFamily = AppFontCache.notoNaskh)
             }
         }
     }
@@ -761,7 +805,7 @@ fun NewsExpandedDialog(
     ExpandedScaffold("news", onNavigate, onDismiss) {
         if (newsArticles.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("جاري تحميل الأخبار...", color = exAccent, fontSize = 18.sp)
+                Text("جاري تحميل الأخبار...", color = exAccent, fontSize = 18.sp, fontFamily = AppFontCache.thmanyah)
             }
         } else {
             Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
@@ -774,10 +818,12 @@ fun NewsExpandedDialog(
                         border = BorderStroke(1.dp, exBorder)
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
-                            Text("${article.source} - ${article.title}", color = exText, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                            if (article.description.isNotBlank()) {
+                            val cleanTitle = exStripHtml(article.title)
+                            val cleanDesc = exStripHtml(article.description)
+                            Text("${article.source} - $cleanTitle", color = exText, fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = AppFontCache.thmanyah)
+                            if (cleanDesc.isNotBlank()) {
                                 Spacer(Modifier.height(6.dp))
-                                Text(article.description, color = Color(0xFFCBD5E1), fontSize = 14.sp)
+                                Text(cleanDesc, color = Color(0xFFCBD5E1), fontSize = 14.sp, fontFamily = AppFontCache.notoNaskh)
                             }
                             Spacer(Modifier.height(6.dp))
                             Row(
@@ -785,8 +831,8 @@ fun NewsExpandedDialog(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("المصدر: ${article.source}", color = exAccent, fontSize = 12.sp)
-                                Text(PalestineData.toArabicDigits(article.pubDate.takeIf { it.isNotBlank() } ?: "تاريخ النشر غير محدد"), color = exMuted, fontSize = 12.sp)
+                                Text("المصدر: ${article.source}", color = exAccent, fontSize = 12.sp, fontFamily = AppFontCache.thmanyah)
+                                Text(PalestineData.toArabicDigits(article.pubDate.takeIf { it.isNotBlank() } ?: "تاريخ النشر غير محدد"), color = exMuted, fontSize = 12.sp, fontFamily = AppFontCache.notoNaskh)
                             }
                         }
                     }
@@ -906,7 +952,7 @@ fun QuranRadiosExpandedDialog(
     ExpandedScaffold("quran_radios", onNavigate, onDismiss) {
         if (quranRadios.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("لا توجد إذاعات متاحة", color = exMuted, fontSize = 16.sp)
+                Text("لا توجد إذاعات متاحة", color = exMuted, fontSize = 16.sp, fontFamily = AppFontCache.notoNaskh)
             }
         } else {
             Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
@@ -926,10 +972,10 @@ fun QuranRadiosExpandedDialog(
                         ) {
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Default.GraphicEq, contentDescription = null, tint = if (isSelected) exAccent else exMuted, modifier = Modifier.size(24.dp))
-                                Text(radio.name, color = if (isSelected) exAccent else exText, fontSize = 16.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium)
+                                Text(radio.name, color = if (isSelected) exAccent else exText, fontSize = 16.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium, fontFamily = AppFontCache.thmanyah)
                             }
                             if (isSelected) {
-                                Text("✓ نشط", color = exGood, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                Text("✓ نشط", color = exGood, fontSize = 13.sp, fontWeight = FontWeight.Bold, fontFamily = AppFontCache.thmanyah)
                             }
                         }
                     }
@@ -1054,7 +1100,7 @@ fun HadithExpandedDialog(config: LauncherConfig, onDismiss: () -> Unit, onNaviga
             }
         } else {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("جاري تحميل الحديث الشريف...", color = exMuted, fontSize = 16.sp)
+                Text("جاري تحميل الحديث الشريف...", color = exMuted, fontSize = 16.sp, fontFamily = AppFontCache.notoNaskh)
             }
         }
     }
@@ -1100,13 +1146,13 @@ fun TasksExpandedDialog(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("✓ $t", color = exText, fontSize = 15.sp)
+                        Text("✓ $t", color = exText, fontSize = 15.sp, fontFamily = AppFontCache.notoNaskh)
                         TextButton(onClick = { onRemoveTask(t) }) { Text("حذف", color = exBad) }
                     }
                     Box(Modifier.fillMaxWidth().height(1.dp).background(exLine))
                 }
                 if (config.tasks.isEmpty()) {
-                    Text("لا توجد مهام بعد", color = exMuted, fontSize = 14.sp)
+                    Text("لا توجد مهام بعد", color = exMuted, fontSize = 14.sp, fontFamily = AppFontCache.notoNaskh)
                 }
             }
         }
@@ -1144,11 +1190,11 @@ fun RemindersExpandedDialog(
             Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                 config.reminders.forEach { r ->
                     val left = calculateDaysUntilDate(r.month, r.day)
-                    Text(PalestineData.toArabicDigits("🎂 ${r.name} (${r.day}/${r.month}) - متبقي $left يوم"), color = exText, fontSize = 15.sp)
+                    Text(PalestineData.toArabicDigits("🎂 ${r.name} (${r.day}/${r.month}) - متبقي $left يوم"), color = exText, fontSize = 15.sp, fontFamily = AppFontCache.notoNaskh)
                     Box(Modifier.fillMaxWidth().height(1.dp).background(exLine))
                 }
                 if (config.reminders.isEmpty()) {
-                    Text("لا توجد تذكيرات بعد", color = exMuted, fontSize = 14.sp)
+                    Text("لا توجد تذكيرات بعد", color = exMuted, fontSize = 14.sp, fontFamily = AppFontCache.notoNaskh)
                 }
             }
         }
