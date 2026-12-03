@@ -79,8 +79,35 @@ internal fun tickerArabicName(pair: String): String {
             val parts = key.split("/")
             val a = tapeCurName[parts.getOrNull(0)?.trim().orEmpty()]
             val b = tapeCurName[parts.getOrNull(1)?.trim().orEmpty()]
-            if (a != null && b != null) "$a/$b" else key.replace("/", " / ")
+            if (a != null && b != null) "$a / $b" else key.replace("/", " / ")
         } else tapeCurName[key] ?: key
+    }
+}
+
+// نصوص احتياطية لأوضاع الآيات والأذكار (مستخرجة من مصادر SaudiTV)
+private val VERSES_BAR: List<String> = listOf(
+    "﴿ أَلَا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ ﴾",
+    "﴿ وَقُل رَّبِّ زِدْنِي عِلْمًا ﴾",
+    "﴿ إِنَّ اللَّهَ وَمَلَائِكَتَهُ يُصَلُّونَ عَلَى النَّبِيِّ ﴾",
+    "﴿ وَمَن يَتَوَكَّلْ عَلَى اللَّهِ فَهُوَ حَسْبُهُ ﴾"
+)
+
+private val ADHKR_BAR: List<String> = listOf(
+    "أَصْبَحْنَا وَأَصْبَحَ الْمُلْكُ لِلَّهِ",
+    "رَضِيتُ بِاللَّهِ رَبًّا وَبِالإِسْلَامِ دِينًا وَبِمُحَمَّدٍ نَبِيًّا",
+    "حَسْبِيَ اللَّهُ لَا إِلَهَ إِلَّا هُوَ",
+    "أَعُوذُ بِكَلِمَاتِ اللَّهِ التَّامَّاتِ مِنْ شَرِّ مَا خَلَقَ"
+)
+
+private fun AnnotatedString.Builder.appendBarTexts(items: List<String>, sepColor: Color) {
+    val valid = items.filter { it.isNotBlank() }
+    if (valid.isEmpty()) {
+        append(" ")
+        return
+    }
+    valid.forEach { s ->
+        withStyle(SpanStyle(color = Color.White, fontWeight = FontWeight.Bold)) { append("   $s   ") }
+        withStyle(SpanStyle(color = sepColor, fontWeight = FontWeight.Bold)) { append("   •   ") }
     }
 }
 
@@ -90,58 +117,69 @@ fun BottomTickerBar(
     prayerInfo: PalestineData.PrayerDisplay,
     liveFeed: LiveFeedState,
     forexRates: Map<String, Pair<Double, Boolean>> = emptyMap(),
-    cryptoPrices: List<Triple<String, String, String>> = emptyList()
+    cryptoPrices: List<Triple<String, String, String>> = emptyList(),
+    mode: Int = 0,
+    newsTitles: List<String> = emptyList(),
+    hadithText: String = ""
 ) {
-    val nowMillis = remember { mutableStateOf(System.currentTimeMillis()) }
-    startMinuteTicker(nowMillis)
+    // الوضع المخفي (5): لا يُعرض الشريط السفلي
+    if (mode == 5) return
 
-    val tickerLine = remember(forexRates, cryptoPrices, liveFeed.prices, config.forexPairs) {
-        val pegged = setOf("USD/SAR", "USD/AED", "USD/QAR", "USD/BHD", "USD/OMR", "USD/JOD")
-        val upColor = Color(0xFF4ADE80)
-        val downColor = Color(0xFFF87171)
-        val sepColor = Color(0xFF9DB8F2)
+    val upColor = Color(0xFF4ADE80)
+    val downColor = Color(0xFFF87171)
+    val sepColor = Color(0xFF9DB8F2)
+
+    val tickerLine = remember(mode, forexRates, cryptoPrices, liveFeed.prices, config.forexPairs, newsTitles, hadithText) {
         val built = buildAnnotatedString {
-            val selected: (String) -> Boolean = { key ->
-                config.forexPairs.isEmpty() || config.forexPairs.contains(key)
-            }
-            // العملات والمعادن والطاقة والمؤشرات كاملة بالترتيب
-            val forexOrder = listOf(
-                "USD/ILS", "EUR/USD", "GBP/USD", "USD/JPY", "USD/CHF", "AUD/USD", "USD/CAD", "NZD/USD",
-                "USD/SAR", "USD/AED", "USD/JOD", "USD/QAR", "USD/BHD", "USD/OMR",
-                "GOLD", "SILVER", "BRENT",
-                "TASI", "SPX", "NASDAQ", "DJI"
-            )
-            val orderedKeys = mutableListOf<String>()
-            forexOrder.forEach { if (selected(it)) orderedKeys.add(it) }
-            cryptoPrices.forEach { (symbol, _, _) -> if (selected(symbol)) orderedKeys.add(symbol) }
+            when (mode) {
+                1 -> appendBarTexts(newsTitles, sepColor)
+                2 -> appendBarTexts(listOf(hadithText), sepColor)
+                3 -> appendBarTexts(VERSES_BAR, sepColor)
+                4 -> appendBarTexts(ADHKR_BAR, sepColor)
+                else -> {
+                    val pegged = setOf("USD/SAR", "USD/AED", "USD/QAR", "USD/BHD", "USD/OMR", "USD/JOD")
+                    val selected: (String) -> Boolean = { key ->
+                        config.forexPairs.isEmpty() || config.forexPairs.contains(key)
+                    }
+                    // الافتراضي: أزواج الشيكل (ILS) مقابل العملات + المعادن والطاقة والمؤشرات
+                    val forexOrder = listOf(
+                        "USD/ILS", "JOD/ILS", "EUR/ILS", "GBP/ILS", "SAR/ILS", "AED/ILS", "EGP/ILS", "KWD/ILS", "TRY/ILS",
+                        "GOLD", "SILVER", "BRENT",
+                        "TASI", "SPX", "NASDAQ", "DJI"
+                    )
+                    val orderedKeys = mutableListOf<String>()
+                    forexOrder.forEach { if (selected(it)) orderedKeys.add(it) }
+                    cryptoPrices.forEach { (symbol, _, _) -> if (selected(symbol)) orderedKeys.add(symbol) }
 
-            orderedKeys.forEach { pair ->
-                val info: Pair<String, Boolean>? = when {
-                    forexRates.containsKey(pair) -> {
-                        val (rate, isUp) = forexRates[pair]!!
-                        Pair(PalestineData.toArabicDigits(String.format(Locale.US, "%.4f", rate)), isUp)
-                    }
-                    cryptoPrices.any { it.first == pair } -> {
-                        val crypto = cryptoPrices.first { it.first == pair }
-                        val changePercent = crypto.third.toDoubleOrNull() ?: 0.0
-                        Pair(PalestineData.toArabicDigits(crypto.second), changePercent >= 0)
-                    }
-                    liveFeed.prices.containsKey(pair) -> liveFeed.prices[pair]
-                    else -> null
-                }
-
-                info?.let { (value, isUp) ->
-                    withStyle(SpanStyle(color = Color.White, fontWeight = FontWeight.Bold)) {
-                        append("   ${tickerArabicName(pair)}: $value   ")
-                    }
-                    // إخفاء التغيير الوهمي (< 1%) للعملات المربوطة بالدولار
-                    if (!pegged.contains(pair)) {
-                        withStyle(SpanStyle(color = if (isUp) upColor else downColor, fontWeight = FontWeight.Bold)) {
-                            append(if (isUp) "▲" else "▼")
+                    orderedKeys.forEach { pair ->
+                        val info: Pair<String, Boolean>? = when {
+                            forexRates.containsKey(pair) -> {
+                                val (rate, isUp) = forexRates[pair]!!
+                                Pair(PalestineData.toArabicDigits(String.format(Locale.US, "%.4f", rate)), isUp)
+                            }
+                            cryptoPrices.any { it.first == pair } -> {
+                                val crypto = cryptoPrices.first { it.first == pair }
+                                val changePercent = crypto.third.toDoubleOrNull() ?: 0.0
+                                Pair(PalestineData.toArabicDigits(crypto.second), changePercent >= 0)
+                            }
+                            liveFeed.prices.containsKey(pair) -> liveFeed.prices[pair]
+                            else -> null
                         }
-                    }
-                    withStyle(SpanStyle(color = sepColor, fontWeight = FontWeight.Bold)) {
-                        append("   •   ")
+
+                        info?.let { (value, isUp) ->
+                            withStyle(SpanStyle(color = Color.White, fontWeight = FontWeight.Bold)) {
+                                append("   ${tickerArabicName(pair)}: $value   ")
+                            }
+                            // إخفاء التغيير الوهمي للعملات المربوطة بالدولار
+                            if (!pegged.contains(pair)) {
+                                withStyle(SpanStyle(color = if (isUp) upColor else downColor, fontWeight = FontWeight.Bold)) {
+                                    append(if (isUp) "▲" else "▼")
+                                }
+                            }
+                            withStyle(SpanStyle(color = sepColor, fontWeight = FontWeight.Bold)) {
+                                append("   •   ")
+                            }
+                        }
                     }
                 }
             }
@@ -152,7 +190,7 @@ fun BottomTickerBar(
     val barFontSize = config.tickerBarFontSize.sp
     val textMeasurer = rememberTextMeasurer()
 
-    val segmentText = remember(tickerLine) {
+    val segmentText = remember(tickerLine, barFontSize) {
         buildAnnotatedString {
             append(tickerLine)
             withStyle(SpanStyle(color = Color(0xFF9DB8F2), fontWeight = FontWeight.Bold)) { append("   •   ") }
@@ -161,30 +199,28 @@ fun BottomTickerBar(
     val segmentWidthPx = remember(textMeasurer, segmentText, barFontSize) {
         textMeasurer.measure(
             text = segmentText,
-            style = TextStyle(fontSize = barFontSize, fontWeight = FontWeight.Bold),
+            style = TextStyle(fontSize = barFontSize, fontFamily = AppFontCache.thmanyah, fontWeight = FontWeight.Bold),
             maxLines = 1,
             softWrap = false
         ).size.width
     }
 
-    // سرعة تمرير هادئة ومستمرة: 55.dp في الثانية على عرض المجموعة الفعلي
+    // سرعة تمرير أبطأ وأهدأ: 38.dp في الثانية عبر LinearEasing في حلقة دائرية مستمرة بلا قفز
     val density = LocalDensity.current
-    val speedPxPerMs = remember(density) { with(density) { 55.dp.toPx() } / 1000f }
-    val scrollPx = remember { mutableFloatStateOf(0f) }
-    val segmentWidthState = remember { mutableIntStateOf(segmentWidthPx) }
-    LaunchedEffect(segmentWidthPx) { segmentWidthState.intValue = segmentWidthPx }
-
-    // الأنيميشن مستقل عن تحديث البيانات (لا يُعاد تشغيله عند تغيّر forexRates)
-    LaunchedEffect(Unit) {
-        var last = withFrameNanos { it }
-        while (true) {
-            val frame = withFrameNanos { it }
-            val dt = (frame - last) / 1_000_000f
-            last = frame
-            val w = segmentWidthState.intValue
-            if (w > 0) scrollPx.floatValue = (scrollPx.floatValue + speedPxPerMs * dt) % w
-        }
+    val speedPxPerMs = remember(density) { with(density) { 38.dp.toPx() } / 1000f }
+    val durationMs = remember(segmentWidthPx, speedPxPerMs) {
+        if (segmentWidthPx <= 0 || speedPxPerMs <= 0f) 1 else (segmentWidthPx / speedPxPerMs).toInt().coerceAtLeast(1)
     }
+    val transition = rememberInfiniteTransition(label = "tickerScroll")
+    val scrollPx by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = segmentWidthPx.toFloat().coerceAtLeast(1f),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = durationMs, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "tickerScrollValue"
+    )
 
     // تكرار المجموعة لملء الشاشة
     val repeatedText = remember(segmentText) {
@@ -214,12 +250,13 @@ fun BottomTickerBar(
                 Text(
                     text = repeatedText,
                     color = Color.White,
+                    fontFamily = AppFontCache.thmanyah,
                     fontSize = barFontSize,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     softWrap = false,
                     overflow = TextOverflow.Clip,
-                    modifier = Modifier.graphicsLayer { translationX = -scrollPx.floatValue }
+                    modifier = Modifier.graphicsLayer { translationX = -scrollPx }
                 )
             }
         }
@@ -430,123 +467,4 @@ fun getNextBirthday(birthdays: List<Birthday>): Pair<Birthday, Int>? {
             }
             .minByOrNull { it.second }
     }.getOrNull()
-}
-
-@Composable
-fun BottomEventsBar(
-    config: LauncherConfig,
-    prayerInfo: PalestineData.PrayerDisplay
-) {
-    if (!config.bottomBarEnabled) return
-
-    val nowMillis = remember { mutableStateOf(System.currentTimeMillis()) }
-    startMinuteTicker(nowMillis)
-
-    val prayerText = if (config.bottomBarShowNextPrayer) {
-        val next = remember(prayerInfo, nowMillis.value, config.cityTimeZone) {
-            computeNextPrayerRemaining(prayerInfo, nowMillis.value, config.cityTimeZone)
-        }
-        next?.let { (name, minutes) ->
-            val h = minutes / 60
-            val m = minutes % 60
-            PalestineData.toArabicDigits("$name • ${h}س و ${m}د")
-        } ?: ""
-    } else ""
-
-    val nextReligious = remember(config.customEvents) {
-        getUpcomingIslamicEvents(config.customEvents).firstOrNull()
-    }
-    val religiousText = nextReligious?.let { info ->
-        val event = info.event
-        val label = if (info.isCustom) "📌 ${event.name}" else "🕌 ${event.name}"
-        PalestineData.toArabicDigits("$label: بعد ${event.daysUntil} يوم")
-    } ?: PalestineData.toArabicDigits("لا توجد مناسبات دينية قادمة")
-
-    val nextNational = remember {
-        getNextNationalEvent()
-    }
-    val nationalText = nextNational?.let { (e, days) ->
-        PalestineData.toArabicDigits("🇵🇸 ${e.name}: بعد $days يوم")
-    } ?: PalestineData.toArabicDigits("لا توجد مناسبات وطنية قادمة")
-
-    val nextBirthday = remember(config.birthdays) {
-        getNextBirthday(config.birthdays)
-    }
-    val birthdayText = nextBirthday?.let { (b, days) ->
-        PalestineData.toArabicDigits("🎂 ${b.name}: بعد $days يوم")
-    } ?: PalestineData.toArabicDigits("لا توجد أعياد ميلاد قادمة")
-
-    val elements = mapOf(
-        "prayer" to Pair(config.bottomBarShowNextPrayer && prayerText.isNotBlank(), prayerText),
-        "religious" to Pair(config.bottomBarShowReligiousEvents && nextReligious != null, religiousText),
-        "national" to Pair(config.bottomBarShowNationalEvents && nextNational != null, nationalText),
-        "birthday" to Pair(config.bottomBarShowBirthdayCounter && nextBirthday != null, birthdayText)
-    )
-
-    val orderedElements = config.bottomBarElementOrder
-        .mapNotNull { key -> elements[key]?.let { if (it.first) it.second else null } }
-
-    val barHeight = config.bottomBarHeight.dp
-    val barFontSize = config.bottomBarFontSize.sp
-    val barOpacity = config.bottomBarOpacity
-
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(34.dp),
-            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
-            color = Color.Black.copy(alpha = barOpacity),
-            border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.1f))
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(20.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                orderedElements.forEachIndexed { index, text ->
-                    val color = when {
-                        text.contains("باقي") || text.contains("•") -> Color(0xFF38BDF8)
-                        text.contains("🕌") || text.contains("📌") -> Color.White
-                        text.contains("🇵🇸") -> Color(0xFF34D399)
-                        text.contains("🎂") -> Color(0xFFFBBF24)
-                        else -> Color.White
-                    }
-                    Text(
-                        text = text,
-                        color = color,
-                        fontSize = barFontSize,
-                        fontWeight = if (text.contains("باقي") || text.contains("•") || text.contains("🎂")) FontWeight.Bold else FontWeight.Normal,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    if (index < orderedElements.lastIndex) {
-                        Text(
-                            text = "•",
-                            color = Color.White.copy(alpha = 0.4f),
-                            fontSize = barFontSize,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Clip
-                        )
-                    }
-                }
-                if (orderedElements.isEmpty()) {
-                    Text(
-                        text = PalestineData.toArabicDigits("لا توجد عناصر للعرض"),
-                        color = Color(0xFF94A3B8),
-                        fontSize = barFontSize,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-        }
-    }
 }

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -21,7 +22,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.palestine.tvlauncher.ui.AppFontCache
 import com.palestine.tvlauncher.ui.LauncherScreen
+import com.palestine.tvlauncher.ui.buildAppTypography
 import kotlin.system.exitProcess
 
 class MainActivity : ComponentActivity() {
@@ -43,11 +46,16 @@ class MainActivity : ComponentActivity() {
         val crashLog = getSharedPreferences("crash_prefs", Context.MODE_PRIVATE)
             .getString("last_crash_log", null)
 
+        // تهيئة ذاكرة الخطوط مرة واحدة عند بدء التشغيل (تجنّب التقطيع أثناء إعادة الرسم)
+        AppFontCache.init(this)
+
         setContent {
-            if (crashLog != null) {
-                CrashScreen(crashLog)
-            } else {
-                LauncherScreen()
+            MaterialTheme(typography = buildAppTypography()) {
+                if (crashLog != null) {
+                    CrashScreen(crashLog)
+                } else {
+                    LauncherScreen()
+                }
             }
         }
     }

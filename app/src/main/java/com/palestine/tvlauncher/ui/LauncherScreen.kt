@@ -1,7 +1,5 @@
 package com.palestine.tvlauncher.ui
 
-import com.palestine.tvlauncher.network.LiveWallpaperCategory
-
 import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
@@ -67,6 +65,7 @@ import com.palestine.tvlauncher.data.AdhanManager
 import com.palestine.tvlauncher.data.LauncherConfig
 import com.palestine.tvlauncher.data.LauncherPreferences
 import com.palestine.tvlauncher.data.PalestineData
+import com.palestine.tvlauncher.data.HadithRepository
 import com.palestine.tvlauncher.network.GitHubUpdateInfo
 import com.palestine.tvlauncher.network.LiveFeedState
 import com.palestine.tvlauncher.network.LiveRepository
@@ -148,10 +147,10 @@ fun ArabicClockDisplay(timeZoneId: String, clockStyle: Int, modifier: Modifier =
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.Bottom
                 ) {
-                    Text(hhmm, fontSize = 66.sp, fontWeight = FontWeight.Bold, color = Color.White, style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"))
+                    Text(hhmm, fontSize = 66.sp, fontWeight = FontWeight.Bold, color = Color.White, fontFamily = AppFontCache.thmanyah, style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"))
                     Spacer(modifier = Modifier.width(8.dp))
                     Column(modifier = Modifier.width(44.dp).padding(bottom = 10.dp)) {
-                        Text(ss, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color(0xFF38BDF8), style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"))
+                        Text(ss, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color(0xFF38BDF8), fontFamily = AppFontCache.thmanyah, style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"))
                         Text(amPm, fontSize = 16.sp, color = Color(0xFFFBBF24))
                     }
                 }
@@ -173,24 +172,38 @@ fun ArabicClockDisplay(timeZoneId: String, clockStyle: Int, modifier: Modifier =
                         drawLine(Color(0xFFE2E8F0), center, Offset(center.x + (r * 0.72f * cos(minAngle)).toFloat(), center.y + (r * 0.72f * sin(minAngle)).toFloat()), strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
                         drawLine(Color(0xFFFBBF24), center, Offset(center.x + (r * 0.82f * cos(secAngle)).toFloat(), center.y + (r * 0.82f * sin(secAngle)).toFloat()), strokeWidth = 1.5.dp.toPx(), cap = StrokeCap.Round)
                     }
-                    Text(hhmm, fontSize = 54.sp, fontWeight = FontWeight.Bold, color = Color.White, style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"))
+                    Text(hhmm, fontSize = 54.sp, fontWeight = FontWeight.Bold, color = Color.White, fontFamily = AppFontCache.thmanyah, style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"))
                 }
             }
             3 -> Column(horizontalAlignment = Alignment.End) {
                 val parts = hhmm.split(":")
-                Text(parts.getOrElse(0) { "١٢" }, fontSize = 68.sp, fontWeight = FontWeight.ExtraBold, color = Color.White, lineHeight = 66.sp, style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"))
-                Text(parts.getOrElse(1) { "٠٠" }, fontSize = 68.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF38BDF8), lineHeight = 66.sp, style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"))
+                Text(parts.getOrElse(0) { "١٢" }, fontSize = 68.sp, fontWeight = FontWeight.ExtraBold, color = Color.White, lineHeight = 66.sp, fontFamily = AppFontCache.thmanyah, style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"))
+                Text(parts.getOrElse(1) { "٠٠" }, fontSize = 68.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF38BDF8), lineHeight = 66.sp, fontFamily = AppFontCache.thmanyah, style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"))
             }
             else -> Row(verticalAlignment = Alignment.Bottom) {
-                Text(hhmm, fontSize = 74.sp, fontWeight = FontWeight.Bold, color = Color.White, letterSpacing = (-1).sp, style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"))
+                Text(hhmm, fontSize = 74.sp, fontWeight = FontWeight.Bold, color = Color.White, letterSpacing = (-1).sp, fontFamily = AppFontCache.thmanyah, style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"))
                 Spacer(modifier = Modifier.width(8.dp))
                 Column(modifier = Modifier.width(44.dp).padding(bottom = 12.dp)) {
-                    Text(ss, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color(0xFF38BDF8), style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"))
+                    Text(ss, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color(0xFF38BDF8), fontFamily = AppFontCache.thmanyah, style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"))
                     Text(amPm, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFFBBF24))
                 }
             }
         }
     }
+}
+
+// سطر التاريخ في مكوّن مستقل صغير حتى لا يُعاد رسم الشاشة الرئيسية عند تحديث الوقت
+@Composable
+private fun HomeDateLine(dateString: String) {
+    if (dateString.isEmpty()) return
+    Text(
+        text = dateString,
+        fontSize = 18.sp,
+        color = Color(0xFFE2E8F0),
+        fontFamily = AppFontCache.notoNaskh,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+    )
 }
 
 @Composable
@@ -257,6 +270,7 @@ var showSettingsDrawer by remember { mutableStateOf(false) }
     val quranFocusRequester = remember { FocusRequester() }
     val bookFocusRequester = remember { FocusRequester() }
     val hadithFocusRequester = remember { FocusRequester() }
+    val deviceSettingsFocusRequester = remember { FocusRequester() }
     val favoritesFocusRequester = remember { FocusRequester() }
     val gridFocusRequester = remember { FocusRequester() }
     val dhikrFocusRequester = remember { FocusRequester() }
@@ -389,20 +403,16 @@ val mediaPlayer = remember { MediaPlayer() }
         }
     }
 
-    // مكتبة الخلفيات المختارة (٢١٩ خلفية) — تُحمَّل محلياً من الأصول
+    // مصادر الصور (مستخرجة من SaudiTV) — تُحمَّل مرة واحدة وتُطبّق على الشاشة الرئيسية وشاشة التوقف
     var curatedWallpapers by remember { mutableStateOf<List<String>>(emptyList()) }
-    LaunchedEffect(Unit) {
-        curatedWallpapers = LiveRepository.loadCuratedWallpapers(context)
+    LaunchedEffect(config.imageSources) {
+        curatedWallpapers = LiveRepository.fetchWallpapersForSources(context, config.imageSources)
     }
 
     // مؤقت تغيير الخلفية تلقائياً بالدقائق
-    LaunchedEffect(config.wallpaperIntervalMinutes, config.customWallpaperUri, config.wallpaperSource, curatedWallpapers.size) {
+    LaunchedEffect(config.wallpaperIntervalMinutes, config.customWallpaperUri, config.imageSources, curatedWallpapers.size) {
         if (config.customWallpaperUri.isEmpty() && config.wallpaperIntervalMinutes > 0) {
-            val totalOnline = if (config.wallpaperSource == 1 && curatedWallpapers.isNotEmpty()) {
-                curatedWallpapers.size
-            } else {
-                LiveRepository.natureWallpapers.count { it.second.isNotEmpty() }
-            }
+            val totalOnline = curatedWallpapers.size
             if (totalOnline > 1) {
                 while (true) {
                     delay(config.wallpaperIntervalMinutes * 60_000L)
@@ -649,24 +659,13 @@ val mediaPlayer = remember { MediaPlayer() }
         PalestineData.getFormattedDates(config.cityTimeZone)
     }
 
-    var liveWallpapers by remember { mutableStateOf<List<String>>(emptyList()) }
-    LaunchedEffect(config.liveWallpaperCategory) {
-        val cat = LiveWallpaperCategory.fromTitle(config.liveWallpaperCategory)
-        liveWallpapers = LiveRepository.fetchLiveWallpapers(context, cat)
-    }
-
-    val activeWallpaperModel: Any? = remember(config.customWallpaperUri, config.wallpaperIndex, liveWallpapers, config.wallpaperSource, curatedWallpapers) {
+    val activeWallpaperModel: Any? = remember(config.customWallpaperUri, config.wallpaperIndex, curatedWallpapers) {
         if (config.customWallpaperUri.isNotEmpty()) {
             Uri.parse(config.customWallpaperUri)
-        } else if (config.wallpaperSource == 1 && curatedWallpapers.isNotEmpty()) {
+        } else if (curatedWallpapers.isNotEmpty()) {
             curatedWallpapers.getOrElse(config.wallpaperIndex % curatedWallpapers.size) { curatedWallpapers.first() }
-        } else if (liveWallpapers.isNotEmpty()) {
-            liveWallpapers.getOrElse(config.wallpaperIndex % liveWallpapers.size) { liveWallpapers.first() }
         } else {
-            val url = LiveRepository.natureWallpapers
-                .getOrElse(config.wallpaperIndex) { LiveRepository.natureWallpapers.first() }
-                .second
-            url.ifEmpty { null }
+            null
         }
     }
 
@@ -855,83 +854,106 @@ val mediaPlayer = remember { MediaPlayer() }
                     .padding(vertical = 16.dp),
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
-                Box(modifier = Modifier.onKeyEvent { event ->
-                    if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) {
-                        showToolsMenu = false
-                        runCatching { dhikrFocusRequester.requestFocus() }
-                        true
-                    } else false
-                }) {
-                TopControlBar(
-                    config = config,
-                    isWifiConnected = isWifiConnected,
-                    isQuranPlaying = isQuranPlaying,
-                    isQuranBuffering = isQuranBuffering,
-                    updateInfo = updateInfo,
-                    onOpenWifi = { try { context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) } catch (_: Exception) {} },
-                    onToggleQuran = {
-                        if (isQuranPlaying || isQuranBuffering) {
-                            manualQuranOverride = false
-                            stopQuranStream()
-                        } else {
-                            manualQuranOverride = true
-                            startQuranStream(getQuranStreamUrls(config.quranStreamUrl))
-                        }
-                    },
-                    onOpenQuranBook = { showQuranDialog = true },
-                    onOpenScreensaver = { isScreensaverMode = true },
-                    onOpenSettings = { showSettingsDrawer = true },
-                    onOpenApps = {
-                        if (config.showDeviceGrid) {
-                            showAllAppsGrid = !showAllAppsGrid
-                            if (!showAllAppsGrid) {
-                                runCatching { favoritesFocusRequester.requestFocus() }
-                            }
-                        }
-                    },
-                    onTriggerUpdate = { showUpdateDialog = true },
-                    onToggleTools = { showToolsMenu = !showToolsMenu },
-                    headerFocusRequester = headerFocusRequester,
-                    settingsFocusRequester = settingsFocusRequester,
-                    appsFocusRequester = appsBtnFocusRequester,
-                    toolsFocusRequester = toolsFocusRequester,
-                    wifiFocusRequester = wifiFocusRequester,
-                    quranFocusRequester = quranFocusRequester,
-                    bookFocusRequester = bookFocusRequester,
-                    screensaverFocusRequester = screensaverFocusRequester,
-                    toolsMenuContent = {
-                        if (showToolsMenu) {
-                            ToolsDropdownMenu(
-                                isWifiConnected = isWifiConnected,
-                                isQuranPlaying = isQuranPlaying,
-                                isQuranBuffering = isQuranBuffering,
-                                config = config,
-                                onOpenWifi = { try { context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) } catch (_: Exception) {} },
-                                onOpenQuranBook = { showQuranDialog = true },
-                                onToggleQuran = {
-                                    if (isQuranPlaying || isQuranBuffering) {
-                                        manualQuranOverride = false
-                                        stopQuranStream()
-                                    } else {
-                                        manualQuranOverride = true
-                                        startQuranStream(getQuranStreamUrls(config.quranStreamUrl))
+                val topBar: @Composable () -> Unit = {
+                    Box(modifier = Modifier.onKeyEvent { event ->
+                        if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) {
+                            showToolsMenu = false
+                            runCatching { dhikrFocusRequester.requestFocus() }
+                            true
+                        } else false
+                    }) {
+                        TopControlBar(
+                            config = config,
+                            isWifiConnected = isWifiConnected,
+                            isQuranPlaying = isQuranPlaying,
+                            isQuranBuffering = isQuranBuffering,
+                            updateInfo = updateInfo,
+                            onOpenWifi = { try { context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) } catch (_: Exception) {} },
+                            onToggleQuran = {
+                                if (isQuranPlaying || isQuranBuffering) {
+                                    manualQuranOverride = false
+                                    stopQuranStream()
+                                } else {
+                                    manualQuranOverride = true
+                                    startQuranStream(getQuranStreamUrls(config.quranStreamUrl))
+                                }
+                            },
+                            onOpenQuranBook = { showQuranDialog = true },
+                            onOpenScreensaver = { isScreensaverMode = true },
+                            onOpenSettings = { showSettingsDrawer = true },
+                            onOpenApps = {
+                                if (config.showDeviceGrid) {
+                                    showAllAppsGrid = !showAllAppsGrid
+                                    if (!showAllAppsGrid) {
+                                        runCatching { favoritesFocusRequester.requestFocus() }
                                     }
-                                },
-                                onOpenScreensaver = { isScreensaverMode = true },
-                                onOpenHadith = { showHadithDialog = true },
-                                headerOpacity = 0.55f,
-                                headerFontScale = 1.0f,
-                                wifiFocusRequester = wifiFocusRequester,
-                                bookFocusRequester = bookFocusRequester,
-                                quranFocusRequester = quranFocusRequester,
-                                screensaverFocusRequester = screensaverFocusRequester,
-                                hadithFocusRequester = hadithFocusRequester,
-                                onDismiss = { showToolsMenu = false }
-                            )
-                        }
+                                }
+                            },
+                            onTriggerUpdate = { showUpdateDialog = true },
+                            onToggleTools = { showToolsMenu = !showToolsMenu },
+                            headerFocusRequester = headerFocusRequester,
+                            settingsFocusRequester = settingsFocusRequester,
+                            appsFocusRequester = appsBtnFocusRequester,
+                            toolsFocusRequester = toolsFocusRequester,
+                            wifiFocusRequester = wifiFocusRequester,
+                            quranFocusRequester = quranFocusRequester,
+                            bookFocusRequester = bookFocusRequester,
+                            screensaverFocusRequester = screensaverFocusRequester,
+                            toolsMenuContent = {
+                                if (showToolsMenu) {
+                                    ToolsDropdownMenu(
+                                        isWifiConnected = isWifiConnected,
+                                        isQuranPlaying = isQuranPlaying,
+                                        isQuranBuffering = isQuranBuffering,
+                                        config = config,
+                                        onOpenWifi = { try { context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) } catch (_: Exception) {} },
+                                        onOpenQuranBook = { showQuranDialog = true },
+                                        onToggleQuran = {
+                                            if (isQuranPlaying || isQuranBuffering) {
+                                                manualQuranOverride = false
+                                                stopQuranStream()
+                                            } else {
+                                                manualQuranOverride = true
+                                                startQuranStream(getQuranStreamUrls(config.quranStreamUrl))
+                                            }
+                                        },
+                                        onOpenScreensaver = { isScreensaverMode = true },
+                                        onOpenHadith = { showHadithDialog = true },
+                                        onOpenDeviceSettings = {
+                                            try { context.startActivity(Intent(Settings.ACTION_SETTINGS)) } catch (_: Exception) {}
+                                        },
+                                        headerOpacity = 0.55f,
+                                        headerFontScale = 1.0f,
+                                        wifiFocusRequester = wifiFocusRequester,
+                                        bookFocusRequester = bookFocusRequester,
+                                        quranFocusRequester = quranFocusRequester,
+                                        screensaverFocusRequester = screensaverFocusRequester,
+                                        hadithFocusRequester = hadithFocusRequester,
+                                        deviceSettingsFocusRequester = deviceSettingsFocusRequester,
+                                        onDismiss = { showToolsMenu = false }
+                                    )
+                                }
+                            }
+                        )
                     }
-                )
                 }
+                val bottomNewsTitles = remember(newsArticles) { newsArticles.map { it.title }.filter { it.isNotBlank() } }
+                val bottomHadithText = remember(config.cityTimeZone) { HadithRepository.daily(context, config.cityTimeZone)?.text ?: "" }
+                val bottomBar: @Composable () -> Unit = {
+                    if (config.showBottomTicker && config.bottomBarMode != 5) {
+                        BottomTickerBar(
+                            config = config,
+                            prayerInfo = prayerInfo,
+                            liveFeed = liveFeed,
+                            forexRates = forexRates,
+                            cryptoPrices = cryptoPrices,
+                            mode = config.bottomBarMode,
+                            newsTitles = bottomNewsTitles,
+                            hadithText = bottomHadithText
+                        )
+                    }
+                }
+                if (!config.swapTopBottomBars) topBar() else bottomBar()
 
                 Row(
                     modifier = Modifier
@@ -1021,15 +1043,7 @@ val mediaPlayer = remember { MediaPlayer() }
                             2 -> gregorianDate
                             else -> ""
                         }
-                        if (dateString.isNotEmpty()) {
-                            Text(
-                                text = dateString,
-                                fontSize = 18.sp,
-                                color = Color(0xFFE2E8F0),
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
-                            )
-                        }
+                        HomeDateLine(dateString = dateString)
 
                         Spacer(modifier = Modifier.height(12.dp))
 
@@ -1126,22 +1140,7 @@ AppDockRow(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                if (config.showBottomTicker && config.showBottomEvents) {
-                    if (config.bottomBarsSwapped) {
-                        BottomTickerBar(config = config, prayerInfo = prayerInfo, liveFeed = liveFeed, forexRates = forexRates, cryptoPrices = cryptoPrices)
-                        Spacer(modifier = Modifier.height(8.dp))
-                        BottomEventsBar(config = config, prayerInfo = prayerInfo)
-                    } else {
-                        BottomEventsBar(config = config, prayerInfo = prayerInfo)
-                        Spacer(modifier = Modifier.height(8.dp))
-                        BottomTickerBar(config = config, prayerInfo = prayerInfo, liveFeed = liveFeed, forexRates = forexRates, cryptoPrices = cryptoPrices)
-                    }
-                } else if (config.showBottomTicker) {
-                    BottomTickerBar(config = config, prayerInfo = prayerInfo, liveFeed = liveFeed, forexRates = forexRates, cryptoPrices = cryptoPrices)
-                } else if (config.showBottomEvents) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    BottomEventsBar(config = config, prayerInfo = prayerInfo)
-                }
+                if (!config.swapTopBottomBars) bottomBar() else topBar()
             }
         }
 

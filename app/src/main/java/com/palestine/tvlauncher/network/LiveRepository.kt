@@ -32,15 +32,6 @@ object LiveRepository {
         appContext = context.applicationContext
     }
 
-    val natureWallpapers = listOf(
-        "غروب هادئ" to "https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=1920&q=80",
-        "جبال الضباب" to "https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?w=1920&q=80",
-        "غابة خضراء" to "https://images.unsplash.com/photo-1441974231531-c6227db76b6e?w=1920&q=80",
-        "شاطئ ليلي" to "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=1920&q=80",
-        "صحراء ذهبية" to "https://images.unsplash.com/photo-1509316785289-025f5b846b35?w=1920&q=80",
-        "بدون خلفية (داكن)" to ""
-    )
-
     private suspend fun httpGet(urlStr: String): String? = withContext(Dispatchers.IO) {
         var current = urlStr
         var redirects = 0
@@ -87,12 +78,6 @@ object LiveRepository {
         url.startsWith("https", ignoreCase = true) &&
             (url.endsWith(".jpg", ignoreCase = true) || url.endsWith(".png", ignoreCase = true))
 
-    private val defaultLiveWallpapers = listOf(
-        "https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=1920&q=80",
-        "https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?w=1920&q=80",
-        "https://images.unsplash.com/photo-1441974231531-c6227db76b6e?w=1920&q=80"
-    )
-
     private suspend fun appendBingWallpapers(sink: MutableList<String>) {
         try {
             val ctx = appContext ?: return
@@ -109,8 +94,7 @@ object LiveRepository {
         } catch (_: Exception) { }
     }
 
-    private suspend fun appendCommonsWallpapers(category: LiveWallpaperCategory, sink: MutableList<String>) {
-        val title = category.commonsCategory ?: return
+    private suspend fun appendCommonsCategory(title: String, sink: MutableList<String>) {
         try {
             val ctx = appContext ?: return
             val encoded = URLEncoder.encode(title, "UTF-8")
@@ -126,40 +110,9 @@ object LiveRepository {
         } catch (_: Exception) { }
     }
 
-    private suspend fun appendRedditWallpapers(sink: MutableList<String>) {
-        try {
-            val ctx = appContext ?: return
-            val redditUrl = "https://www.reddit.com/r/wallpaper/.json?limit=50"
-            val raw = readSmart(ctx, redditUrl) { httpGet(redditUrl) } ?: return
-            val data = JSONObject(raw).optJSONObject("data") ?: return
-            val children = data.optJSONArray("children") ?: return
-            for (i in 0 until children.length()) {
-                val child = children.getJSONObject(i).optJSONObject("data") ?: continue
-                val url = child.optString("url_overridden_by_dest")
-                    .ifBlank { child.optString("url") }
-                    .ifBlank { child.optString("preview") }
-                if (url.isNotBlank() && isValidWallpaperUrl(url)) sink.add(url)
-            }
-        } catch (_: Exception) { }
-    }
-
-    suspend fun fetchLiveWallpapers(context: Context, category: LiveWallpaperCategory = LiveWallpaperCategory.ALL): List<String> = withContext(Dispatchers.IO) {
-        val result = mutableListOf<String>()
-        if (category == LiveWallpaperCategory.BING || category == LiveWallpaperCategory.ALL) {
-            appendBingWallpapers(result)
-        }
-        if (category == LiveWallpaperCategory.REDDIT || category == LiveWallpaperCategory.ALL) {
-            appendRedditWallpapers(result)
-        }
-        if (category != LiveWallpaperCategory.BING && category != LiveWallpaperCategory.REDDIT) {
-            appendCommonsWallpapers(category, result)
-        }
-        if (result.isEmpty()) {
-            result += defaultLiveWallpapers
-        }
-        val filtered = result.distinct().shuffled()
-        if (filtered.isNotEmpty()) cacheLiveWallpapers(context, category, filtered)
-        filtered.ifEmpty { emptyList() }
+    private suspend fun appendCommonsWallpapers(category: LiveWallpaperCategory, sink: MutableList<String>) {
+        val title = category.commonsCategory ?: return
+        appendCommonsCategory(title, sink)
     }
 
     // ---------- مكتبة الخلفيات المختارة (٢١٩ خلفية) ----------
@@ -185,15 +138,30 @@ object LiveRepository {
         list
     }
 
-    private suspend fun cacheLiveWallpapers(context: Context, category: LiveWallpaperCategory, list: List<String>) = withContext(Dispatchers.IO) {
-        try {
-            val arr = JSONArray()
-            list.forEach { arr.put(it) }
-            context.liveDataStore.edit { prefs ->
-                prefs[stringPreferencesKey("cached_live_walls_${category.key}_v3")] = arr.toString()
-                prefs[longPreferencesKey("cached_live_walls_${category.key}_ts_v3")] = System.currentTimeMillis()
-            }
-        } catch (_: Exception) { }
+    // ---------- مصادر الصور (مستخرجة من SaudiTV) ----------
+    // بدون اختيار = الافتراضية (صورنا المرفقة). تنطبق على الشاشة الرئيسية وشاشة التوقف.
+    data class ImageSource(val id: String, val title: String)
+
+    val IMAGE_SOURCES: List<ImageSource> = listOf(
+        ImageSource("curated", "صورنا المرفقة"),
+        ImageSource("bing", "صورة Bing اليومية"),
+        ImageSource("wikimedia", "صور عالمية من ويكيميديا"),
+        ImageSource("art", "لوحات فنية"),
+        ImageSource("device", "صوري")
+    )
+
+    fun imageSourceTitle(id: String): String = IMAGE_SOURCES.firstOrNull { it.id == id }?.title ?: id
+
+    // تجميع روابط الصور من المصادر المختارة (فارغ = الافتراضية: صورنا المرفقة)
+    suspend fun fetchWallpapersForSources(context: Context, sources: Set<String>): List<String> = withContext(Dispatchers.IO) {
+        val result = mutableListOf<String>()
+        val effective = if (sources.isEmpty()) setOf("curated") else sources
+        if ("curated" in effective) result += loadCuratedWallpapers(context)
+        if ("bing" in effective) appendBingWallpapers(result)
+        if ("wikimedia" in effective) appendCommonsCategory("Category:Nature_photographs", result)
+        if ("art" in effective) appendCommonsCategory("Category:Paintings", result)
+        // "device" (صوري) يُ handled عبر customWallpaperUri في الواجهة
+        result.distinct()
     }
 
     // ---------- Cached fetch helpers ----------
@@ -1066,6 +1034,18 @@ object LiveRepository {
             usdPer("AUD")?.let { out["AUD/USD"] = it to true }
             perUsd("CAD")?.let { out["USD/CAD"] = it to true }
             usdPer("NZD")?.let { out["NZD/USD"] = it to true }
+
+            // أزواج الشيكل (ILS) مقابل العملات العالمية والعربية — الافتراضي للشريط السفلي
+            // (عدد الشيكلات لكل وحدة من العملة = rate[ILS] / rate[X])
+            val ilsPerUsd = usd["ILS"]
+            if (ilsPerUsd != null && ilsPerUsd > 0.0) {
+                listOf("JOD", "EUR", "GBP", "SAR", "AED", "EGP", "KWD", "TRY").forEach { code ->
+                    val perUsdCode = usd[code]
+                    if (perUsdCode != null && perUsdCode > 0.0) {
+                        out["$code/ILS"] = (ilsPerUsd / perUsdCode) to true
+                    }
+                }
+            }
 
             // العملات المربوطة (ثوابت FX_PEGS)
             FX_PEGS.forEach { (code, peg) -> out["USD/$code"] = peg to true }

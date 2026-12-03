@@ -231,6 +231,15 @@ data class LauncherConfig(
     val showBottomEvents: Boolean = true,
     val bottomBarsSwapped: Boolean = false,
 
+    // وضع عرض الشريط السفلي الموحّد: 0=الفوركس(افتراضي) 1=الأخبار 2=الأحاديث 3=الآيات 4=الأذكار 5=مخفي
+    val bottomBarMode: Int = 0,
+    // التبديل في المكان مع الشريط العلوي (تبادل موقع الشريطين)
+    val swapTopBottomBars: Boolean = false,
+    // إظهار/إخفاء زر إعدادات الجهاز في قائمة الأزرار العلوية
+    val showTopDeviceSettings: Boolean = true,
+    // مصادر الصور المختارة (فارغ = الافتراضية) تنطبق على الشاشة الرئيسية وشاشة التوقف
+    val imageSources: Set<String> = emptySet(),
+
     val customEvents: List<CustomEvent> = emptyList(),
     val birthdays: List<Birthday> = emptyList(),
 
@@ -398,6 +407,10 @@ class LauncherPreferences(private val context: Context) {
         val SHOW_BOTTOM_TICKER = booleanPreferencesKey("show_bottom_ticker")
         val SHOW_BOTTOM_EVENTS = booleanPreferencesKey("show_bottom_events")
         val BOTTOM_BARS_SWAPPED = booleanPreferencesKey("bottom_bars_swapped")
+        val BOTTOM_BAR_MODE = intPreferencesKey("bottom_bar_mode")
+        val SWAP_TOP_BOTTOM_BARS = booleanPreferencesKey("swap_top_bottom_bars")
+        val SHOW_TOP_DEVICE_SETTINGS = booleanPreferencesKey("show_top_device_settings")
+        val IMAGE_SOURCES = stringSetPreferencesKey("image_sources")
         val CUSTOM_EVENTS_RAW = stringPreferencesKey("custom_events_raw")
         val BIRTHDAYS_RAW = stringPreferencesKey("birthdays_raw")
 
@@ -538,6 +551,10 @@ class LauncherPreferences(private val context: Context) {
             showBottomTicker = p[SHOW_BOTTOM_TICKER] ?: true,
             showBottomEvents = p[SHOW_BOTTOM_EVENTS] ?: true,
             bottomBarsSwapped = p[BOTTOM_BARS_SWAPPED] ?: false,
+            bottomBarMode = p[BOTTOM_BAR_MODE] ?: 0,
+            swapTopBottomBars = p[SWAP_TOP_BOTTOM_BARS] ?: false,
+            showTopDeviceSettings = p[SHOW_TOP_DEVICE_SETTINGS] ?: true,
+            imageSources = p[IMAGE_SOURCES] ?: emptySet(),
             customEvents = customEventsFromRaw(p[CUSTOM_EVENTS_RAW]),
             birthdays = birthdaysFromRaw(p[BIRTHDAYS_RAW]),
 

@@ -1,5 +1,4 @@
 package com.palestine.tvlauncher.ui
-import com.palestine.tvlauncher.network.LiveWallpaperCategory
 import com.palestine.tvlauncher.network.*
 
 import android.app.ActivityManager
@@ -50,7 +49,6 @@ import androidx.compose.ui.window.DialogProperties
 import com.palestine.tvlauncher.data.PalestineData
 import com.palestine.tvlauncher.data.GeoRepository
 import com.palestine.tvlauncher.data.AdhanManager
-import com.palestine.tvlauncher.data.liveWallpapers
 import com.palestine.tvlauncher.data.FamilyReminder
 import com.palestine.tvlauncher.data.LauncherConfig
 import com.palestine.tvlauncher.data.LauncherPreferences
@@ -399,10 +397,7 @@ fun SectionContentView(
                     locationStatus = locationStatus, onLocationStatusChange = onLocationStatusChange
                 ) }
                 "المظهر والخلفيات" -> {
-                    item { WallpapersSection(config = config, prefs = prefs, scope = scope, onPickDeviceImage = onPickDeviceImage) }
-                    item { CuratedWallpapersSection(config = config, prefs = prefs, scope = scope, context = context) }
-                    item { LiveWallpaperLibrarySection(config = config, prefs = prefs, scope = scope, context = context) }
-                    item { AnimatedWallpapersSection(config = config, prefs = prefs, scope = scope) }
+                    item { ImageSourcesSection(config = config, prefs = prefs, scope = scope, context = context, onPickDeviceImage = onPickDeviceImage) }
                 }
                 "البطاقة والتوسعة" -> {
                     item { ClockStylesSection(config = config, prefs = prefs, scope = scope) }
@@ -565,211 +560,46 @@ fun GeneralLocationSection(
 }
 
 @Composable
-fun WallpapersSection(
+fun ImageSourcesSection(
     config: LauncherConfig,
     prefs: LauncherPreferences,
     scope: kotlinx.coroutines.CoroutineScope,
+    context: Context,
     onPickDeviceImage: () -> Unit
 ) {
-    SettingsCategoryBox("الخلفيات والمؤقت التلقائي وصور الجهاز") {
+    SettingsCategoryBox("مصادر الصور (بدون اختيار = الافتراضية)") {
+        Text(
+            "اختر مصادر الصور التي تنطبق على الشاشة الرئيسية وشاشة التوقف. بدون اختيار تُستخدم الافتراضية (صورنا المرفقة).",
+            color = Color(0xFFCBD5E1),
+            fontSize = 13.sp
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        LiveRepository.IMAGE_SOURCES.forEach { src ->
+            val selected = config.imageSources.contains(src.id)
+            SettingOptionPill(src.title, selected) {
+                scope.launch {
+                    val current = config.imageSources
+                    val next = if (current.contains(src.id)) current - src.id else current + src.id
+                    prefs.updateConfig { it[LauncherPreferences.IMAGE_SOURCES] = next }
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SettingOptionPill("اختر صورة من الجهاز", config.customWallpaperUri.isNotEmpty(), onClick = onPickDeviceImage)
+            SettingOptionPill("اختر صورة من الجهاز (صوري)", config.customWallpaperUri.isNotEmpty(), onClick = onPickDeviceImage)
             if (config.customWallpaperUri.isNotEmpty()) {
                 SettingOptionPill("إلغاء صورة الجهاز", false) {
                     scope.launch { prefs.updateConfig { it[LauncherPreferences.CUSTOM_WALLPAPER_URI] = "" } }
                 }
             }
         }
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(LiveRepository.natureWallpapers.size) { idx ->
-                val title = LiveRepository.natureWallpapers[idx].first
-                SettingOptionPill(title, config.customWallpaperUri.isEmpty() && config.wallpaperIndex == idx) {
-                    scope.launch {
-                        prefs.updateConfig {
-                            it[LauncherPreferences.CUSTOM_WALLPAPER_URI] = ""
-                            it[LauncherPreferences.WALLPAPER_IDX] = idx
-                        }
-                    }
-                }
-            }
-        }
+        Spacer(modifier = Modifier.height(8.dp))
         Text("مؤقت تغيير الخلفية تلقائياً:", color = Color(0xFFCBD5E1), fontSize = 13.sp)
         val intervals = listOf(0 to "إيقاف", 1 to "كل ١ دقيقة", 5 to "كل ٥ دقائق", 15 to "كل ١٥ دقيقة", 30 to "كل ٣٠ دقيقة")
         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             items(intervals) { (mins, label) ->
                 SettingOptionPill(label, config.wallpaperIntervalMinutes == mins) {
                     scope.launch { prefs.updateConfig { it[LauncherPreferences.WALLPAPER_INTERVAL] = mins } }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun CuratedWallpapersSection(
-    config: LauncherConfig,
-    prefs: LauncherPreferences,
-    scope: kotlinx.coroutines.CoroutineScope,
-    context: Context
-) {
-    var curatedCount by remember { mutableStateOf(0) }
-    LaunchedEffect(Unit) {
-        curatedCount = LiveRepository.loadCuratedWallpapers(context).size
-    }
-    SettingsCategoryBox("مكتبة الخلفيات المختارة (٢١٩ خلفية)") {
-        Text(
-            "مصدر الخلفية — اختر المكتبة المختارة أو الافتراضية:",
-            color = Color(0xFFCBD5E1),
-            fontSize = 13.sp
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SettingOptionPill("مكتبة الخلفيات المختارة (٢١٩ خلفية)", config.wallpaperSource == 1) {
-                scope.launch {
-                    prefs.updateConfig {
-                        it[LauncherPreferences.CUSTOM_WALLPAPER_URI] = ""
-                        it[LauncherPreferences.WALLPAPER_SOURCE] = 1
-                        it[LauncherPreferences.WALLPAPER_IDX] = 0
-                    }
-                }
-            }
-            SettingOptionPill("الخلفيات الافتراضية", config.wallpaperSource == 0) {
-                scope.launch {
-                    prefs.updateConfig {
-                        it[LauncherPreferences.CUSTOM_WALLPAPER_URI] = ""
-                        it[LauncherPreferences.WALLPAPER_SOURCE] = 0
-                        it[LauncherPreferences.WALLPAPER_IDX] = 0
-                    }
-                }
-            }
-        }
-        if (config.wallpaperSource == 1) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SettingOptionPill("تغيير الخلفية الآن", false) {
-                    scope.launch {
-                        val size = if (curatedCount > 0) curatedCount else LiveRepository.loadCuratedWallpapers(context).size
-                        if (size > 0) {
-                            val next = (config.wallpaperIndex + 1) % size
-                            prefs.updateConfig {
-                                it[LauncherPreferences.CUSTOM_WALLPAPER_URI] = ""
-                                it[LauncherPreferences.WALLPAPER_IDX] = next
-                            }
-                        }
-                    }
-                }
-            }
-            Text("اختر خلفية مباشرة (٢١٩ خلفية):", color = Color(0xFFCBD5E1), fontSize = 13.sp)
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(curatedCount) { idx ->
-                    SettingOptionPill(
-                        PalestineData.toArabicDigits((idx + 1).toString()),
-                        config.customWallpaperUri.isEmpty() && config.wallpaperIndex == idx,
-                        onClick = {
-                            scope.launch {
-                                prefs.updateConfig {
-                                    it[LauncherPreferences.CUSTOM_WALLPAPER_URI] = ""
-                                    it[LauncherPreferences.WALLPAPER_IDX] = idx
-                                }
-                            }
-                        }
-                    )
-                }
-            }
-            Text("مدة التقليب التلقائي:", color = Color(0xFFCBD5E1), fontSize = 13.sp)
-            val curatedIntervals = listOf(0 to "إيقاف", 1 to "كل ١ دقيقة", 5 to "كل ٥ دقائق", 15 to "كل ١٥ دقيقة", 30 to "كل ٣٠ دقيقة")
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(curatedIntervals) { (mins, label) ->
-                    SettingOptionPill(label, config.wallpaperIntervalMinutes == mins) {
-                        scope.launch { prefs.updateConfig { it[LauncherPreferences.WALLPAPER_INTERVAL] = mins } }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun LiveWallpaperLibrarySection(
-    config: LauncherConfig,
-    prefs: LauncherPreferences,
-    scope: kotlinx.coroutines.CoroutineScope,
-    context: Context
-) {
-    SettingsCategoryBox("مكتبة الخلفيات الحية المتجددة") {
-        Text("اختر المكتبة الحية:", color = Color(0xFFCBD5E1), fontSize = 13.sp)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(LiveWallpaperCategory.values()) { cat ->
-                val selected = config.liveWallpaperCategory == cat.title
-                SettingOptionPill(cat.title, selected) {
-                    scope.launch {
-                        prefs.saveLiveWallpaperCategory(cat.title)
-                        val list = LiveRepository.fetchLiveWallpapers(context, cat)
-                        if (list.isNotEmpty()) {
-                            prefs.updateConfig {
-                                it[LauncherPreferences.CUSTOM_WALLPAPER_URI] = ""
-                                it[LauncherPreferences.WALLPAPER_IDX] = 0
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SettingOptionPill("تغيير الخلفية الآن", false) {
-                scope.launch {
-                    val cat = LiveWallpaperCategory.fromTitle(config.liveWallpaperCategory)
-                    val list = LiveRepository.fetchLiveWallpapers(context, cat)
-                    if (list.isNotEmpty()) {
-                        val next = (config.wallpaperIndex + 1) % list.size
-                        prefs.updateConfig {
-                            it[LauncherPreferences.CUSTOM_WALLPAPER_URI] = ""
-                            it[LauncherPreferences.WALLPAPER_IDX] = next
-                        }
-                    }
-                }
-            }
-        }
-        Text("مدة التقليب التلقائي:", color = Color(0xFFCBD5E1), fontSize = 13.sp)
-        val libIntervals = listOf(1 to "كل دقيقة", 5 to "٥ دقائق", 0 to "عند الفتح")
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(libIntervals) { (mins, label) ->
-                SettingOptionPill(label, config.wallpaperIntervalMinutes == mins || (mins == 0 && config.wallpaperIntervalMinutes == 0)) {
-                    scope.launch { prefs.updateConfig { it[LauncherPreferences.WALLPAPER_INTERVAL] = mins } }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun AnimatedWallpapersSection(
-    config: LauncherConfig,
-    prefs: LauncherPreferences,
-    scope: kotlinx.coroutines.CoroutineScope
-) {
-    SettingsCategoryBox("الخلفيات الحية المتحركة") {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            SettingOptionPill("تفعيل الخلفية الحية", config.liveWallpaperEnabled) {
-                scope.launch { prefs.updateConfig { it[LauncherPreferences.LIVE_WALLPAPER_ENABLED] = !config.liveWallpaperEnabled } }
-            }
-            SettingOptionPill("إيقاف", !config.liveWallpaperEnabled) {
-                scope.launch { prefs.updateConfig { it[LauncherPreferences.LIVE_WALLPAPER_ENABLED] = false } }
-            }
-        }
-        Text("نوع الحركة:", color = Color(0xFFCBD5E1), fontSize = 13.sp)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(liveWallpapers.size) { idx ->
-                val opt = liveWallpapers[idx]
-                SettingOptionPill(opt.title, config.liveWallpaperType == opt.id) {
-                    scope.launch { prefs.updateConfig { it[LauncherPreferences.LIVE_WALLPAPER_TYPE] = opt.id } }
-                }
-            }
-        }
-        Text("فاصل التجديد (بالدقائق):", color = Color(0xFFCBD5E1), fontSize = 13.sp)
-        val intervals = listOf(1 to "كل ١ دقيقة", 5 to "كل ٥ دقائق", 10 to "كل ١٠ دقائق", 30 to "كل ٣٠ دقيقة", 60 to "كل ساعة")
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(intervals) { (mins, label) ->
-                SettingOptionPill(label, config.liveWallpaperIntervalMinutes == mins) {
-                    scope.launch { prefs.updateConfig { it[LauncherPreferences.LIVE_WALLPAPER_INTERVAL] = mins } }
                 }
             }
         }
@@ -837,6 +667,7 @@ fun CardTransparencySection(
             item { SettingOptionPill("المصحف", config.showTopQuranBook) { scope.launch { prefs.updateConfig { it[LauncherPreferences.SHOW_BOOK] = !config.showTopQuranBook } } } }
             item { SettingOptionPill("شاشة التوقف", config.showTopScreensaver) { scope.launch { prefs.updateConfig { it[LauncherPreferences.SHOW_SS] = !config.showTopScreensaver } } } }
             item { SettingOptionPill("الحديث الشريف", config.showTopHadith) { scope.launch { prefs.updateConfig { it[LauncherPreferences.SHOW_HADITH] = !config.showTopHadith } } } }
+            item { SettingOptionPill("إعدادات الجهاز", config.showTopDeviceSettings) { scope.launch { prefs.updateConfig { it[LauncherPreferences.SHOW_TOP_DEVICE_SETTINGS] = !config.showTopDeviceSettings } } } }
             item { SettingOptionPill("VPN", config.showTopVpn) { scope.launch { prefs.updateConfig { it[LauncherPreferences.SHOW_VPN] = !config.showTopVpn } } } }
         }
     }
@@ -1188,120 +1019,49 @@ fun BottomBarSection(
     prefs: LauncherPreferences,
     scope: kotlinx.coroutines.CoroutineScope
 ) {
-    SettingsCategoryBox("شريط الأخبار السفلي (الأخبار والمواعيد)") {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SettingOptionPill("إظهار شريط الأخبار", config.showBottomTicker) {
+    SettingsCategoryBox("وضع عرض الشريط السفلي") {
+        val modes = listOf(
+            0 to "الفوركس وأزواج العملات (الافتراضي)",
+            1 to "الأخبار",
+            2 to "الأحاديث",
+            3 to "الآيات",
+            4 to "الأذكار",
+            5 to "مخفي"
+        )
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            items(modes) { (mode, label) ->
+                SettingOptionPill(label, config.bottomBarMode == mode) {
+                    scope.launch { prefs.updateConfig { it[LauncherPreferences.BOTTOM_BAR_MODE] = mode } }
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        StepAdjustRow(
+            title = "حجم خط الشريط السفلي",
+            valueLabel = PalestineData.toArabicDigits("${config.tickerBarFontSize} sp"),
+            onDecrease = { scope.launch { prefs.updateConfig { it[LauncherPreferences.TICKER_BAR_FONT_SIZE] = (config.tickerBarFontSize - 2).coerceAtLeast(10) } } },
+            onIncrease = { scope.launch { prefs.updateConfig { it[LauncherPreferences.TICKER_BAR_FONT_SIZE] = (config.tickerBarFontSize + 2).coerceAtMost(22) } } }
+        )
+    }
+    SettingsCategoryBox("إظهار وإخفاء وتبديل الشريط") {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            SettingOptionPill("إظهار الشريط السفلي", config.showBottomTicker) {
                 scope.launch { prefs.updateConfig { it[LauncherPreferences.SHOW_BOTTOM_TICKER] = !config.showBottomTicker } }
             }
-        }
-        StepAdjustRow(
-            title = "ارتفاع شريط الأخبار",
-            valueLabel = PalestineData.toArabicDigits("${config.tickerBarHeight} بكسل"),
-            onDecrease = { scope.launch { prefs.updateConfig { it[LauncherPreferences.TICKER_BAR_HEIGHT] = (config.tickerBarHeight - 4).coerceAtLeast(24) } } },
-            onIncrease = { scope.launch { prefs.updateConfig { it[LauncherPreferences.TICKER_BAR_HEIGHT] = (config.tickerBarHeight + 4).coerceAtMost(120) } } }
-        )
-        StepAdjustRow(
-            title = "شفافية شريط الأخبار",
-            valueLabel = PalestineData.toArabicDigits("${(config.tickerBarOpacity * 100).toInt()}%"),
-            onDecrease = { scope.launch { prefs.updateConfig { it[LauncherPreferences.TICKER_BAR_OPACITY] = (config.tickerBarOpacity - 0.1f).coerceIn(0.1f, 1f) } } },
-            onIncrease = { scope.launch { prefs.updateConfig { it[LauncherPreferences.TICKER_BAR_OPACITY] = (config.tickerBarOpacity + 0.1f).coerceIn(0.1f, 1f) } } }
-        )
-    }
-    SettingsCategoryBox("شريط المناسبات السفلي (المناسبات والأعياد)") {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SettingOptionPill("إظهار شريط المناسبات", config.showBottomEvents) {
-                scope.launch { prefs.updateConfig { it[LauncherPreferences.SHOW_BOTTOM_EVENTS] = !config.showBottomEvents } }
+            SettingOptionPill("إخفاء الشريط", !config.showBottomTicker) {
+                scope.launch { prefs.updateConfig { it[LauncherPreferences.SHOW_BOTTOM_TICKER] = false } }
             }
         }
-        StepAdjustRow(
-            title = "ارتفاع شريط المناسبات",
-            valueLabel = PalestineData.toArabicDigits("${config.bottomBarHeight} بكسل"),
-            onDecrease = { scope.launch { prefs.updateConfig { it[LauncherPreferences.BOTTOM_BAR_HEIGHT] = (config.bottomBarHeight - 4).coerceAtLeast(24) } } },
-            onIncrease = { scope.launch { prefs.updateConfig { it[LauncherPreferences.BOTTOM_BAR_HEIGHT] = (config.bottomBarHeight + 4).coerceAtMost(120) } } }
-        )
-        StepAdjustRow(
-            title = "حجم خط شريط المناسبات",
-            valueLabel = PalestineData.toArabicDigits("${config.bottomBarFontSize} sp"),
-            onDecrease = { scope.launch { prefs.updateConfig { it[LauncherPreferences.BOTTOM_BAR_FONT_SIZE] = (config.bottomBarFontSize - 2).coerceAtLeast(10) } } },
-            onIncrease = { scope.launch { prefs.updateConfig { it[LauncherPreferences.BOTTOM_BAR_FONT_SIZE] = (config.bottomBarFontSize + 2).coerceAtMost(22) } } }
-        )
-        StepAdjustRow(
-            title = "شفافية شريط المناسبات",
-            valueLabel = PalestineData.toArabicDigits("${(config.bottomBarOpacity * 100).toInt()}%"),
-            onDecrease = { scope.launch { prefs.updateConfig { it[LauncherPreferences.BOTTOM_BAR_OPACITY] = (config.bottomBarOpacity - 0.1f).coerceIn(0.1f, 1f) } } },
-            onIncrease = { scope.launch { prefs.updateConfig { it[LauncherPreferences.BOTTOM_BAR_OPACITY] = (config.bottomBarOpacity + 0.1f).coerceIn(0.1f, 1f) } } }
-        )
-        Text("إظهار/إخفاء خانات الشريط:", color = Color(0xFFCBD5E1), fontSize = 13.sp)
+        Spacer(modifier = Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            SettingOptionPill("الصلاة القادمة", config.bottomBarShowNextPrayer) {
-                scope.launch { prefs.updateConfig { it[LauncherPreferences.BOTTOM_BAR_SHOW_NEXT_PRAYER] = !config.bottomBarShowNextPrayer } }
-            }
-            SettingOptionPill("المناسبات الدينية", config.bottomBarShowReligiousEvents) {
-                scope.launch { prefs.updateConfig { it[LauncherPreferences.BOTTOM_BAR_SHOW_RELIGIOUS_EVENTS] = !config.bottomBarShowReligiousEvents } }
-            }
-            SettingOptionPill("المناسبات الوطنية", config.bottomBarShowNationalEvents) {
-                scope.launch { prefs.updateConfig { it[LauncherPreferences.BOTTOM_BAR_SHOW_NATIONAL_EVENTS] = !config.bottomBarShowNationalEvents } }
-            }
-            SettingOptionPill("أعياد الميلاد", config.bottomBarShowBirthdayCounter) {
-                scope.launch { prefs.updateConfig { it[LauncherPreferences.BOTTOM_BAR_SHOW_BIRTHDAY_COUNTER] = !config.bottomBarShowBirthdayCounter } }
-            }
-        }
-    }
-    SettingsCategoryBox("ترتيب الشريطين السفليين") {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            SettingOptionPill("تبديل مكان الشريطين", config.bottomBarsSwapped) {
-                scope.launch { prefs.updateConfig { it[LauncherPreferences.BOTTOM_BARS_SWAPPED] = !config.bottomBarsSwapped } }
+            SettingOptionPill("التبديل في المكان مع الشريط العلوي", config.swapTopBottomBars) {
+                scope.launch { prefs.updateConfig { it[LauncherPreferences.SWAP_TOP_BOTTOM_BARS] = !config.swapTopBottomBars } }
             }
             Text(
-                text = if (config.bottomBarsSwapped) "الأخبار أعلاه والمناسبات أدناه" else "المناسبات أعلاه والأخبار أدناه",
+                text = if (config.swapTopBottomBars) "الشريط السفلي في الأعلى والشريط العلوي في الأسفل" else "الشريط العلوي في الأعلى والسفلي في الأسفل",
                 color = softAccentText,
                 fontSize = 13.sp
             )
-        }
-    }
-    SettingsCategoryBox("ترتيب عناصر الشريط السفلي") {
-        val labels = mapOf(
-            "prayer" to "الصلاة القادمة",
-            "religious" to "المناسبات الدينية",
-            "national" to "المناسبات الوطنية",
-            "birthday" to "أعياد الميلاد"
-        )
-        var currentOrder by remember { mutableStateOf(config.bottomBarElementOrder.toMutableList()) }
-        LaunchedEffect(config.bottomBarElementOrder) {
-            currentOrder = config.bottomBarElementOrder.toMutableList()
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            currentOrder.forEachIndexed { i, key ->
-                val label = labels[key] ?: key
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    SettingOptionPill("${i + 1}. $label", true) { }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        if (i > 0) {
-                            SettingOptionPill("▲", false) {
-                                val n = currentOrder.toMutableList()
-                                val t = n.removeAt(i)
-                                n.add(i - 1, t)
-                                currentOrder = n
-                            }
-                        }
-                        if (i < currentOrder.size - 1) {
-                            SettingOptionPill("▼", false) {
-                                val n = currentOrder.toMutableList()
-                                val t = n.removeAt(i)
-                                n.add(i + 1, t)
-                                currentOrder = n
-                            }
-                        }
-                    }
-                }
-            }
-            SettingOptionPill("حفظ الترتيب", false) {
-                scope.launch { prefs.updateConfig { it[LauncherPreferences.BOTTOM_BAR_ELEMENT_ORDER] = currentOrder.joinToString("::") } }
-            }
         }
     }
 
@@ -1878,14 +1638,17 @@ fun ForexPairsSection(
     prefs: LauncherPreferences,
     scope: kotlinx.coroutines.CoroutineScope
 ) {
-    SettingsCategoryBox("أزواج العملات والأسعار في شريط الفوركس") {
+    SettingsCategoryBox("إدارة أزواج العملات والأسواق (إضافة/إزالة من الشريط)") {
         val categories = linkedMapOf(
-            "العملات المحلية والعالمية" to listOf(
-                "USD/ILS", "EUR/USD", "GBP/USD", "USD/JPY", "USD/CHF", "AUD/USD", "USD/CAD", "NZD/USD",
+            "أزواج الشيكل (ILS) — الافتراضية" to listOf(
+                "USD/ILS", "JOD/ILS", "EUR/ILS", "GBP/ILS", "SAR/ILS", "AED/ILS", "EGP/ILS", "KWD/ILS", "TRY/ILS"
+            ),
+            "العملات العالمية" to listOf(
+                "EUR/USD", "GBP/USD", "USD/JPY", "USD/CHF", "AUD/USD", "USD/CAD", "NZD/USD",
                 "USD/SAR", "USD/AED", "USD/JOD", "USD/QAR", "USD/BHD", "USD/OMR"
             ),
             "المعادن والطاقة" to listOf("GOLD", "SILVER", "BRENT"),
-            "المؤشرات" to listOf("SPX", "NASDAQ", "DJI"),
+            "المؤشرات" to listOf("SPX", "NASDAQ", "DJI", "TASI"),
             "العملات الرقمية" to listOf("BTC", "ETH", "XRP", "SOL")
         )
         val allPairs = categories.values.flatten()
@@ -1897,7 +1660,7 @@ fun ForexPairsSection(
             Text(category, color = Color(0xFFCBD5E1), fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(pairs) { pair ->
-                    SettingOptionPill(pair, selected(pair)) {
+                    SettingOptionPill(tickerArabicName(pair), selected(pair)) {
                         scope.launch {
                             val current = if (config.forexPairs.isEmpty()) allPairs.toSet() else config.forexPairs
                             val next = if (current.contains(pair)) current - pair else current + pair

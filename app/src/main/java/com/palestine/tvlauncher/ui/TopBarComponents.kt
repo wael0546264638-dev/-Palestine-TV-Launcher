@@ -215,6 +215,7 @@ fun ToolsDropdownMenu(
     onToggleQuran: () -> Unit,
     onOpenScreensaver: () -> Unit,
     onOpenHadith: () -> Unit,
+    onOpenDeviceSettings: () -> Unit,
     headerOpacity: Float = 0.55f,
     headerFontScale: Float = 1.0f,
     wifiFocusRequester: FocusRequester? = null,
@@ -222,6 +223,7 @@ fun ToolsDropdownMenu(
     quranFocusRequester: FocusRequester? = null,
     screensaverFocusRequester: FocusRequester? = null,
     hadithFocusRequester: FocusRequester? = null,
+    deviceSettingsFocusRequester: FocusRequester? = null,
     onDismiss: () -> Unit
 ) {
     Row(
@@ -287,6 +289,18 @@ fun ToolsDropdownMenu(
                 headerOpacity = headerOpacity,
                 headerFontScale = headerFontScale,
                 focusRequester = hadithFocusRequester
+            )
+        }
+        if (config.showTopDeviceSettings) {
+            ToolsMenuButton(
+                icon = Icons.Default.Settings,
+                label = "إعدادات الجهاز",
+                activeColor = Color(0xFF94A3B8),
+                isFocusedOverride = false,
+                onClick = { onOpenDeviceSettings(); onDismiss() },
+                headerOpacity = headerOpacity,
+                headerFontScale = headerFontScale,
+                focusRequester = deviceSettingsFocusRequester
             )
         }
     }
