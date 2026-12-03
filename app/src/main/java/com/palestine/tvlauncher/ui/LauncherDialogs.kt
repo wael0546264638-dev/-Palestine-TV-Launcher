@@ -405,6 +405,7 @@ fun SectionContentView(
                     item { ClockStylesSection(config = config, prefs = prefs, scope = scope) }
                     item { CardTransparencySection(config = config, prefs = prefs, scope = scope) }
                     item { CardFlipSection(config = config, prefs = prefs, scope = scope) }
+                    item { ExpandedFlipSection(config = config, prefs = prefs, scope = scope) }
                     item { CardTabsSection(config = config, prefs = prefs, scope = scope) }
                     item { ExpansionTabsSection(config = config, prefs = prefs, scope = scope) }
                 }
@@ -772,6 +773,31 @@ fun CardFlipSection(
             SettingOptionPill("تلقائي (يتوقف عند الدخول)", config.cardFlipMode == 2) { scope.launch { prefs.updateConfig { it[LauncherPreferences.CARD_FLIP_MODE] = 2 } } }
         }
         if (config.cardFlipMode != 1) {
+            Text("فاصل التقليب التلقائي (بالدقائق):", color = Color(0xFFCBD5E1), fontSize = 13.sp)
+            val rotateIntervals = listOf(1 to "دقيقة واحدة", 2 to "دقيقتان", 5 to "٥ دقائق", 10 to "١٠ دقائق", 15 to "١٥ دقيقة", 30 to "٣٠ دقيقة")
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(rotateIntervals) { (mins, label) ->
+                    SettingOptionPill(label, config.tabAutoRotateIntervalMinutes == mins) {
+                        scope.launch { prefs.updateConfig { it[LauncherPreferences.TAB_ROTATE_INTERVAL_MINUTES] = mins } }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ExpandedFlipSection(
+    config: LauncherConfig,
+    prefs: LauncherPreferences,
+    scope: kotlinx.coroutines.CoroutineScope
+) {
+    SettingsCategoryBox("تقليب نوافذ التوسعة") {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SettingOptionPill("يدوي وتلقائي", config.expansionFlipMode == 0) { scope.launch { prefs.updateConfig { it[LauncherPreferences.EXPANSION_FLIP_MODE] = 0 } } }
+            SettingOptionPill("يدوي فقط", config.expansionFlipMode == 1) { scope.launch { prefs.updateConfig { it[LauncherPreferences.EXPANSION_FLIP_MODE] = 1 } } }
+        }
+        if (config.expansionFlipMode != 1) {
             Text("فاصل التقليب التلقائي (بالدقائق):", color = Color(0xFFCBD5E1), fontSize = 13.sp)
             val rotateIntervals = listOf(1 to "دقيقة واحدة", 2 to "دقيقتان", 5 to "٥ دقائق", 10 to "١٠ دقائق", 15 to "١٥ دقيقة", 30 to "٣٠ دقيقة")
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

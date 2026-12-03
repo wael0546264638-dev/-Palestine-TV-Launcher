@@ -63,6 +63,7 @@ import com.palestine.tvlauncher.network.LiveFeedState
 import com.palestine.tvlauncher.network.LiveRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.runtime.CompositionLocalProvider
@@ -318,6 +319,8 @@ private fun ExpandedScaffold(
     pageKey: String,
     onNavigate: (String) -> Unit,
     onDismiss: () -> Unit,
+    flipMode: Int = 0,
+    intervalMinutes: Int = 1,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val focusRequester = remember { FocusRequester() }
@@ -329,11 +332,39 @@ private fun ExpandedScaffold(
         val next = ((index + step) % order.size + order.size) % order.size
         onNavigate(order[next])
     }
+    // شريط/مؤقّت التقليب التلقائي — مستقل حتى لا يُعاد رسم المحتوى كل 100ms
+    var progress by remember { mutableFloatStateOf(1f) }
+    LaunchedEffect(flipMode, intervalMinutes, pageKey) {
+        // «يدوي فقط» (1): إيقاف التقليب وإخفاء شريط الوقت تماماً
+        if (flipMode == 1 || intervalMinutes <= 0 || order.size < 2) {
+            progress = 0f
+            return@LaunchedEffect
+        }
+        while (true) {
+            progress = 1f
+            val total = intervalMinutes * 60_000L
+            val start = System.currentTimeMillis()
+            while (System.currentTimeMillis() - start < total) {
+                progress = 1f - ((System.currentTimeMillis() - start).toFloat() / total.toFloat())
+                delay(100L)
+            }
+            progress = 0f
+            go(1)
+        }
+    }
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.55f)),
+        contentAlignment = Alignment.Center
+    ) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth(0.92f)
+            .fillMaxHeight(0.88f)
+            .clip(RoundedCornerShape(22.dp))
             .background(exGlass)
-            .border(1.dp, exBorder)
+            .border(1.5.dp, exBorder, RoundedCornerShape(22.dp))
             .focusRequester(focusRequester)
             .focusable()
             .onPreviewKeyEvent { event ->
@@ -400,7 +431,26 @@ private fun ExpandedScaffold(
             Column(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 content()
             }
+            // شريط التقدم الزمني أسفل نوافذ التوسعة — مخفي تماماً في وضع «يدوي فقط»
+            if (flipMode != 1) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(exAccent.copy(alpha = 0.15f))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(progress.coerceIn(0f, 1f))
+                            .height(3.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(exAccent)
+                    )
+                }
+            }
         }
+    }
     }
 }
 
@@ -570,7 +620,7 @@ fun PrayerExpandedDialog(
     val midnightText = PalestineData.toArabicDigits(fmtClock(midnightMin))
     val lastThirdText = PalestineData.toArabicDigits(fmtClock(lastThirdMin))
 
-    ExpandedScaffold("prayer", onNavigate, onDismiss) {
+    ExpandedScaffold("prayer", onNavigate, onDismiss, config.expansionFlipMode, config.tabAutoRotateIntervalMinutes) {
         Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             ExSection("اليوم", config.cityName)
             val header = listOf("الصلاة", "الأذان", "الإقامة")
@@ -625,7 +675,7 @@ fun WeatherExpandedDialog(
     onDismiss: () -> Unit,
     onNavigate: (String) -> Unit = {}
 ) {
-    ExpandedScaffold("weather", onNavigate, onDismiss) {
+    ExpandedScaffold("weather", onNavigate, onDismiss, config.expansionFlipMode, config.tabAutoRotateIntervalMinutes) {
         if (weatherDetail == null) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text("جاري تحميل تفاصيل الطقس...", color = exAccent, fontSize = 18.sp, fontFamily = AppFontCache.thmanyah)
@@ -729,7 +779,7 @@ fun MatchesExpandedDialog(
     onDismiss: () -> Unit,
     onNavigate: (String) -> Unit = {}
 ) {
-    ExpandedScaffold("matches", onNavigate, onDismiss) {
+    ExpandedScaffold("matches", onNavigate, onDismiss, config.expansionFlipMode, config.tabAutoRotateIntervalMinutes) {
         Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             if (config.favoriteTeam.isNotBlank()) {
                 ExSection("الفريق المفضل", config.favoriteTeam)
@@ -802,7 +852,7 @@ fun NewsExpandedDialog(
     val countryName = when (config.countryCode) {
         "PS" -> "فلسطين"; "JO" -> "الأردن"; "SA" -> "السعودية"; "EG" -> "مصر"; else -> config.countryCode
     }
-    ExpandedScaffold("news", onNavigate, onDismiss) {
+    ExpandedScaffold("news", onNavigate, onDismiss, config.expansionFlipMode, config.tabAutoRotateIntervalMinutes) {
         if (newsArticles.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text("جاري تحميل الأخبار...", color = exAccent, fontSize = 18.sp, fontFamily = AppFontCache.thmanyah)
@@ -853,7 +903,7 @@ fun MarketExpandedDialog(
     val selected: (String) -> Boolean = { key ->
         config.forexPairs.isEmpty() || config.forexPairs.contains(key)
     }
-    ExpandedScaffold("prices", onNavigate, onDismiss) {
+    ExpandedScaffold("prices", onNavigate, onDismiss, config.expansionFlipMode, config.tabAutoRotateIntervalMinutes) {
         Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             val currencyPairs = listOf(
                 "USD/ILS", "EUR/USD", "GBP/USD", "USD/JPY", "USD/CHF", "AUD/USD", "USD/CAD", "NZD/USD",
@@ -949,7 +999,7 @@ fun QuranRadiosExpandedDialog(
     onDismiss: () -> Unit,
     onNavigate: (String) -> Unit = {}
 ) {
-    ExpandedScaffold("quran_radios", onNavigate, onDismiss) {
+    ExpandedScaffold("quran_radios", onNavigate, onDismiss, config.expansionFlipMode, config.tabAutoRotateIntervalMinutes) {
         if (quranRadios.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text("لا توجد إذاعات متاحة", color = exMuted, fontSize = 16.sp, fontFamily = AppFontCache.notoNaskh)
@@ -998,7 +1048,7 @@ fun AllExpandedDialog(
     onDismiss: () -> Unit,
     onNavigate: (String) -> Unit = {}
 ) {
-    ExpandedScaffold("all", onNavigate, onDismiss) {
+    ExpandedScaffold("all", onNavigate, onDismiss, config.expansionFlipMode, config.tabAutoRotateIntervalMinutes) {
         Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             ExSummaryTile("الصلاة القادمة", prayerInfo.remainingText, exHot)
             val w = weatherDetail
@@ -1021,7 +1071,7 @@ fun AllExpandedDialog(
 @Composable
 fun OccasionsExpandedDialog(config: LauncherConfig, onDismiss: () -> Unit, onNavigate: (String) -> Unit = {}) {
     val daysToRamadan = PalestineData.getDaysUntilRamadan()
-    ExpandedScaffold("occasions", onNavigate, onDismiss) {
+    ExpandedScaffold("occasions", onNavigate, onDismiss, config.expansionFlipMode, config.tabAutoRotateIntervalMinutes) {
         Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             ExSummaryTile("رمضان المبارك", PalestineData.toArabicDigits("بعد $daysToRamadan يوماً"), exHot)
             ExSummaryTile("عيد الفطر", PalestineData.toArabicDigits("بعد ${daysToRamadan + 30} يوماً"), exGood)
@@ -1048,7 +1098,7 @@ fun DeviceExpandedDialog(config: LauncherConfig, onDismiss: () -> Unit, onNaviga
         val stat = StatFs(Environment.getDataDirectory().path)
         freeGb = (stat.availableBlocksLong * stat.blockSizeLong) / (1024 * 1024 * 1024)
     } catch (_: Exception) {}
-    ExpandedScaffold("device", onNavigate, onDismiss) {
+    ExpandedScaffold("device", onNavigate, onDismiss, config.expansionFlipMode, config.tabAutoRotateIntervalMinutes) {
         Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             ExSummaryTile("الذاكرة المتاحة", PalestineData.toArabicDigits("$avail MB من $total MB"), exAccent)
             ExSummaryTile("المساحة الحرة", PalestineData.toArabicDigits("$freeGb GB"), exGood)
@@ -1059,7 +1109,7 @@ fun DeviceExpandedDialog(config: LauncherConfig, onDismiss: () -> Unit, onNaviga
 
 @Composable
 fun DateExpandedDialog(hijriDate: String, gregorianDate: String, config: LauncherConfig, onDismiss: () -> Unit, onNavigate: (String) -> Unit = {}) {
-    ExpandedScaffold("date", onNavigate, onDismiss) {
+    ExpandedScaffold("date", onNavigate, onDismiss, config.expansionFlipMode, config.tabAutoRotateIntervalMinutes) {
         Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             ExSummaryTile("التقويم الهجري", hijriDate, exAccent)
             ExSummaryTile("التقويم الميلادي", gregorianDate, exGood)
@@ -1069,8 +1119,8 @@ fun DateExpandedDialog(hijriDate: String, gregorianDate: String, config: Launche
 }
 
 @Composable
-fun VerseExpandedDialog(onDismiss: () -> Unit, onNavigate: (String) -> Unit = {}) {
-    ExpandedScaffold("verse", onNavigate, onDismiss) {
+fun VerseExpandedDialog(config: LauncherConfig, onDismiss: () -> Unit, onNavigate: (String) -> Unit = {}) {
+    ExpandedScaffold("verse", onNavigate, onDismiss, config.expansionFlipMode, config.tabAutoRotateIntervalMinutes) {
         Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             ExQuoteCard("﴿وَلَقَدْ يَسَّرْنَا الْقُرْآنَ لِلذِّكْرِ فَهَلْ مِنْ مُدَّكِرٍ﴾", "سورة القمر - الآية 17")
         }
@@ -1084,7 +1134,7 @@ fun HadithExpandedDialog(config: LauncherConfig, onDismiss: () -> Unit, onNaviga
     LaunchedEffect(config.cityTimeZone) {
         hadith = withContext(Dispatchers.IO) { HadithRepository.daily(context, config.cityTimeZone) }
     }
-    ExpandedScaffold("hadith", onNavigate, onDismiss) {
+    ExpandedScaffold("hadith", onNavigate, onDismiss, config.expansionFlipMode, config.tabAutoRotateIntervalMinutes) {
         val h = hadith
         if (h != null) {
             Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
@@ -1118,7 +1168,7 @@ fun TasksExpandedDialog(
     LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
     var input by remember { mutableStateOf("") }
     val fieldFocus = remember { FocusRequester() }
-    ExpandedScaffold("tasks", onNavigate, onDismiss) {
+    ExpandedScaffold("tasks", onNavigate, onDismiss, config.expansionFlipMode, config.tabAutoRotateIntervalMinutes) {
         Column(modifier = Modifier.fillMaxSize().padding(top = 2.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
@@ -1169,7 +1219,7 @@ fun RemindersExpandedDialog(
     var nameIn by remember { mutableStateOf("") }
     var dayIn by remember { mutableStateOf("") }
     var monthIn by remember { mutableStateOf("") }
-    ExpandedScaffold("reminders", onNavigate, onDismiss) {
+    ExpandedScaffold("reminders", onNavigate, onDismiss, config.expansionFlipMode, config.tabAutoRotateIntervalMinutes) {
         Column(modifier = Modifier.fillMaxSize().padding(top = 2.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedTextField(value = nameIn, onValueChange = { nameIn = it }, placeholder = { Text("الاسم", color = Color.Gray) }, modifier = Modifier.weight(1.4f), singleLine = true)

@@ -55,7 +55,7 @@ import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
-import coil.imageLoader
+import coil.compose.LocalImageLoader
 import coil.request.ImageRequest
 import android.graphics.drawable.BitmapDrawable
 import com.palestine.tvlauncher.R
@@ -724,7 +724,8 @@ val mediaPlayer = remember { MediaPlayer() }
     }
 
     // استخراج اللون السائد من خلفية الشاشة الحالية لتكيّف البطاقة الزجاجية معه
-    var wallpaperDominant by remember { mutableStateOf(Color(0xFF38BDF8)) }
+    var wallpaperDominant by remember { mutableStateOf(Color(0xFF9DB8F2)) }
+    val dominantImageLoader = LocalImageLoader.current
     LaunchedEffect(effectiveWallpaperModel) {
         val model = effectiveWallpaperModel ?: return@LaunchedEffect
         try {
@@ -732,7 +733,7 @@ val mediaPlayer = remember { MediaPlayer() }
                 .data(model)
                 .allowHardware(false)
                 .build()
-            val result = context.imageLoader.execute(request)
+            val result = dominantImageLoader.execute(request)
             val drawable = result.drawable
             if (drawable is BitmapDrawable) {
                 val bmp = drawable.bitmap
@@ -822,7 +823,7 @@ val mediaPlayer = remember { MediaPlayer() }
             val imageRequest = remember(effectiveWallpaperModel) {
                 coil.request.ImageRequest.Builder(context)
                     .data(effectiveWallpaperModel)
-                    .addHeader("User-Agent", "Mozilla/5.0 (Linux; Android TV; PalestineTVLauncher) AppleWebKit/537.36")
+                    .addHeader("User-Agent", com.palestine.tvlauncher.WALLPAPER_USER_AGENT)
                     .build()
             }
             androidx.compose.animation.Crossfade(targetState = imageRequest, label = "wallpaperCrossfade") { req ->
@@ -1312,6 +1313,7 @@ AppDockRow(
                             onNavigate = { expandedDialog = it }
                         )
                         "verse" -> VerseExpandedDialog(
+                            config = config,
                             onDismiss = { expandedDialog = null },
                             onNavigate = { expandedDialog = it }
                         )

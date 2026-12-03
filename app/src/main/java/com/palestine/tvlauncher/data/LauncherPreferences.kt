@@ -173,6 +173,8 @@ data class LauncherConfig(
     val appOrder: List<String> = emptyList(),
     val autoRotateTabs: Boolean = false,
     val cardFlipMode: Int = 0,
+    // وضع تقليب نوافذ التوسعة: 0 = يدوي وتلقائي (افتراضي)، 1 = يدوي فقط (إيقاف التقليب وإخفاء شريط الوقت)
+    val expansionFlipMode: Int = 0,
     val clockOffsetX: Float = 0f,
     val clockOffsetY: Float = 0f,
     val clockScale: Float = 1.0f,
@@ -357,6 +359,7 @@ class LauncherPreferences(private val context: Context) {
         val APP_ORDER_RAW = stringPreferencesKey("app_order_raw")
         val AUTO_ROTATE = booleanPreferencesKey("auto_rotate")
         val CARD_FLIP_MODE = intPreferencesKey("card_flip_mode")
+        val EXPANSION_FLIP_MODE = intPreferencesKey("expansion_flip_mode")
         val CLOCK_X = floatPreferencesKey("clock_x")
         val CLOCK_Y = floatPreferencesKey("clock_y")
         val CLOCK_SCALE = floatPreferencesKey("clock_scale")
@@ -510,6 +513,7 @@ class LauncherPreferences(private val context: Context) {
             appOrder = p[APP_ORDER_RAW]?.split("||")?.filter { it.isNotBlank() } ?: emptyList(),
             autoRotateTabs = p[AUTO_ROTATE] ?: false,
             cardFlipMode = p[CARD_FLIP_MODE] ?: 0,
+            expansionFlipMode = p[EXPANSION_FLIP_MODE] ?: 0,
             clockOffsetX = p[CLOCK_X] ?: 0f,
             clockOffsetY = p[CLOCK_Y] ?: 0f,
             clockScale = p[CLOCK_SCALE] ?: 1.0f,

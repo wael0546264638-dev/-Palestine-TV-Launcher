@@ -73,7 +73,8 @@ import java.util.*
 import java.util.UUID
 
 
-private val DefaultCardDominant = Color(0xFF38BDF8.toInt())
+// اللون الافتراضي المتكيّف مع خلفية الشاشة (مستوحى من --pa في saudi-tv.html، بدل الأزرق الباهت)
+private val DefaultCardDominant = Color(0xFF9DB8F2)
 
 @Composable
 private fun SummaryTile(title: String, value: String, accent: Color) {

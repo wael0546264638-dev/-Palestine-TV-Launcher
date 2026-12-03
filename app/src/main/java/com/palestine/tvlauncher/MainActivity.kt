@@ -15,6 +15,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -22,10 +23,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.ImageLoader
+import coil.compose.LocalImageLoader
 import com.palestine.tvlauncher.ui.AppFontCache
 import com.palestine.tvlauncher.ui.LauncherScreen
 import com.palestine.tvlauncher.ui.buildAppTypography
+import okhttp3.OkHttpClient
 import kotlin.system.exitProcess
+
+// ترويسة User-Agent قياسية تُضاف إلى كل طلبات الصور (Coil/OkHttp) لأن خوادم ويكيميديا ترفض الطلبات بدونها
+internal const val WALLPAPER_USER_AGENT =
+    "Mozilla/5.0 (Linux; Android 11; Android TV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36 PalestineTVLauncher/1.0"
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -49,12 +57,29 @@ class MainActivity : ComponentActivity() {
         // تهيئة ذاكرة الخطوط مرة واحدة عند بدء التشغيل (تجنّب التقطيع أثناء إعادة الرسم)
         AppFontCache.init(this)
 
+        // محمّل صور مخصّص يضيف ترويسة User-Agent قياسية إلى كل طلبات Coil
+        // (خوادم ويكيميديا ترفض الطلبات التي تفتقر إليها، ما كان يوقف صور ويكيميديا والصور المرفقة)
+        val wallpaperImageLoader = ImageLoader.Builder(this)
+            .okHttpClient(
+                OkHttpClient.Builder()
+                    .addInterceptor { chain ->
+                        val request = chain.request().newBuilder()
+                            .header("User-Agent", WALLPAPER_USER_AGENT)
+                            .build()
+                        chain.proceed(request)
+                    }
+                    .build()
+            )
+            .build()
+
         setContent {
-            MaterialTheme(typography = buildAppTypography()) {
-                if (crashLog != null) {
-                    CrashScreen(crashLog)
-                } else {
-                    LauncherScreen()
+            CompositionLocalProvider(LocalImageLoader provides wallpaperImageLoader) {
+                MaterialTheme(typography = buildAppTypography()) {
+                    if (crashLog != null) {
+                        CrashScreen(crashLog)
+                    } else {
+                        LauncherScreen()
+                    }
                 }
             }
         }

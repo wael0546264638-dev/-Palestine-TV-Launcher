@@ -44,7 +44,7 @@ object LiveRepository {
                     connectTimeout = 15000
                     readTimeout = 15000
                     instanceFollowRedirects = true
-                    setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 11; Android TV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36")
+                    setRequestProperty("User-Agent", "PalestineTVLauncher/1.0 (Android TV wallpaper/news fetch; +https://github.com/Palestine-TV/Launcher)")
                     setRequestProperty("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8")
                     setRequestProperty("Accept-Language", "en-US,en;q=0.9,ar;q=0.8")
                 }
