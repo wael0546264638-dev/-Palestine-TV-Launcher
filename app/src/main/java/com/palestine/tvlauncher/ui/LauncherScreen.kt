@@ -857,7 +857,7 @@ val mediaPlayer = remember { MediaPlayer() }
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(vertical = 16.dp),
+                    .padding(top = 16.dp),
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
                 val topBar: @Composable () -> Unit = {
@@ -954,9 +954,8 @@ val mediaPlayer = remember { MediaPlayer() }
                         if (showForex) Spacer(modifier = Modifier.height(8.dp))
                     }
                     if (showForex) {
-                        BottomTickerBar(
+                        ForexTickerBar(
                             config = config,
-                            prayerInfo = prayerInfo,
                             liveFeed = liveFeed,
                             forexRates = forexRates,
                             cryptoPrices = cryptoPrices,
