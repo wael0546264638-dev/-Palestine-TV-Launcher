@@ -1820,7 +1820,7 @@ fun AboutLicensesSection() {
                     fontFamily = AppFontCache.notoNaskh
                 )
                 Text(
-                    "يجمع بين تصميم زجاجي موحّد مستوحى من واجهة SaudiTV الأصلية، مع إضافات اللانشر الخاص بنا (المهام والتذكيرات والعدّ التنازلي للعائلة ورمضان) دون حذف وظائفها.",
+                    "يجمع بين تصميم زجاجي موحّد وإضافات خاصة بنا (المهام والتذكيرات والعدّ التنازلي للعائلة ورمضان).",
                     color = Color(0xFFCBD5E1),
                     fontSize = 13.sp,
                     fontFamily = AppFontCache.notoNaskh
@@ -1829,9 +1829,9 @@ fun AboutLicensesSection() {
         }
         SettingsCategoryBox("إشعارات الرخص المفتوحة") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                LicenseRow("MIT License", "المكونات المستلهمة من UrTV و SaudiTV.")
-                LicenseRow("CC BY 3.0", "نص القرآن الكريم من مشروع تنزيل ومجمع الملك فهد.")
-                LicenseRow("MIT License", "أذكار الصباح والمساء والخطوط المفتوحة (Thmanyah و NotoNaskh و AmiriQuran).")
+                LicenseRow("CC BY 3.0", "نص القرآن الكريم من مجمع الملك فهد ومشروع تنزيل للقرآن الكريم.")
+                LicenseRow("MIT License", "قاعدة بيانات الأذكار.")
+                LicenseRow("الخطوط العربية المفتوحة", "خطوط (Thmanyah و NotoNaskh و AmiriQuran).")
             }
         }
     }
