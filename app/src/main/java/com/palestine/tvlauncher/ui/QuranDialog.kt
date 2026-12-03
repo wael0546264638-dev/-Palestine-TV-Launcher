@@ -8,8 +8,10 @@ import android.os.PowerManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,15 +48,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -314,6 +319,10 @@ fun FullQuranDialog(context: Context, onDismiss: () -> Unit) {
     var showSearch by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var showReciterPicker by remember { mutableStateOf(false) }
+    // القسم النشط حالياً: "surah" = عمود السور الأيمن، "ayah" = صفحة الآيات اليسرى
+    var activeSection by remember { mutableStateOf("surah") }
+    // زيادة هذا العداد تطلب التمرير إلى الآية المحددة (زر «متابعة»)
+    var scrollTrigger by remember { mutableIntStateOf(0) }
 
     var radios by remember { mutableStateOf<List<QuranRadio>>(emptyList()) }
     var reciterIndex by remember { mutableIntStateOf(0) }
@@ -344,6 +353,11 @@ fun FullQuranDialog(context: Context, onDismiss: () -> Unit) {
     LaunchedEffect(selectedSurah, selectedAyah) {
         prefs.edit().putInt("last_surah", selectedSurah).putInt("last_ayah", selectedAyah).apply()
         runCatching { launcherPrefs.saveLastQuranPosition(selectedSurah, selectedAyah) }
+    }
+
+    // عند تغيير السورة: أعد صفحة الآيات إلى الأعلى
+    LaunchedEffect(selectedSurah) {
+        ayahListState.scrollToItem(0)
     }
 
     DisposableEffect(Unit) {
@@ -482,6 +496,9 @@ fun FullQuranDialog(context: Context, onDismiss: () -> Unit) {
                             loading = loading,
                             quranFont = quranFontFamily,
                             titleFont = titleFontFamily,
+                            active = true,
+                            scrollTrigger = scrollTrigger,
+                            onActivate = { activeSection = "ayah" },
                             onAyahClick = { selectedAyah = it.numberInSurah }
                         )
                     } else {
@@ -491,7 +508,10 @@ fun FullQuranDialog(context: Context, onDismiss: () -> Unit) {
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxHeight()
+                                    .clip(RoundedCornerShape(14.dp))
                                     .background(qPanel)
+                                    .onFocusChanged { if (it.hasFocus) activeSection = "surah" }
+                                    .then(if (activeSection == "surah") Modifier.border(1.5.dp, qAccent.copy(alpha = 0.55f), RoundedCornerShape(14.dp)) else Modifier)
                                     .padding(10.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
@@ -535,6 +555,9 @@ fun FullQuranDialog(context: Context, onDismiss: () -> Unit) {
                                 loading = loading,
                                 quranFont = quranFontFamily,
                                 titleFont = titleFontFamily,
+                                active = activeSection == "ayah",
+                                scrollTrigger = scrollTrigger,
+                                onActivate = { activeSection = "ayah" },
                                 onAyahClick = { selectedAyah = it.numberInSurah }
                             )
                         }
@@ -561,12 +584,7 @@ fun FullQuranDialog(context: Context, onDismiss: () -> Unit) {
                                     if (isPlaying) playReciter(reciterIndex)
                                 }
                             }
-                            QButton("متابعة") {
-                                scope.launch {
-                                    val idx = ayahs.indexOfFirst { it.numberInSurah == selectedAyah }
-                                    if (idx >= 0) ayahListState.scrollToItem(idx)
-                                }
-                            }
+                            QButton("متابعة") { scrollTrigger++ }
                         }
                         QButton("اختر القارئ", showReciterPicker) { showReciterPicker = !showReciterPicker }
                     }
@@ -645,7 +663,7 @@ private fun SurahRow(
     }
 }
 
-// ===================== صفحة الآيات: إطار واحد + عنوان مزخرف + آيات متصلة مع رقم الآية =====================
+// ===================== صفحة الآيات: إطار واحد + عنوان مزخرف + آيات متصلة كصفحة مصحف =====================
 @Composable
 private fun AyahPage(
     modifier: Modifier,
@@ -656,13 +674,18 @@ private fun AyahPage(
     loading: Boolean,
     quranFont: FontFamily,
     titleFont: FontFamily,
+    active: Boolean = false,
+    scrollTrigger: Int = 0,
+    onActivate: () -> Unit = {},
     onAyahClick: (Ayah) -> Unit
 ) {
     Surface(
-        modifier = modifier,
+        modifier = modifier
+            .focusable()
+            .onFocusChanged { if (it.hasFocus) onActivate() },
         shape = RoundedCornerShape(14.dp),
         color = qPanel,
-        border = BorderStroke(1.dp, qBorder)
+        border = BorderStroke(if (active) 1.5.dp else 1.dp, if (active) qAccent.copy(alpha = 0.55f) else qBorder)
     ) {
         Column(modifier = Modifier.fillMaxSize().padding(12.dp)) {
             // عنوان السورة المزخرف في الأعلى داخل إطار واحد
@@ -704,13 +727,15 @@ private fun AyahPage(
                     state = listState,
                     modifier = Modifier.weight(1f).fillMaxWidth()
                 ) {
-                    items(ayahs) { ayah ->
-                        AyahItem(
-                            ayah = ayah,
-                            selected = ayah.numberInSurah == selectedAyah,
+                    item {
+                        FlowingMushafText(
+                            ayahs = ayahs,
+                            selectedAyah = selectedAyah,
                             quranFont = quranFont,
                             titleFont = titleFont,
-                            onClick = { onAyahClick(ayah) }
+                            listState = listState,
+                            scrollTrigger = scrollTrigger,
+                            onAyahClick = onAyahClick
                         )
                     }
                 }
@@ -719,45 +744,77 @@ private fun AyahPage(
     }
 }
 
-// آية واحدة: نص عثماني متصل مع زخرفة رقم الآية ﴿١﴾ وسط السطر وإطار ذهبي عند التحديد
-@Composable
-private fun AyahItem(
-    ayah: Ayah,
-    selected: Boolean,
-    quranFont: FontFamily,
-    titleFont: FontFamily,
-    onClick: () -> Unit
+// نطاق مقاطع النص داخل صفحة المصحف (لاستخراج رقم الآية من موضع اللمس)
+private data class MushafRange(val start: Int, val end: Int, val ayah: Ayah)
+
+private data class MushafData(
+    val annotated: AnnotatedString,
+    val ranges: List<MushafRange>
 ) {
-    var focused by remember { mutableStateOf(false) }
-    val highlighted = focused || selected
-    val content = buildAnnotatedString {
-        append(ayah.text)
-        append("  ")
-        withStyle(SpanStyle(color = qAccent, fontFamily = titleFont, fontWeight = FontWeight.Bold)) {
+    fun ayahAt(offset: Int): Ayah? = ranges.firstOrNull { offset in it.start until it.end }?.ayah
+    fun startIndexFor(ayahNumber: Int): Int? = ranges.firstOrNull { it.ayah.numberInSurah == ayahNumber }?.start
+}
+
+// بناء نص السورة كصفحة مصحف متصلة مع زخرفة رقم الآية ﴿١﴾ وسط السطر
+private fun buildMushaf(ayahs: List<Ayah>, selectedAyah: Int, titleFont: FontFamily): MushafData {
+    val builder = AnnotatedString.Builder()
+    val ranges = ArrayList<MushafRange>(ayahs.size)
+    ayahs.forEachIndexed { index, ayah ->
+        val start = builder.length
+        val isSelected = ayah.numberInSurah == selectedAyah
+        val highlight = if (isSelected) qAccent.copy(alpha = 0.14f) else Color.Transparent
+        val fg = if (isSelected) qGold else qText
+        builder.withStyle(SpanStyle(color = fg, background = highlight)) { append(ayah.text) }
+        builder.append(" ")
+        builder.withStyle(SpanStyle(color = qAccent, fontFamily = titleFont, fontWeight = FontWeight.Bold, background = highlight)) {
             append("﴿${qDigits(ayah.numberInSurah)}﴾")
         }
+        val end = builder.length
+        ranges.add(MushafRange(start, end, ayah))
+        if (index < ayahs.size - 1) builder.append("  ")
     }
-    Box(
+    return MushafData(builder.toAnnotatedString(), ranges)
+}
+
+// نص السورة المتدفق: الآيات بجانب بعضها مع رقم الآية، وإطار تحديد خفيف للآية المختارة
+@Composable
+private fun FlowingMushafText(
+    ayahs: List<Ayah>,
+    selectedAyah: Int,
+    quranFont: FontFamily,
+    titleFont: FontFamily,
+    listState: LazyListState,
+    scrollTrigger: Int,
+    onAyahClick: (Ayah) -> Unit
+) {
+    val data = remember(ayahs, selectedAyah) { buildMushaf(ayahs, selectedAyah, titleFont) }
+    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+
+    Text(
+        text = data.annotated,
+        fontFamily = quranFont,
+        fontSize = 24.sp,
+        lineHeight = 40.sp,
+        color = qText,
+        textAlign = TextAlign.Justify,
+        onTextLayout = { layout = it },
         modifier = Modifier
             .fillMaxWidth()
-            .focusable()
-            .onFocusChanged { focused = it.isFocused }
-            .clickable { onClick() }
-            .background(
-                if (highlighted) (if (focused) qGold else qAccent).copy(alpha = 0.12f) else Color.Transparent,
-                RoundedCornerShape(8.dp)
-            )
-            .padding(horizontal = 8.dp, vertical = 3.dp)
-    ) {
-        Text(
-            text = content,
-            color = if (highlighted) qGold else qText,
-            fontFamily = quranFont,
-            fontSize = 24.sp,
-            lineHeight = 38.sp,
-            modifier = Modifier.fillMaxWidth(),
-            textAlign = TextAlign.Start
-        )
+            .pointerInput(Unit) {
+                detectTapGestures { off ->
+                    val lr = layout ?: return@detectTapGestures
+                    val idx = lr.getOffsetForPosition(off)
+                    data.ayahAt(idx)?.let { onAyahClick(it) }
+                }
+            }
+    )
+
+    LaunchedEffect(scrollTrigger) {
+        if (scrollTrigger <= 0) return@LaunchedEffect
+        val lr = layout ?: return@LaunchedEffect
+        val start = data.startIndexFor(selectedAyah) ?: return@LaunchedEffect
+        val line = lr.getLineForOffset(start.coerceIn(0, data.annotated.length - 1))
+        listState.scrollBy(lr.getLineBottom(line))
     }
 }
 

@@ -27,6 +27,16 @@ val cardTabs = listOf(
     TabItem("all", "الكل")
 )
 
+// ترتيب أزرار القائمة العلوية (الأدوات) — قابل لإعادة الترتيب من الإعدادات
+val topBarToolKeys = listOf("wifi", "book", "quran", "screensaver", "deviceSettings", "hadith")
+
+private fun topBarOrderFromRaw(raw: String?): List<String> {
+    val valid = topBarToolKeys.toSet()
+    val parsed = if (raw.isNullOrBlank()) emptyList() else raw.split("::").filter { it.isNotBlank() && it in valid }
+    if (parsed.isEmpty()) return topBarToolKeys
+    return parsed + topBarToolKeys.filter { it !in parsed }
+}
+
 private fun tabOrderFromRaw(raw: String?): List<String> {
     val valid = cardTabs.map { it.key }.toSet()
     return if (raw?.isBlank() == true) cardTabs.map { it.key }
@@ -240,6 +250,8 @@ data class LauncherConfig(
     // حجم الأزرار العلوية (1.0 = افتراضي) وشكلها (0 = بيضاوي، 1 = دائري يتمدد عند التركيز)
     val topBarButtonScale: Float = 1.0f,
     val topBarButtonShape: Int = 0,
+    // ترتيب أزرار القائمة العلوية (الأدوات)
+    val topBarOrder: List<String> = topBarToolKeys,
     // مصادر الصور المختارة (فارغ = الافتراضية) تنطبق على الشاشة الرئيسية وشاشة التوقف
     val imageSources: Set<String> = emptySet(),
 
@@ -415,6 +427,7 @@ class LauncherPreferences(private val context: Context) {
         val SHOW_TOP_DEVICE_SETTINGS = booleanPreferencesKey("show_top_device_settings")
         val TOP_BAR_BUTTON_SCALE = floatPreferencesKey("top_bar_button_scale")
         val TOP_BAR_BUTTON_SHAPE = intPreferencesKey("top_bar_button_shape")
+        val TOP_BAR_ORDER = stringPreferencesKey("top_bar_order")
         val IMAGE_SOURCES = stringSetPreferencesKey("image_sources")
         val CUSTOM_EVENTS_RAW = stringPreferencesKey("custom_events_raw")
         val BIRTHDAYS_RAW = stringPreferencesKey("birthdays_raw")
@@ -561,6 +574,7 @@ class LauncherPreferences(private val context: Context) {
             showTopDeviceSettings = p[SHOW_TOP_DEVICE_SETTINGS] ?: true,
             topBarButtonScale = p[TOP_BAR_BUTTON_SCALE] ?: 1.0f,
             topBarButtonShape = p[TOP_BAR_BUTTON_SHAPE] ?: 0,
+            topBarOrder = topBarOrderFromRaw(p[TOP_BAR_ORDER]),
             imageSources = p[IMAGE_SOURCES] ?: emptySet(),
             customEvents = customEventsFromRaw(p[CUSTOM_EVENTS_RAW]),
             birthdays = birthdaysFromRaw(p[BIRTHDAYS_RAW]),

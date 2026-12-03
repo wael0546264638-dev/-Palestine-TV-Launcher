@@ -64,6 +64,7 @@ import com.palestine.tvlauncher.data.AppManager
 import com.palestine.tvlauncher.data.AdhanManager
 import com.palestine.tvlauncher.data.LauncherConfig
 import com.palestine.tvlauncher.data.LauncherPreferences
+import com.palestine.tvlauncher.data.topBarToolKeys
 import com.palestine.tvlauncher.data.PalestineData
 import com.palestine.tvlauncher.data.HadithRepository
 import com.palestine.tvlauncher.network.GitHubUpdateInfo
@@ -90,6 +91,13 @@ private const val QURAN_DEFAULT_STREAM = "https://stream.radiojar.com/8s5u5tpdtw
 private const val FALLBACK_WALLPAPER_URL =
     "https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=1920&q=80"
 
+// ألوان ثابتة لرسم الساعة (خارج حلقة الرسم حتى لا يُعاد تخصيصها كل ثانية)
+private val ClockFaceBg = Color(0x80000000)
+private val ClockFaceRing = Color(0xFF38BDF8)
+private val ClockHourHand = Color.White
+private val ClockMinHand = Color(0xFFE2E8F0)
+private val ClockSecHand = Color(0xFFFBBF24)
+
 private fun toLatinDigits(input: String): String {
     val arabic = charArrayOf('٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩')
     val sb = StringBuilder()
@@ -106,6 +114,17 @@ private fun isAnyPrayerAtTime(nowMins: Int, prayers: List<Pair<String, String>>)
         parts.size >= 2 && parts[0].toIntOrNull() == null == false && parts[1].toIntOrNull() == null == false
             && parts[0].toIntOrNull()!! * 60 + parts[1].toIntOrNull()!! == nowMins
     }
+}
+
+// هل زر الأداة العلوي (بمفتاحه) ظاهر حسب الإعدادات؟
+private fun isTopToolVisible(key: String, config: LauncherConfig): Boolean = when (key) {
+    "wifi" -> config.showTopWifi
+    "book" -> config.showTopQuranBook
+    "quran" -> config.showTopQuranRadio
+    "screensaver" -> config.showTopScreensaver
+    "deviceSettings" -> config.showTopDeviceSettings
+    "hadith" -> config.showTopHadith
+    else -> false
 }
 
 @Composable
@@ -163,14 +182,14 @@ fun ArabicClockDisplay(timeZoneId: String, clockStyle: Int, modifier: Modifier =
                     Canvas(modifier = Modifier.size(116.dp)) {
                         val r = size.minDimension / 2f
                         val center = Offset(r, r)
-                        drawCircle(Color.Black.copy(alpha = 0.5f), radius = r)
-                        drawCircle(Color(0xFF38BDF8), radius = r, style = Stroke(width = 3.dp.toPx()))
+                        drawCircle(ClockFaceBg, radius = r)
+                        drawCircle(ClockFaceRing, radius = r, style = Stroke(width = 3.dp.toPx()))
                         val hrAngle = Math.toRadians(((hr + min / 60f) * 30f - 90f).toDouble())
                         val minAngle = Math.toRadians((min * 6f - 90f).toDouble())
                         val secAngle = Math.toRadians((sec * 6f - 90f).toDouble())
-                        drawLine(Color.White, center, Offset(center.x + (r * 0.5f * cos(hrAngle)).toFloat(), center.y + (r * 0.5f * sin(hrAngle)).toFloat()), strokeWidth = 4.dp.toPx(), cap = StrokeCap.Round)
-                        drawLine(Color(0xFFE2E8F0), center, Offset(center.x + (r * 0.72f * cos(minAngle)).toFloat(), center.y + (r * 0.72f * sin(minAngle)).toFloat()), strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
-                        drawLine(Color(0xFFFBBF24), center, Offset(center.x + (r * 0.82f * cos(secAngle)).toFloat(), center.y + (r * 0.82f * sin(secAngle)).toFloat()), strokeWidth = 1.5.dp.toPx(), cap = StrokeCap.Round)
+                        drawLine(ClockHourHand, center, Offset(center.x + (r * 0.5f * cos(hrAngle)).toFloat(), center.y + (r * 0.5f * sin(hrAngle)).toFloat()), strokeWidth = 4.dp.toPx(), cap = StrokeCap.Round)
+                        drawLine(ClockMinHand, center, Offset(center.x + (r * 0.72f * cos(minAngle)).toFloat(), center.y + (r * 0.72f * sin(minAngle)).toFloat()), strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
+                        drawLine(ClockSecHand, center, Offset(center.x + (r * 0.82f * cos(secAngle)).toFloat(), center.y + (r * 0.82f * sin(secAngle)).toFloat()), strokeWidth = 1.5.dp.toPx(), cap = StrokeCap.Round)
                     }
                     Text(hhmm, fontSize = 54.sp, fontWeight = FontWeight.Bold, color = Color.White, fontFamily = AppFontCache.thmanyah, style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"))
                 }
@@ -251,12 +270,6 @@ var showSettingsDrawer by remember { mutableStateOf(false) }
     var showAllAppsGrid by remember { mutableStateOf(false) }
     var showToolsMenu by remember { mutableStateOf(false) }
     val screensaverFocusRequester = remember { FocusRequester() }
-    LaunchedEffect(showToolsMenu) {
-        if (showToolsMenu) {
-            delay(80)
-            runCatching { screensaverFocusRequester.requestFocus() }
-        }
-    }
     BackHandler(enabled = showToolsMenu) {
         showToolsMenu = false
     }
@@ -276,6 +289,29 @@ var showSettingsDrawer by remember { mutableStateOf(false) }
     val dhikrFocusRequester = remember { FocusRequester() }
     val appsBtnFocusRequester = remember { FocusRequester() }
     val cardFocusRequester = remember { FocusRequester() }
+
+    // عند انبثاق القائمة العلوية: انتقل التركيز مباشرةً إلى أول زر يظهر بعد زر «الأدوات»
+    LaunchedEffect(
+        showToolsMenu, config.topBarOrder,
+        config.showTopWifi, config.showTopQuranBook, config.showTopQuranRadio,
+        config.showTopScreensaver, config.showTopDeviceSettings, config.showTopHadith
+    ) {
+        if (showToolsMenu) {
+            delay(80)
+            val order = config.topBarOrder.ifEmpty { topBarToolKeys }
+            val firstVisible = order.firstOrNull { key -> isTopToolVisible(key, config) }
+            val requester = when (firstVisible) {
+                "wifi" -> wifiFocusRequester
+                "book" -> bookFocusRequester
+                "quran" -> quranFocusRequester
+                "screensaver" -> screensaverFocusRequester
+                "deviceSettings" -> deviceSettingsFocusRequester
+                "hadith" -> hadithFocusRequester
+                else -> null
+            }
+            if (requester != null) runCatching { requester.requestFocus() }
+        }
+    }
 
     LaunchedEffect(Unit) {
         delay(150)
@@ -734,14 +770,13 @@ val mediaPlayer = remember { MediaPlayer() }
         }
     }
 
+    val pageBgBrush = remember {
+        Brush.verticalGradient(listOf(Color(0xFF070D19), Color(0xFF0F172A), Color(0xFF081226)))
+    }
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    listOf(Color(0xFF070D19), Color(0xFF0F172A), Color(0xFF081226))
-                )
-            )
+            .background(pageBgBrush)
     ) {
         // شريط التذكير المرئي قبل الأذان
         if (showAdhanReminder) {
@@ -947,7 +982,9 @@ val mediaPlayer = remember { MediaPlayer() }
                     }
                 }
                 val bottomNewsTitles = remember(newsArticles) { newsArticles.map { it.title }.filter { it.isNotBlank() } }
-                val bottomHadithText = remember(config.cityTimeZone) { HadithRepository.daily(context, config.cityTimeZone)?.text ?: "" }
+                val bottomHadithText by produceState(initialValue = "", config.cityTimeZone) {
+                    value = withContext(Dispatchers.IO) { HadithRepository.daily(context, config.cityTimeZone)?.text ?: "" }
+                }
                 val bottomBar: @Composable () -> Unit = {
                     val showForex = config.showBottomTicker && config.bottomBarMode != 5
                     val showEvents = config.showBottomEvents && config.bottomBarEnabled

@@ -52,6 +52,7 @@ import com.palestine.tvlauncher.data.AdhanManager
 import com.palestine.tvlauncher.data.FamilyReminder
 import com.palestine.tvlauncher.data.LauncherConfig
 import com.palestine.tvlauncher.data.LauncherPreferences
+import com.palestine.tvlauncher.data.topBarToolKeys
 import com.palestine.tvlauncher.data.customNewsFromRaw
 import com.palestine.tvlauncher.data.PalestinianCity
 import com.palestine.tvlauncher.data.TabItem
@@ -697,6 +698,62 @@ fun CardTransparencySection(
             }
             SettingOptionPill("دائري يتمدد عند التركيز", config.topBarButtonShape == 1) {
                 scope.launch { prefs.updateConfig { it[LauncherPreferences.TOP_BAR_BUTTON_SHAPE] = 1 } }
+            }
+        }
+    }
+    TopBarOrderEditor(config = config, prefs = prefs, scope = scope)
+}
+
+// محرّر ترتيب أزرار القائمة العلوية (تحريك للأمام/للخلف) — يُحفظ في الإعدادات
+@Composable
+fun TopBarOrderEditor(
+    config: LauncherConfig,
+    prefs: LauncherPreferences,
+    scope: kotlinx.coroutines.CoroutineScope
+) {
+    val labels = mapOf(
+        "wifi" to "الشبكة",
+        "book" to "المصحف الشريف",
+        "quran" to "إذاعة القرآن",
+        "screensaver" to "شاشة التوقف",
+        "deviceSettings" to "إعدادات الجهاز",
+        "hadith" to "الحديث الشريف"
+    )
+    SettingsCategoryBox("ترتيب أزرار القائمة العلوية") {
+        var currentOrder by remember { mutableStateOf(config.topBarOrder.ifEmpty { topBarToolKeys }) }
+        LaunchedEffect(config.topBarOrder) {
+            currentOrder = config.topBarOrder.ifEmpty { topBarToolKeys }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            currentOrder.forEachIndexed { i, key ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("${i + 1}. ${labels[key] ?: key}", color = Color.White, fontSize = 14.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (i > 0) {
+                            SettingOptionPill("▲", false) {
+                                val n = currentOrder.toMutableList()
+                                val t = n.removeAt(i)
+                                n.add(i - 1, t)
+                                currentOrder = n
+                            }
+                        }
+                        if (i < currentOrder.size - 1) {
+                            SettingOptionPill("▼", false) {
+                                val n = currentOrder.toMutableList()
+                                val t = n.removeAt(i)
+                                n.add(i + 1, t)
+                                currentOrder = n
+                            }
+                        }
+                    }
+                }
+            }
+            SettingOptionPill("حفظ الترتيب", false) {
+                scope.launch { prefs.updateConfig { it[LauncherPreferences.TOP_BAR_ORDER] = currentOrder.joinToString("::") } }
             }
         }
     }

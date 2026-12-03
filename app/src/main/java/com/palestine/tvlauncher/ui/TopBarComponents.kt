@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.palestine.tvlauncher.data.LauncherConfig
+import com.palestine.tvlauncher.data.topBarToolKeys
 import com.palestine.tvlauncher.network.GitHubUpdateInfo
 import androidx.compose.ui.platform.LocalContext
 
@@ -258,94 +259,99 @@ fun ToolsDropdownMenu(
     onDismiss: () -> Unit
 ) {
     val btnScale = config.topBarButtonScale.coerceIn(0.70f, 1.00f)
+    val order = config.topBarOrder.ifEmpty { topBarToolKeys }
     Row(
         modifier = Modifier.horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (config.showTopWifi) {
-            ToolsMenuButton(
-                icon = if (isWifiConnected) Icons.Default.Wifi else Icons.Default.WifiOff,
-                label = if (isWifiConnected) "متصل" else "غير متصل",
-                activeColor = Color(0xFF34D399),
-                isFocusedOverride = false,
-                onClick = { onOpenWifi(); onDismiss() },
-                headerOpacity = headerOpacity,
-                headerFontScale = headerFontScale,
-                focusRequester = wifiFocusRequester,
-                sizeScale = btnScale,
-                shape = config.topBarButtonShape
-            )
-        }
-        if (config.showTopQuranBook) {
-            ToolsMenuButton(
-                icon = Icons.Default.MenuBook,
-                label = "المصحف الشريف",
-                activeColor = Color(0xFF8B5CF6),
-                isFocusedOverride = false,
-                onClick = { onOpenQuranBook(); onDismiss() },
-                headerOpacity = headerOpacity,
-                headerFontScale = headerFontScale,
-                focusRequester = bookFocusRequester,
-                sizeScale = btnScale,
-                shape = config.topBarButtonShape
-            )
-        }
-        if (config.showTopQuranRadio) {
-            ToolsMenuButton(
-                icon = if (isQuranPlaying) Icons.Default.GraphicEq else Icons.Default.Radio,
-                label = when { isQuranBuffering -> "جاري الاتصال..."; isQuranPlaying -> "إذاعة القرآن"; else -> "إذاعة القرآن" },
-                activeColor = Color(0xFF38BDF8),
-                isFocusedOverride = false,
-                onClick = { onToggleQuran() },
-                headerOpacity = headerOpacity,
-                headerFontScale = headerFontScale,
-                focusRequester = quranFocusRequester,
-                sizeScale = btnScale,
-                shape = config.topBarButtonShape
-            )
-        }
-        if (config.showTopScreensaver) {
-            ToolsMenuButton(
-                icon = Icons.Default.Bedtime,
-                label = "شاشة التوقف",
-                activeColor = Color(0xFFF59E0B),
-                isFocusedOverride = false,
-                onClick = { onOpenScreensaver(); onDismiss() },
-                headerOpacity = headerOpacity,
-                headerFontScale = headerFontScale,
-                focusRequester = screensaverFocusRequester,
-                sizeScale = btnScale,
-                shape = config.topBarButtonShape
-            )
-        }
-        if (config.showTopDeviceSettings) {
-            ToolsMenuButton(
-                icon = Icons.Default.Settings,
-                label = "إعدادات الجهاز",
-                activeColor = Color(0xFF94A3B8),
-                isFocusedOverride = false,
-                onClick = { onOpenDeviceSettings(); onDismiss() },
-                headerOpacity = headerOpacity,
-                headerFontScale = headerFontScale,
-                focusRequester = deviceSettingsFocusRequester,
-                sizeScale = btnScale,
-                shape = config.topBarButtonShape
-            )
-        }
-        if (config.showTopHadith) {
-            ToolsMenuButton(
-                icon = Icons.Default.MenuBook,
-                label = "الحديث الشريف",
-                activeColor = Color(0xFF34D399),
-                isFocusedOverride = false,
-                onClick = { onOpenHadith(); onDismiss() },
-                headerOpacity = headerOpacity,
-                headerFontScale = headerFontScale,
-                focusRequester = hadithFocusRequester,
-                sizeScale = btnScale,
-                shape = config.topBarButtonShape
-            )
+        order.forEach { key ->
+            when (key) {
+                "wifi" -> if (config.showTopWifi) {
+                    ToolsMenuButton(
+                        icon = if (isWifiConnected) Icons.Default.Wifi else Icons.Default.WifiOff,
+                        label = if (isWifiConnected) "متصل" else "غير متصل",
+                        activeColor = Color(0xFF34D399),
+                        isFocusedOverride = false,
+                        onClick = { onOpenWifi(); onDismiss() },
+                        headerOpacity = headerOpacity,
+                        headerFontScale = headerFontScale,
+                        focusRequester = wifiFocusRequester,
+                        sizeScale = btnScale,
+                        shape = config.topBarButtonShape
+                    )
+                }
+                "book" -> if (config.showTopQuranBook) {
+                    ToolsMenuButton(
+                        icon = Icons.Default.MenuBook,
+                        label = "المصحف الشريف",
+                        activeColor = Color(0xFF8B5CF6),
+                        isFocusedOverride = false,
+                        onClick = { onOpenQuranBook(); onDismiss() },
+                        headerOpacity = headerOpacity,
+                        headerFontScale = headerFontScale,
+                        focusRequester = bookFocusRequester,
+                        sizeScale = btnScale,
+                        shape = config.topBarButtonShape
+                    )
+                }
+                "quran" -> if (config.showTopQuranRadio) {
+                    ToolsMenuButton(
+                        icon = if (isQuranPlaying) Icons.Default.GraphicEq else Icons.Default.Radio,
+                        label = when { isQuranBuffering -> "جاري الاتصال..."; isQuranPlaying -> "إذاعة القرآن"; else -> "إذاعة القرآن" },
+                        activeColor = Color(0xFF38BDF8),
+                        isFocusedOverride = false,
+                        onClick = { onToggleQuran() },
+                        headerOpacity = headerOpacity,
+                        headerFontScale = headerFontScale,
+                        focusRequester = quranFocusRequester,
+                        sizeScale = btnScale,
+                        shape = config.topBarButtonShape
+                    )
+                }
+                "screensaver" -> if (config.showTopScreensaver) {
+                    ToolsMenuButton(
+                        icon = Icons.Default.Bedtime,
+                        label = "شاشة التوقف",
+                        activeColor = Color(0xFFF59E0B),
+                        isFocusedOverride = false,
+                        onClick = { onOpenScreensaver(); onDismiss() },
+                        headerOpacity = headerOpacity,
+                        headerFontScale = headerFontScale,
+                        focusRequester = screensaverFocusRequester,
+                        sizeScale = btnScale,
+                        shape = config.topBarButtonShape
+                    )
+                }
+                "deviceSettings" -> if (config.showTopDeviceSettings) {
+                    ToolsMenuButton(
+                        icon = Icons.Default.Settings,
+                        label = "إعدادات الجهاز",
+                        activeColor = Color(0xFF94A3B8),
+                        isFocusedOverride = false,
+                        onClick = { onOpenDeviceSettings(); onDismiss() },
+                        headerOpacity = headerOpacity,
+                        headerFontScale = headerFontScale,
+                        focusRequester = deviceSettingsFocusRequester,
+                        sizeScale = btnScale,
+                        shape = config.topBarButtonShape
+                    )
+                }
+                "hadith" -> if (config.showTopHadith) {
+                    ToolsMenuButton(
+                        icon = Icons.Default.MenuBook,
+                        label = "الحديث الشريف",
+                        activeColor = Color(0xFF34D399),
+                        isFocusedOverride = false,
+                        onClick = { onOpenHadith(); onDismiss() },
+                        headerOpacity = headerOpacity,
+                        headerFontScale = headerFontScale,
+                        focusRequester = hadithFocusRequester,
+                        sizeScale = btnScale,
+                        shape = config.topBarButtonShape
+                    )
+                }
+            }
         }
     }
 }

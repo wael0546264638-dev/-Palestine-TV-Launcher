@@ -163,9 +163,9 @@ fun ForexTickerBar(
                     val selected: (String) -> Boolean = { key ->
                         config.forexPairs.isEmpty() || config.forexPairs.contains(key)
                     }
-                    // أزواج الشيكل أولاً (الدولار، الدينار الأردني، اليورو، الريال، الجنيه...) ثم المعادن والمؤشرات
+                    // أزواج الشيكل المختارة أولاً حصرياً (بالترتيب نفسه في الإعدادات) ثم المعادن والمؤشرات
                     val forexOrder = listOf(
-                        "USD/ILS", "JOD/ILS", "EUR/ILS", "SAR/ILS", "EGP/ILS", "GBP/ILS", "AED/ILS", "KWD/ILS", "TRY/ILS",
+                        "USD/ILS", "JOD/ILS", "EUR/ILS", "GBP/ILS", "SAR/ILS", "AED/ILS", "EGP/ILS", "KWD/ILS", "TRY/ILS",
                         "GOLD", "SILVER", "BRENT",
                         "TASI", "SPX", "NASDAQ", "DJI"
                     )
@@ -233,13 +233,15 @@ fun ForexTickerBar(
         buildAnnotatedString { repeat(24) { append(segmentText) } }
     }
 
-    // خلفية داكنة عميقة متكيفة: 22% من سطوع اللون السائد + إعتام 86% (بلا أزرق/رمادي باهت)
+    // خلفية داكنة عميقة: الأساس 0xEB070B12 ممزوجاً بـ 15% فقط من لون الخلفية السائد (بلا أي أزرق ثابت)
     val adaptiveBg = remember(dominantColor) {
+        val base = Color(0xEB070B12)
+        val d = 0.15f
         Color(
-            (dominantColor.red * 0.22f).coerceIn(0f, 1f),
-            (dominantColor.green * 0.22f).coerceIn(0f, 1f),
-            (dominantColor.blue * 0.22f).coerceIn(0f, 1f),
-            0.86f
+            (base.red * (1f - d) + dominantColor.red * d).coerceIn(0f, 1f),
+            (base.green * (1f - d) + dominantColor.green * d).coerceIn(0f, 1f),
+            (base.blue * (1f - d) + dominantColor.blue * d).coerceIn(0f, 1f),
+            base.alpha
         )
     }
     // حد علوي رفيع متكيّف: اللون السائد مضيّف نحو الأبيض 50% بشفافية 18%

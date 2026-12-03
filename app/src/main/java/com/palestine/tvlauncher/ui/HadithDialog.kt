@@ -2,8 +2,10 @@ package com.palestine.tvlauncher.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -87,15 +89,15 @@ private fun SvButton(
             .clickable { onClick() },
         shape = RoundedCornerShape(10.dp),
         color = when {
-            focused -> svGold.copy(alpha = 0.18f)
-            active -> svAccent.copy(alpha = 0.20f)
+            focused -> svAccent.copy(alpha = 0.14f)
+            active -> svAccent.copy(alpha = 0.10f)
             else -> svPanel
         },
-        border = BorderStroke(if (focused) 3.dp else 1.dp, if (focused) svGold else svBorder)
+        border = BorderStroke(if (focused) 1.5.dp else 1.dp, if (focused) svAccent else svBorder)
     ) {
         Text(
             label,
-            color = if (focused) svGold else svText,
+            color = if (focused) svAccent else svText,
             fontSize = 15.sp,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
@@ -288,7 +290,13 @@ fun HadithDialog(config: LauncherConfig, onDismiss: () -> Unit) {
                     ) {
                         // ===== العمود الأيمن: العنوان + التصفية + العداد + قائمة الأحاديث =====
                         Column(
-                            modifier = Modifier.weight(1f).fillMaxHeight().background(svPanel).padding(12.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(svPanel)
+                                .then(if (listFocused) Modifier.border(1.5.dp, svAccent.copy(alpha = 0.55f), RoundedCornerShape(12.dp)) else Modifier)
+                                .padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Text("الأحاديث", color = svAccent, fontSize = 24.sp, fontWeight = FontWeight.Bold)
@@ -328,7 +336,13 @@ fun HadithDialog(config: LauncherConfig, onDismiss: () -> Unit) {
                         Spacer(Modifier.width(2.dp))
                         // ===== اللوحة اليسرى الكبيرة: الرأس + الحديث الكامل + الشرح + الفوائد =====
                         Column(
-                            modifier = Modifier.weight(2f).fillMaxHeight().background(svPanel).padding(14.dp),
+                            modifier = Modifier
+                                .weight(2f)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(svPanel)
+                                .then(if (!listFocused) Modifier.border(1.5.dp, svAccent.copy(alpha = 0.55f), RoundedCornerShape(12.dp)) else Modifier)
+                                .padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Row(
@@ -468,13 +482,13 @@ private fun HadithListRow(entry: HadithEx, selected: Boolean, favorite: Boolean,
             .padding(vertical = 2.dp)
             .clickable { onClick() },
         shape = RoundedCornerShape(8.dp),
-        color = if (selected) svGold.copy(alpha = 0.16f) else Color.Transparent,
-        border = BorderStroke(if (selected) 3.dp else 1.dp, if (selected) svGold else svBorder)
+        color = if (selected) svAccent.copy(alpha = 0.14f) else Color.Transparent,
+        border = BorderStroke(if (selected) 1.5.dp else 1.dp, if (selected) svAccent else svBorder)
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(8.dp)) {
             Text(
                 entry.brief.ifBlank { entry.fullText.take(80) },
-                color = if (selected) svGold else svText,
+                color = if (selected) svAccent else svText,
                 fontSize = 14.sp,
                 maxLines = 2,
                 textAlign = TextAlign.Right
