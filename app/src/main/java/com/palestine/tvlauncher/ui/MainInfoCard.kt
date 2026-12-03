@@ -148,7 +148,7 @@ fun InteractiveTabsCard(
     val accent = remember(dominantColor) { dominantColor.copy(alpha = 0.85f) }
     val glassAlpha = config.cardBgOpacity.coerceIn(0.08f, 0.92f)
     // التصميم الزجاجي متكيّف مع لون الخلفية السائد (مزج خفيف بين الأزرق الداكن واللون المهيمن)
-    val glassBase = remember(dominantColor) { Color(0xFF0B1220).lerp(dominantColor, 0.10f) }
+    val glassBase = Color(0xD90B1220)
 
     val scope = rememberCoroutineScope()
     var todaysHadith by remember(config.cityTimeZone) { mutableStateOf<HadithItem?>(null) }
@@ -264,7 +264,7 @@ fun InteractiveTabsCard(
                 spotShadowColor = cardSpotShadowColor
             },
         shape = RoundedCornerShape(20.dp),
-        color = glassBase.copy(alpha = glassAlpha),
+        color = glassBase,
         border = BorderStroke(
             width = cardBorderWidth,
             color = cardBorderColor
