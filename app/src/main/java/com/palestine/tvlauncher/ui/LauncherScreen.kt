@@ -57,6 +57,7 @@ import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import coil.compose.LocalImageLoader
 import coil.request.ImageRequest
+import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
 import com.palestine.tvlauncher.R
 import com.palestine.tvlauncher.data.TvAppInfo
@@ -237,7 +238,11 @@ fun LauncherScreen() {
     val config by prefs.configFlow.collectAsState(initial = LauncherConfig())
     var installedApps by remember { mutableStateOf<List<TvAppInfo>>(emptyList()) }
     val effectiveOrder = if (config.appOrder.isNotEmpty()) config.appOrder else installedApps.map { it.packageName }
-    val orderedApps = installedApps.sortedBy { effectiveOrder.indexOf(it.packageName) }
+    // خريطة سريعة بدل البحث المتكرر بـ indexOf داخل الترتيب
+    val orderIndex = remember(effectiveOrder) { effectiveOrder.withIndex().associate { (i, pkg) -> pkg to i } }
+    val orderedApps = remember(installedApps, orderIndex) {
+        installedApps.sortedBy { orderIndex[it.packageName] ?: Int.MAX_VALUE }
+    }
     var liveFeed by remember { mutableStateOf(LiveFeedState()) }
     var prayerInfo by remember { mutableStateOf(PalestineData.PrayerDisplay()) }
     var updateInfo by remember { mutableStateOf<GitHubUpdateInfo?>(null) }
@@ -612,14 +617,7 @@ val mediaPlayer = remember { MediaPlayer() }
         }
     }
 
-    // تحديث العدّ التنازلي للصلاة (remainingText) كل دقيقة باستخدام المنطقة الزمنية المختارة
-    LaunchedEffect(prayerInfo.fajr, prayerInfo.dhuhr, prayerInfo.asr, prayerInfo.maghrib, prayerInfo.isha, config.cityTimeZone) {
-        while (true) {
-            prayerInfo = PalestineData.computeNextPrayer(prayerInfo, config.cityTimeZone)
-            val delayMillis = (60_000L - (System.currentTimeMillis() % 60_000L)).coerceAtLeast(1_000L)
-            delay(delayMillis)
-        }
-    }
+    // العدّ التنازلي للصلاة (remainingText) معزول داخل بطاقة المعلومات حتى لا يُعاد رسم الشاشة كل دقيقة
 
     // تهيئة مدير الأذان وتحديث مواقيت الصلاة
     LaunchedEffect(Unit) {
@@ -740,31 +738,28 @@ val mediaPlayer = remember { MediaPlayer() }
                 val w = bmp.width
                 val h = bmp.height
                 if (w > 0 && h > 0) {
-                    var rSum = 0L
-                    var gSum = 0L
-                    var bSum = 0L
-                    var count = 0L
-                    val stepX = maxOf(1, w / 32)
-                    val stepY = maxOf(1, h / 32)
-                    var py = 0
-                    while (py < h) {
-                        var px = 0
-                        while (px < w) {
-                            val p = bmp.getPixel(px, py)
-                            rSum += (p shr 16) and 0xFF
-                            gSum += (p shr 8) and 0xFF
-                            bSum += p and 0xFF
-                            count++
-                            px += stepX
+                    // تصغير الصورة إلى 32x32 ثم استخراج اللون على خيط IO لتجنّب تجميد التنقل
+                    val dominant = withContext(Dispatchers.IO) {
+                        val scaled = Bitmap.createScaledBitmap(bmp, 32, 32, true)
+                        var rSum = 0L
+                        var gSum = 0L
+                        var bSum = 0L
+                        var py = 0
+                        while (py < 32) {
+                            var px = 0
+                            while (px < 32) {
+                                val p = scaled.getPixel(px, py)
+                                rSum += (p shr 16) and 0xFF
+                                gSum += (p shr 8) and 0xFF
+                                bSum += p and 0xFF
+                                px++
+                            }
+                            py++
                         }
-                        py += stepY
+                        scaled.recycle()
+                        Color((rSum / 1024L).toInt(), (gSum / 1024L).toInt(), (bSum / 1024L).toInt())
                     }
-                    if (count > 0L) {
-                        val r = (rSum / count).toInt()
-                        val g = (gSum / count).toInt()
-                        val b = (bSum / count).toInt()
-                        wallpaperDominant = Color(r, g, b)
-                    }
+                    wallpaperDominant = dominant
                 }
             }
         } catch (_: Exception) {
@@ -826,17 +821,15 @@ val mediaPlayer = remember { MediaPlayer() }
                     .addHeader("User-Agent", com.palestine.tvlauncher.WALLPAPER_USER_AGENT)
                     .build()
             }
-            androidx.compose.animation.Crossfade(targetState = imageRequest, label = "wallpaperCrossfade") { req ->
-                AsyncImage(
-                    model = req,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    error = bundledWallpaperFallback,
-                    fallback = bundledWallpaperFallback,
-                    onError = { wallpaperLoadFailed = true },
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
+            AsyncImage(
+                model = imageRequest,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                error = bundledWallpaperFallback,
+                fallback = bundledWallpaperFallback,
+                onError = { wallpaperLoadFailed = true },
+                modifier = Modifier.fillMaxSize()
+            )
             Box(
                 modifier = Modifier
                     .fillMaxSize()

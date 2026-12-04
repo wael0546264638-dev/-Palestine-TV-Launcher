@@ -364,17 +364,26 @@ fun InteractiveTabsCard(
                 val currentTab = effectiveTabs.getOrElse(selectedTab) { null }
                 when (currentTab?.key) {
                      "prayer" -> Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(prayerInfo.remainingText, color = accent, fontWeight = FontWeight.Bold, fontSize = 15.sp, fontFamily = AppFontCache.thmanyah)
+                            // العدّ التنازلي معزول هنا حتى لا يُعاد رسم الشاشة الرئيسية كل دقيقة
+                            var prayerTick by remember(prayerInfo, config.cityTimeZone) { mutableStateOf(prayerInfo) }
+                            LaunchedEffect(prayerInfo, config.cityTimeZone) {
+                                while (true) {
+                                    prayerTick = PalestineData.computeNextPrayer(prayerTick, config.cityTimeZone)
+                                    val delayMillis = (60_000L - (System.currentTimeMillis() % 60_000L)).coerceAtLeast(1_000L)
+                                    delay(delayMillis)
+                                }
+                            }
+                            Text(prayerTick.remainingText, color = accent, fontWeight = FontWeight.Bold, fontSize = 15.sp, fontFamily = AppFontCache.thmanyah)
                           val rows = listOf(
-                              "الفجر" to prayerInfo.fajr,
-                              "الشروق" to prayerInfo.sunrise,
-                              "الظهر" to prayerInfo.dhuhr,
-                              "العصر" to prayerInfo.asr,
-                              "المغرب" to prayerInfo.maghrib,
-                              "العشاء" to prayerInfo.isha
+                              "الفجر" to prayerTick.fajr,
+                              "الشروق" to prayerTick.sunrise,
+                              "الظهر" to prayerTick.dhuhr,
+                              "العصر" to prayerTick.asr,
+                              "المغرب" to prayerTick.maghrib,
+                              "العشاء" to prayerTick.isha
                           )
                           rows.forEach { (name, time) ->
-                               val isNext = prayerInfo.nextPrayerName == name
+                               val isNext = prayerTick.nextPrayerName == name
                                Row(
                                    modifier = Modifier
                                        .fillMaxWidth()
@@ -658,28 +667,33 @@ fun InteractiveTabsCard(
                           }
                        }
                        "device" -> {
-                           var avail = 0L
-                          var total = 0L
-                          var gb = 0L
-                          try {
-                              val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-                              val mi = ActivityManager.MemoryInfo()
-                              am.getMemoryInfo(mi)
-                              avail = mi.availMem / (1024 * 1024)
-                              total = mi.totalMem / (1024 * 1024)
-                          } catch (e: Exception) {
-                          }
-                          try {
-                              val stat = StatFs(Environment.getDataDirectory().path)
-                              gb = (stat.availableBlocksLong * stat.blockSizeLong) / (1024 * 1024 * 1024)
-                          } catch (e: Exception) {
-                          }
-                          Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                              Text("حالة جهاز TV Box:", color = accent)
-                              Text(PalestineData.toArabicDigits("الذاكرة المتاحة: $avail MB / $total MB"), color = Color.White)
-                              Text(PalestineData.toArabicDigits("المساحة المتبقية: $gb GB"), color = Color.White)
-                          }
-                       }
+                           // فحص الذاكرة والتخزين على خيط IO حتى لا يجمّد التنقل
+                           var avail by remember { mutableStateOf(0L) }
+                           var total by remember { mutableStateOf(0L) }
+                           var gb by remember { mutableStateOf(0L) }
+                           LaunchedEffect(Unit) {
+                               withContext(Dispatchers.IO) {
+                                   try {
+                                       val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+                                       val mi = ActivityManager.MemoryInfo()
+                                       am.getMemoryInfo(mi)
+                                       avail = mi.availMem / (1024 * 1024)
+                                       total = mi.totalMem / (1024 * 1024)
+                                   } catch (_: Exception) {
+                                   }
+                                   try {
+                                       val stat = StatFs(Environment.getDataDirectory().path)
+                                       gb = (stat.availableBlocksLong * stat.blockSizeLong) / (1024 * 1024 * 1024)
+                                   } catch (_: Exception) {
+                                   }
+                               }
+                           }
+                           Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                               Text("حالة جهاز TV Box:", color = accent)
+                               Text(PalestineData.toArabicDigits("الذاكرة المتاحة: $avail MB / $total MB"), color = Color.White)
+                               Text(PalestineData.toArabicDigits("المساحة المتبقية: $gb GB"), color = Color.White)
+                           }
+                        }
                        "tasks" -> {
                            var taskInput by remember { mutableStateOf("") }
                            var taskEditing by remember { mutableStateOf(false) }
@@ -791,7 +805,17 @@ fun InteractiveTabsCard(
                        }
                        "all" -> LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             item { Text("نظرة شاملة", color = accent, fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = AppFontCache.thmanyah) }
-                           item { SummaryTile("الصلاة القادمة", prayerInfo.remainingText, Color(0xFFFBBF24)) }
+                            item {
+                                var allTick by remember(prayerInfo, config.cityTimeZone) { mutableStateOf(prayerInfo) }
+                                LaunchedEffect(prayerInfo, config.cityTimeZone) {
+                                    while (true) {
+                                        allTick = PalestineData.computeNextPrayer(allTick, config.cityTimeZone)
+                                        val delayMillis = (60_000L - (System.currentTimeMillis() % 60_000L)).coerceAtLeast(1_000L)
+                                        delay(delayMillis)
+                                    }
+                                }
+                                SummaryTile("الصلاة القادمة", allTick.remainingText, Color(0xFFFBBF24))
+                            }
                            item {
                                val w = weatherDetail
                                SummaryTile(
