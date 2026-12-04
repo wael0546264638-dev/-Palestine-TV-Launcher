@@ -1,11 +1,12 @@
 package com.palestine.tvlauncher.ui
 
+import android.content.Context
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
-import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -35,9 +37,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -46,6 +49,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
@@ -53,8 +57,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import android.content.Context
-import androidx.activity.compose.BackHandler
 import com.palestine.tvlauncher.data.LauncherConfig
 import com.palestine.tvlauncher.data.PalestineData
 import kotlinx.coroutines.Dispatchers
@@ -62,48 +64,20 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 // ===================== لوحة ألوان SaudiTV (مستخرجة من :root في saudi-tv.html) =====================
-private val svBg = Color(0xF50B101B)          // خلفية هادئة تغطي كامل الشاشة
-private val svText = Color(0xFFE6ECF7)        // --pt  النص الأساسي
-private val svMuted = Color(0xFF98A3B8)       // --ps  النص الثانوي
-private val svAccent = Color(0xFF9DB8F2)      // --pa  العناوين والمصدر
-private val svBorder = Color(0xFF2E374A)      // --pd  الفواصل والحدود
-private val svPanel = Color(0xA8161C2A)       // rgba(22,28,42,.66) خلفية البطاقات
-private val svPanelSolid = Color(0xFF161C2A)  // --pn
-private val svGold = Color(0xFFFACC15)        // إطار التركيز الذهبي الساطع
-
-// ===================== مكوّن الزر المخصّص (إصلاح التركيز بالريموت) =====================
-// onFocusChanged + focusable() قبل clickable ليظهر إطار ذهبي ساطع (3.dp) فور المرور بالأسهم.
-@Composable
-private fun SvButton(
-    label: String,
-    active: Boolean = false,
-    modifier: Modifier = Modifier,
-    onFocus: (Boolean) -> Unit = {},
-    onClick: () -> Unit
-) {
-    var focused by remember { mutableStateOf(false) }
-    Surface(
-        modifier = modifier
-            .focusable()
-            .onFocusChanged { focused = it.isFocused; onFocus(it.isFocused) }
-            .clickable { onClick() },
-        shape = RoundedCornerShape(10.dp),
-        color = when {
-            focused -> svAccent.copy(alpha = 0.14f)
-            active -> svAccent.copy(alpha = 0.10f)
-            else -> svPanel
-        },
-        border = BorderStroke(if (focused) 1.5.dp else 1.dp, if (focused) svAccent else svBorder)
-    ) {
-        Text(
-            label,
-            color = if (focused) svAccent else svText,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
-        )
-    }
-}
+// تدرج ليلي عميق + تمييز سماوي + كبسولة تحديد فاتحة. لا يوجد أي لون أصفر.
+private val hNightTop = Color(0xFF161C2A)
+private val hNightMid = Color(0xFF0F141D)
+private val hNightBot = Color(0xFF0A0E14)
+private val hBgBrush = Brush.verticalGradient(listOf(hNightTop, hNightMid, hNightBot))
+private val hText = Color(0xFFE6ECF7)        // --pt  النص الأساسي
+private val hMuted = Color(0xFF98A3B8)       // --ps  النص الثانوي
+private val hAccent = Color(0xFF9DB8F2)      // --pa  التمييز السماوي
+private val hBorder = Color(0xFF2E374A)      // --pd  الفواصل والحدود
+private val hPanel = Color(0x99161C2A)       // لوحة زجاجية
+private val hPanelSolid = Color(0xFF161C2A)  // --pn
+private val hCapsule = Color(0xFFDCE5F5)     // --pl  كبسولة التحديد الفاتحة
+private val hCapsuleText = Color(0xFF0F141D) // نص داكن فوق الكبسولة
+private val hGood = Color(0xFF57D294)        // أخضر الإكمال
 
 // ===================== موسوعة الأحاديث النبوية =====================
 private data class HadithEx(
@@ -185,12 +159,28 @@ private fun saveHadithFavorites(context: Context, ids: Set<Int>) {
         .putStringSet("ids", ids.map { it.toString() }.toSet()).apply()
 }
 
+private val hadithTopics = listOf(
+    "الكل", "القرآن الكريم وعلومه", "الحديث وعلومه", "العقيدة", "الفقه وأصوله",
+    "الفضائل والآداب", "الدعوة والحسبة", "السيرة والتاريخ"
+)
+
+private fun topicLabel(t: Int): String = hadithTopics.getOrElse(t) { "الكل" }
+
+private fun sourceLabel(s: Int): String = when (s) {
+    1 -> "البخاري"
+    2 -> "مسلم"
+    3 -> "متفق عليه"
+    else -> "الكل"
+}
+
+// ===================== الأحاديث النبوية =====================
 @Composable
 fun HadithDialog(config: LauncherConfig, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    // خط الحديث (Noto Naskh) من الذاكرة المؤقتة
-    val hadithFont = AppFontCache.notoNaskh
+    // خط الحديث (Noto Naskh) وخط العناوين (Thmanyah) من الذاكرة المؤقتة
+    val hadithFont: FontFamily = AppFontCache.notoNaskh
+    val titleFont: FontFamily = AppFontCache.thmanyahBold
 
     var all by remember { mutableStateOf<List<HadithEx>>(emptyList()) }
     var favorites by remember { mutableStateOf<Set<Int>>(emptySet()) }
@@ -205,8 +195,8 @@ fun HadithDialog(config: LauncherConfig, onDismiss: () -> Unit) {
     var query by remember { mutableStateOf("") }
     var showSearch by remember { mutableStateOf(false) }
     var selected by remember { mutableIntStateOf(0) }
-    // منطقة التركيز: false = لوحة القراءة (اليسرى)، true = عمود قائمة الأحاديث (الأيمن)
-    var listFocused by remember { mutableStateOf(false) }
+    // منطقة التركيز: true = عمود قائمة الأحاديث الأيمن، false = لوحة القراءة اليسرى
+    var listFocused by remember { mutableStateOf(true) }
 
     val listState = rememberLazyListState()
     val detailState = rememberLazyListState()
@@ -250,75 +240,85 @@ fun HadithDialog(config: LauncherConfig, onDismiss: () -> Unit) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(svBg)
+                    .background(hBgBrush)
                     .focusRequester(rootFocus)
                     .focusable()
                     .onPreviewKeyEvent { event ->
                         if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                         when (event.key) {
-                            // يمين: الانتقال مباشرةً إلى عمود قائمة الأحاديث الأيمن
-                            Key.DirectionRight -> {
-                                listFocused = true
-                                scope.launch { listState.scrollToItem(selected) }
-                                true
-                            }
-                            // يسار: العودة إلى لوحة القراءة اليسرى للتمرير في الشرح
+                            // من عمود القائمة الأيمن: يسار أو OK ينقل التركيز للوحة القراءة اليسرى
                             Key.DirectionLeft -> {
-                                listFocused = false
+                                if (listFocused) {
+                                    listFocused = false
+                                    scope.launch { detailState.scrollToItem(0) }
+                                }
                                 true
                             }
-                            Key.DirectionDown -> {
-                                if (listFocused) move(1) else scope.launch { detailState.scroll { scrollBy(140f) } }
+                            // يمين: العودة من لوحة القراءة إلى عمود القائمة
+                            Key.DirectionRight -> {
+                                if (!listFocused) {
+                                    listFocused = true
+                                    scope.launch { listState.scrollToItem(selected) }
+                                }
                                 true
                             }
                             Key.DirectionUp -> {
-                                if (listFocused) move(-1) else scope.launch { detailState.scroll { scrollBy(-140f) } }
+                                if (listFocused) move(-1) else scope.launch { detailState.scroll { scrollBy(-160f) } }
+                                true
+                            }
+                            Key.DirectionDown -> {
+                                if (listFocused) move(1) else scope.launch { detailState.scroll { scrollBy(160f) } }
                                 true
                             }
                             Key.Enter, Key.DirectionCenter -> {
-                                if (listFocused) { toggleFavorite(); true } else false
+                                if (listFocused) {
+                                    listFocused = false
+                                    scope.launch { detailState.scrollToItem(0) }
+                                }
+                                true
                             }
                             Key.Back -> { onDismiss(); true }
                             else -> false
                         }
                     }
             ) {
-                Column(modifier = Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 18.dp)) {
+                Column(modifier = Modifier.fillMaxSize().padding(horizontal = 30.dp, vertical = 20.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth().weight(1f),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         // ===== العمود الأيمن: العنوان + التصفية + العداد + قائمة الأحاديث =====
                         Column(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(svPanel)
-                                .then(if (listFocused) Modifier.border(1.5.dp, svAccent.copy(alpha = 0.55f), RoundedCornerShape(12.dp)) else Modifier)
-                                .padding(12.dp),
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(hPanel)
+                                .then(if (listFocused) Modifier.border(1.5.dp, hAccent, RoundedCornerShape(16.dp)) else Modifier)
+                                .padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text("الأحاديث", color = svAccent, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                            Text("الأحاديث النبوية", color = hAccent, fontFamily = titleFont, fontSize = 24.sp, fontWeight = FontWeight.Bold)
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                SvButton("الموضوع: ${topicLabel(topic)}", topic != 0) {
+                                HButton("الموضوع: ${topicLabel(topic)}", topic != 0) {
                                     topic = (topic + 1) % hadithTopics.size
                                     selected = 0
                                 }
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                SvButton("المصدر: ${sourceLabel(source)}", source != 0) {
+                                HButton("المصدر: ${sourceLabel(source)}", source != 0) {
                                     source = (source + 1) % 4
                                     selected = 0
                                 }
-                                SvButton("المفضلة", onlyFav) { onlyFav = !onlyFav; selected = 0 }
+                                HButton("المفضلة", onlyFav) { onlyFav = !onlyFav; selected = 0 }
                             }
                             Text(
                                 PalestineData.toArabicDigits("${filtered.size} حديثاً"),
-                                color = svMuted,
+                                color = hMuted,
+                                fontFamily = titleFont,
                                 fontSize = 14.sp
                             )
-                            HorizontalDivider(color = svBorder)
+                            HorizontalDivider(color = hBorder)
                             LazyColumn(
                                 state = listState,
                                 modifier = Modifier.weight(1f).fillMaxWidth()
@@ -328,21 +328,22 @@ fun HadithDialog(config: LauncherConfig, onDismiss: () -> Unit) {
                                         entry = e,
                                         selected = index == selected,
                                         favorite = favorites.contains(e.id),
+                                        titleFont = titleFont,
                                         onClick = { selected = index }
                                     )
                                 }
                             }
                         }
                         Spacer(Modifier.width(2.dp))
-                        // ===== اللوحة اليسرى الكبيرة: الرأس + الحديث الكامل + الشرح + الفوائد =====
+                        // ===== اللوحة اليسرى: الرأس + الحديث المفتوح + الشرح + الفوائد =====
                         Column(
                             modifier = Modifier
                                 .weight(2f)
                                 .fillMaxHeight()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(svPanel)
-                                .then(if (!listFocused) Modifier.border(1.5.dp, svAccent.copy(alpha = 0.55f), RoundedCornerShape(12.dp)) else Modifier)
-                                .padding(14.dp),
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(hPanel)
+                                .then(if (!listFocused) Modifier.border(1.5.dp, hAccent, RoundedCornerShape(16.dp)) else Modifier)
+                                .padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Row(
@@ -350,32 +351,44 @@ fun HadithDialog(config: LauncherConfig, onDismiss: () -> Unit) {
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+                                // شارة الحديث المفتوح
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = hPanelSolid,
+                                    border = BorderStroke(1.dp, hAccent)
+                                ) {
+                                    Text(
+                                        "الحديث المفتوح",
+                                        color = hAccent,
+                                        fontFamily = titleFont,
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                                    )
+                                }
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    SvButton("بحث", showSearch) {
+                                    HButton("بحث", showSearch) {
                                         showSearch = !showSearch
                                         if (!showSearch) query = ""
                                     }
-                                    SvButton("أضف إلى المفضلة", current?.let { favorites.contains(it.id) } ?: false) {
+                                    HButton("أضف إلى المفضلة", current?.let { favorites.contains(it.id) } ?: false) {
                                         toggleFavorite()
                                     }
-                                }
-                                current?.let {
-                                    Text(it.att, color = svAccent, fontSize = 14.sp)
                                 }
                             }
                             if (showSearch) {
                                 OutlinedTextField(
                                     value = query,
                                     onValueChange = { query = it; selected = 0 },
-                                    placeholder = { Text("ابحث في الأحاديث...", color = svMuted) },
+                                    placeholder = { Text("ابحث في الأحاديث...", color = hMuted) },
                                     modifier = Modifier.fillMaxWidth().focusRequester(searchFocus),
                                     singleLine = true
                                 )
                             }
-                            HorizontalDivider(color = svBorder)
+                            HorizontalDivider(color = hBorder)
                             if (current == null) {
                                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                                    Text("لا توجد أحاديث", color = svMuted, fontSize = 15.sp)
+                                    Text("لا توجد أحاديث", color = hMuted, fontFamily = titleFont, fontSize = 16.sp)
                                 }
                             } else {
                                 LazyColumn(
@@ -383,15 +396,26 @@ fun HadithDialog(config: LauncherConfig, onDismiss: () -> Unit) {
                                     modifier = Modifier.weight(1f).fillMaxWidth()
                                 ) {
                                     item {
+                                        Text(
+                                            current.att,
+                                            color = hAccent,
+                                            fontFamily = titleFont,
+                                            fontSize = 15.sp,
+                                            modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                                            textAlign = TextAlign.Right
+                                        )
+                                    }
+                                    // المتن بخط NotoNaskh 24.sp
+                                    item {
                                         Surface(
                                             modifier = Modifier.fillMaxWidth(),
                                             shape = RoundedCornerShape(12.dp),
-                                            color = svPanelSolid,
-                                            border = BorderStroke(1.dp, svBorder)
+                                            color = hPanelSolid,
+                                            border = BorderStroke(1.dp, hBorder)
                                         ) {
                                             Text(
                                                 current.fullText.ifBlank { current.brief },
-                                                color = svText,
+                                                color = hText,
                                                 fontSize = 24.sp,
                                                 lineHeight = 44.sp,
                                                 fontFamily = hadithFont,
@@ -404,21 +428,23 @@ fun HadithDialog(config: LauncherConfig, onDismiss: () -> Unit) {
                                         item {
                                             Text(
                                                 "التخريج: ${current.takhrij}",
-                                                color = svAccent,
-                                                fontSize = 15.sp,
+                                                color = hAccent,
+                                                fontFamily = titleFont,
+                                                fontSize = 14.sp,
                                                 modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
                                                 textAlign = TextAlign.Right
                                             )
                                         }
                                     }
+                                    // الشرح بخط NotoNaskh 17.sp
                                     if (current.explanation.isNotBlank()) {
-                                        item { SectionHeader("الشرح") }
+                                        item { SectionHeader("الشرح", titleFont) }
                                         item {
                                             Text(
                                                 current.explanation,
-                                                color = svText,
-                                                fontSize = 19.sp,
-                                                lineHeight = 34.sp,
+                                                color = hText,
+                                                fontSize = 17.sp,
+                                                lineHeight = 32.sp,
                                                 fontFamily = hadithFont,
                                                 modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
                                                 textAlign = TextAlign.Right
@@ -426,13 +452,14 @@ fun HadithDialog(config: LauncherConfig, onDismiss: () -> Unit) {
                                         }
                                     }
                                     if (current.benefits.isNotBlank()) {
-                                        item { SectionHeader("من فوائد الحديث") }
+                                        item { SectionHeader("من فوائد الحديث", titleFont) }
                                         item {
                                             Text(
                                                 "• ${current.benefits.replace("\n", "\n• ")}",
-                                                color = svText,
-                                                fontSize = 18.sp,
+                                                color = hText,
+                                                fontSize = 17.sp,
                                                 lineHeight = 32.sp,
+                                                fontFamily = hadithFont,
                                                 modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
                                                 textAlign = TextAlign.Right
                                             )
@@ -442,31 +469,57 @@ fun HadithDialog(config: LauncherConfig, onDismiss: () -> Unit) {
                             }
                         }
                     }
+                    Spacer(Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            if (listFocused) "أعلى/أسفل: اختيار الحديث • يسار أو موافق: لوحة القراءة"
+                            else "أعلى/أسفل: التمرير في الشرح • يمين: العودة إلى قائمة الأحاديث",
+                            color = hMuted,
+                            fontFamily = titleFont,
+                            fontSize = 14.sp
+                        )
+                        Text("رجوع: إغلاق", color = hMuted, fontFamily = titleFont, fontSize = 14.sp)
+                    }
                 }
             }
         }
     }
 }
 
-private val hadithTopics = listOf(
-    "الكل", "القرآن الكريم وعلومه", "الحديث وعلومه", "العقيدة", "الفقه وأصوله",
-    "الفضائل والآداب", "الدعوة والحسبة", "السيرة والتاريخ"
-)
-
-private fun topicLabel(t: Int): String = hadithTopics.getOrElse(t) { "الكل" }
-
-private fun sourceLabel(s: Int): String = when (s) {
-    1 -> "البخاري"
-    2 -> "مسلم"
-    3 -> "متفق عليه"
-    else -> "الكل"
+// ===================== زر مخصّص: كبسولة فاتحة عند التفعيل =====================
+@Composable
+private fun HButton(
+    label: String,
+    active: Boolean = false,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = Modifier.clickable { onClick() },
+        shape = RoundedCornerShape(10.dp),
+        color = if (active) hCapsule else hPanel,
+        border = BorderStroke(1.dp, if (active) hAccent else hBorder)
+    ) {
+        Text(
+            label,
+            color = if (active) hCapsuleText else hText,
+            fontFamily = AppFontCache.thmanyah,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+        )
+    }
 }
 
 @Composable
-private fun SectionHeader(text: String) {
+private fun SectionHeader(text: String, titleFont: FontFamily) {
     Text(
         text,
-        color = svAccent,
+        color = hAccent,
+        fontFamily = titleFont,
         fontSize = 20.sp,
         fontWeight = FontWeight.Bold,
         modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 4.dp),
@@ -474,21 +527,29 @@ private fun SectionHeader(text: String) {
     )
 }
 
+// صف الحديث المحدد في القائمة: كبسولة فاتحة للصف المحدد
 @Composable
-private fun HadithListRow(entry: HadithEx, selected: Boolean, favorite: Boolean, onClick: () -> Unit) {
+private fun HadithListRow(
+    entry: HadithEx,
+    selected: Boolean,
+    favorite: Boolean,
+    titleFont: FontFamily,
+    onClick: () -> Unit
+) {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 2.dp)
             .clickable { onClick() },
-        shape = RoundedCornerShape(8.dp),
-        color = if (selected) svAccent.copy(alpha = 0.14f) else Color.Transparent,
-        border = BorderStroke(if (selected) 1.5.dp else 1.dp, if (selected) svAccent else svBorder)
+        shape = RoundedCornerShape(10.dp),
+        color = if (selected) hCapsule else Color.Transparent,
+        border = BorderStroke(if (selected) 1.5.dp else 1.dp, if (selected) hAccent else hBorder)
     ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(8.dp)) {
+        Column(modifier = Modifier.fillMaxWidth().padding(10.dp)) {
             Text(
                 entry.brief.ifBlank { entry.fullText.take(80) },
-                color = if (selected) svAccent else svText,
+                color = if (selected) hCapsuleText else hText,
+                fontFamily = titleFont,
                 fontSize = 14.sp,
                 maxLines = 2,
                 textAlign = TextAlign.Right
@@ -498,8 +559,13 @@ private fun HadithListRow(entry: HadithEx, selected: Boolean, favorite: Boolean,
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(entry.att, color = svMuted, fontSize = 12.sp)
-                if (favorite) Text("★", color = svGold, fontSize = 12.sp)
+                Text(
+                    entry.att,
+                    color = if (selected) hCapsuleText.copy(alpha = 0.75f) else hMuted,
+                    fontFamily = titleFont,
+                    fontSize = 12.sp
+                )
+                if (favorite) Text("★", color = hGood, fontSize = 12.sp)
             }
         }
     }

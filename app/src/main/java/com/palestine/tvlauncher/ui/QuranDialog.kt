@@ -1,19 +1,15 @@
 package com.palestine.tvlauncher.ui
 
 import android.content.Context
-import android.media.AudioAttributes
-import android.media.MediaPlayer
-import android.net.Uri
-import android.os.PowerManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -25,9 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedTextField
@@ -35,7 +29,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -47,46 +40,49 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.palestine.tvlauncher.data.LauncherPreferences
 import com.palestine.tvlauncher.data.PalestineData
-import com.palestine.tvlauncher.network.LiveRepository
-import com.palestine.tvlauncher.network.QuranRadio
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 // ===================== لوحة ألوان SaudiTV (مستخرجة من :root في saudi-tv.html) =====================
-// نسخة مستقلة خاصة بالمصحف حتى لا نلمس ملف الأحاديث/الأذكار.
-private val qBg = Color(0xF50B101B)          // خلفية زجاجية داكنة هادئة تغطي كامل الشاشة
+// تدرج ليلي عميق + تمييز سماوي + كبسولة تحديد فاتحة. لا يوجد أي لون أصفر.
+private val qNightTop = Color(0xFF161C2A)
+private val qNightMid = Color(0xFF0F141D)
+private val qNightBot = Color(0xFF0A0E14)
+private val qBgBrush = Brush.verticalGradient(listOf(qNightTop, qNightMid, qNightBot))
 private val qText = Color(0xFFE6ECF7)        // --pt  النص الأساسي
 private val qMuted = Color(0xFF98A3B8)       // --ps  النص الثانوي
-private val qAccent = Color(0xFF9DB8F2)      // --pa  العناوين والمصدر
+private val qAccent = Color(0xFF9DB8F2)      // --pa  التمييز السماوي
 private val qBorder = Color(0xFF2E374A)      // --pd  الفواصل والحدود
-private val qPanel = Color(0xA8161C2A)       // rgba(22,28,42,.66) خلفية البطاقات الزجاجية
+private val qPanel = Color(0x99161C2A)       // لوحة زجاجية فوق التدرج
 private val qPanelSolid = Color(0xFF161C2A)  // --pn
-private val qGold = Color(0xFFFACC15)        // إطار التحديد الذهبي الساطع
+private val qCapsule = Color(0xFFDCE5F5)     // --pl  كبسولة التحديد الفاتحة
+private val qCapsuleText = Color(0xFF0F141D) // نص داكن فوق الكبسولة الفاتحة
 
 // ===================== بيانات السور: الاسم + عدد الآيات + النوع =====================
 private data class SurahMeta(val num: Int, val name: String, val ayahCount: Int, val type: String)
@@ -271,35 +267,57 @@ private fun loadQuranLocalData(context: Context): QuranLocalData {
     return QuranLocalData(ayahs, tafsir)
 }
 
-// ===================== زر مخصّص: إطار ذهبي فوري عند المرور بالأسهم =====================
+// ===================== نص بتحجيم تلقائي (PageFit) =====================
+// يقيس النص ويصغّر حجم الخط من maxSp حتى minSp حتى ي拟合 داخل المساحة المتاحة.
 @Composable
-private fun QButton(
-    label: String,
-    active: Boolean = false,
+private fun PageFitText(
+    text: AnnotatedString,
     modifier: Modifier = Modifier,
-    onClick: () -> Unit
+    minSp: Int = 8,
+    maxSp: Int = 30,
+    color: Color,
+    fontFamily: FontFamily,
+    textAlign: TextAlign = TextAlign.Justify,
+    lineHeightFactor: Float = 1.7f,
+    maxLines: Int = Int.MAX_VALUE
 ) {
-    var focused by remember { mutableStateOf(false) }
-    Surface(
-        modifier = modifier
-            .focusable()
-            .onFocusChanged { focused = it.isFocused }
-            .clickable { onClick() },
-        shape = RoundedCornerShape(10.dp),
-        color = when {
-            focused -> qGold.copy(alpha = 0.18f)
-            active -> qAccent.copy(alpha = 0.20f)
-            else -> qPanel
-        },
-        border = BorderStroke(if (focused) 3.dp else 1.dp, if (focused) qGold else qBorder)
-    ) {
+    BoxWithConstraints(modifier) {
+        val density = LocalDensity.current
+        val measurer = rememberTextMeasurer()
+        val wPx = with(density) { maxWidth.toPx() }.toInt().coerceAtLeast(1)
+        val hPx = with(density) { maxHeight.toPx() }.toInt().coerceAtLeast(1)
+        var fitted by remember { mutableIntStateOf(maxSp) }
+        LaunchedEffect(text, wPx, hPx, minSp, maxSp, maxLines, lineHeightFactor, fontFamily, textAlign) {
+            var size = maxSp
+            var chosen = minSp
+            while (size >= minSp) {
+                val style = TextStyle(
+                    fontFamily = fontFamily,
+                    fontSize = size.sp,
+                    lineHeight = (size * lineHeightFactor).sp,
+                    textAlign = textAlign
+                )
+                val result = measurer.measure(
+                    text = text,
+                    style = style,
+                    maxLines = maxLines,
+                    constraints = Constraints(maxWidth = wPx, maxHeight = hPx)
+                )
+                chosen = size
+                if (!result.hasVisualOverflow) break
+                size--
+            }
+            fitted = chosen
+        }
         Text(
-            label,
-            color = if (focused) qGold else qText,
-            fontFamily = AppFontCache.thmanyah,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+            text = text,
+            color = color,
+            fontFamily = fontFamily,
+            fontSize = fitted.sp,
+            lineHeight = (fitted * lineHeightFactor).sp,
+            textAlign = textAlign,
+            maxLines = maxLines,
+            modifier = Modifier.fillMaxSize()
         )
     }
 }
@@ -311,116 +329,43 @@ fun FullQuranDialog(context: Context, onDismiss: () -> Unit) {
     val prefs = remember { context.getSharedPreferences("quran_cache", Context.MODE_PRIVATE) }
 
     var selectedSurah by remember { mutableIntStateOf(prefs.getInt("last_surah", 1).coerceIn(1, 114)) }
-    var selectedAyah by remember { mutableIntStateOf(prefs.getInt("last_ayah", 1).coerceAtLeast(1)) }
     var localQuran by remember { mutableStateOf<QuranLocalData?>(null) }
     val loading = localQuran == null
-    var fullPage by remember { mutableStateOf(false) }
     var showTafsir by remember { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
-    var showReciterPicker by remember { mutableStateOf(false) }
-    // القسم النشط حالياً: "surah" = عمود السور الأيمن، "ayah" = صفحة الآيات اليسرى
+    // القسم النشط: "surah" = عمود السور الأيمن، "ayah" = لوحة صفحة الآيات اليسرى
     var activeSection by remember { mutableStateOf("surah") }
-    // زيادة هذا العداد تطلب التمرير إلى الآية المحددة (زر «متابعة»)
-    var scrollTrigger by remember { mutableIntStateOf(0) }
+    // فهرس صفحة المصحف الحالية داخل السورة
+    var pageIndex by remember { mutableIntStateOf(0) }
 
-    var radios by remember { mutableStateOf<List<QuranRadio>>(emptyList()) }
-    var reciterIndex by remember { mutableIntStateOf(0) }
-    var isPlaying by remember { mutableStateOf(false) }
-
+    val rootFocus = remember { FocusRequester() }
     val listFocus = remember { FocusRequester() }
     val ayahListState = rememberLazyListState()
-    val mediaPlayer = remember { MediaPlayer() }
-    val powerManager = remember { context.getSystemService(Context.POWER_SERVICE) as PowerManager }
-    val wakeLock = remember {
-        powerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "PalestineTV:QuranDialogAudio")
-    }
-    val launcherPrefs = remember { LauncherPreferences(context) }
-
-    LaunchedEffect(Unit) {
-        radios = LiveRepository.fetchQuranRadios(context)
-        runCatching { listFocus.requestFocus() }
-    }
 
     LaunchedEffect(Unit) {
         localQuran = withContext(Dispatchers.IO) { loadQuranLocalData(context) }
+        runCatching { rootFocus.requestFocus() }
     }
 
-    // خط المصحف العثماني (AmiriQuran) وخط العناوين (Thmanyah) من الذاكرة المؤقتة
     val quranFontFamily: FontFamily = AppFontCache.amiriQuran
-    val titleFontFamily: FontFamily = AppFontCache.thmanyah
+    val titleFontFamily: FontFamily = AppFontCache.thmanyahBold
+    val bodyFontFamily: FontFamily = AppFontCache.notoNaskh
 
-    LaunchedEffect(selectedSurah, selectedAyah) {
-        prefs.edit().putInt("last_surah", selectedSurah).putInt("last_ayah", selectedAyah).apply()
-        runCatching { launcherPrefs.saveLastQuranPosition(selectedSurah, selectedAyah) }
-    }
-
-    // عند تغيير السورة: أعد صفحة الآيات إلى الأعلى
     LaunchedEffect(selectedSurah) {
-        ayahListState.scrollToItem(0)
-    }
-
-    DisposableEffect(Unit) {
-        onDispose {
-            try { if (wakeLock.isHeld) wakeLock.release() } catch (_: Exception) {}
-            try { mediaPlayer.release() } catch (_: Exception) {}
-        }
-    }
-
-    fun playReciter(index: Int) {
-        if (radios.isEmpty()) return
-        try {
-            mediaPlayer.reset()
-            mediaPlayer.setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
-                    .build()
-            )
-            val headers = HashMap<String, String>()
-            headers["User-Agent"] = "urtv/2 (Android TV)"
-            mediaPlayer.setDataSource(context, Uri.parse(radios[index].url), headers)
-            mediaPlayer.setOnPreparedListener {
-                try { if (!wakeLock.isHeld) wakeLock.acquire() } catch (_: Exception) {}
-                it.start()
-                isPlaying = true
-            }
-            mediaPlayer.setOnCompletionListener {
-                isPlaying = false
-                try { if (wakeLock.isHeld) wakeLock.release() } catch (_: Exception) {}
-            }
-            mediaPlayer.setOnErrorListener { _, _, _ ->
-                isPlaying = false
-                try { if (wakeLock.isHeld) wakeLock.release() } catch (_: Exception) {}
-                true
-            }
-            mediaPlayer.prepareAsync()
-        } catch (_: Exception) {
-            isPlaying = false
-            try { if (wakeLock.isHeld) wakeLock.release() } catch (_: Exception) {}
-        }
-    }
-
-    fun togglePlay() {
-        if (isPlaying) {
-            try { if (mediaPlayer.isPlaying) mediaPlayer.pause() } catch (_: Exception) {}
-            isPlaying = false
-            try { if (wakeLock.isHeld) wakeLock.release() } catch (_: Exception) {}
-        } else if (radios.isNotEmpty()) {
-            playReciter(reciterIndex)
-        }
-    }
-
-    fun handleBack() {
-        if (showReciterPicker) showReciterPicker = false
-        else if (fullPage) fullPage = false
-        else onDismiss()
+        prefs.edit().putInt("last_surah", selectedSurah).apply()
+        pageIndex = 0
     }
 
     val ayahs = remember(localQuran, selectedSurah) { localQuran?.ayahsBySurah?.get(selectedSurah) ?: emptyList() }
     val tafsirLines = remember(localQuran, selectedSurah) { localQuran?.tafsirBySurah?.get(selectedSurah) ?: emptyList() }
     val surahMeta = quranSurahMeta.firstOrNull { it.num == selectedSurah }
     val surahName = surahMeta?.name ?: ""
+    // أرقام صفحات المصحف التي تخص السورة الحالية (مرتبة)
+    val pageNumbers = remember(ayahs) { ayahs.map { it.page }.distinct().sorted() }
+    val safePageIndex = pageIndex.coerceIn(0, (pageNumbers.size - 1).coerceAtLeast(0))
+    val currentPage = pageNumbers.getOrNull(safePageIndex)
+    val pageAyahs = remember(ayahs, currentPage) { ayahs.filter { it.page == currentPage } }
     val filteredSurahs = remember(searchQuery) {
         if (searchQuery.isBlank()) quranSurahMeta
         else quranSurahMeta.filter {
@@ -428,187 +373,260 @@ fun FullQuranDialog(context: Context, onDismiss: () -> Unit) {
         }
     }
 
+    // نص صفحة الآيات كصفحة مصحف متصلة: الآيات بجانب بعضها + علامة النهاية العثمانية ﴿١﴾
+    val mushafText = remember(pageAyahs, quranFontFamily) {
+        val builder = AnnotatedString.Builder()
+        pageAyahs.forEachIndexed { index, ayah ->
+            builder.withStyle(SpanStyle(color = qText, fontFamily = quranFontFamily)) { append(ayah.text) }
+            builder.append(" ")
+            builder.withStyle(SpanStyle(color = qAccent, fontFamily = quranFontFamily, fontWeight = FontWeight.Bold)) {
+                append("\u06DD" + qDigits(ayah.numberInSurah))
+            }
+            if (index < pageAyahs.size - 1) builder.append("  ")
+        }
+        builder.toAnnotatedString()
+    }
+
+    fun focusAyah() {
+        activeSection = "ayah"
+    }
+
+    fun moveSurah(step: Int) {
+        val target = (selectedSurah - 1 + step).coerceIn(0, 113) + 1
+        if (target != selectedSurah) {
+            selectedSurah = target
+            scope.launch { ayahListState.scrollToItem(0) }
+        }
+    }
+
+    fun nextPage() {
+        if (pageNumbers.isEmpty()) return
+        if (safePageIndex < pageNumbers.size - 1) {
+            pageIndex = safePageIndex + 1
+        } else if (selectedSurah < 114) {
+            // آخر صفحة في السورة: انتقل إلى الصفحة الأولى من السورة التالية
+            selectedSurah += 1
+            pageIndex = 0
+        }
+    }
+
+    fun prevPageOrBack() {
+        if (safePageIndex > 0) {
+            pageIndex = safePageIndex - 1
+        } else {
+            // أول صفحة: العودة إلى عمود السور الأيمن
+            activeSection = "surah"
+            scope.launch { runCatching { rootFocus.requestFocus() } }
+        }
+    }
+
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Dialog(
-            onDismissRequest = { handleBack() },
+            onDismissRequest = onDismiss,
             properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = true)
         ) {
-            BackHandler(onBack = { handleBack() })
+            BackHandler(onBack = onDismiss)
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(qBg)
+                    .background(qBgBrush)
+                    .focusRequester(rootFocus)
+                    .focusable()
                     .onPreviewKeyEvent { event ->
-                        if (event.type == KeyEventType.KeyDown && event.key == Key.Back) {
-                            handleBack()
-                            true
-                        } else false
+                        if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                        when (event.key) {
+                            Key.DirectionUp -> {
+                                if (activeSection == "surah") moveSurah(-1)
+                                else scope.launch { ayahListState.scroll { scrollBy(-160f) } }
+                                true
+                            }
+                            Key.DirectionDown -> {
+                                if (activeSection == "surah") moveSurah(1)
+                                else scope.launch { ayahListState.scroll { scrollBy(160f) } }
+                                true
+                            }
+                            Key.DirectionLeft -> {
+                                if (activeSection == "surah") focusAyah() else nextPage()
+                                true
+                            }
+                            Key.DirectionRight -> {
+                                if (activeSection == "ayah") prevPageOrBack()
+                                true
+                            }
+                            Key.Enter, Key.DirectionCenter -> {
+                                if (activeSection == "surah") focusAyah()
+                                true
+                            }
+                            Key.Back -> { onDismiss(); true }
+                            else -> false
+                        }
                     }
             ) {
-                Column(modifier = Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 18.dp)) {
-                    // ===== الرأس العلوي: العنوان يميناً وكبسولة المتابعة + أزرار التحكم يساراً =====
+                Column(modifier = Modifier.fillMaxSize().padding(horizontal = 30.dp, vertical = 20.dp)) {
+                    // ===== الرأس العلوي: شارة السورة المزخرفة + أزرار التحكم =====
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(horizontalAlignment = Alignment.End) {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = qPanelSolid,
+                            border = BorderStroke(1.5.dp, qAccent)
+                        ) {
                             Text(
-                                "القرآن الكريم",
+                                "﴿ سورة $surahName ﴾",
                                 color = qAccent,
                                 fontFamily = titleFontFamily,
-                                fontSize = 28.sp,
-                                fontWeight = FontWeight.Bold
+                                fontSize = 26.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 24.dp, vertical = 10.dp)
                             )
-                            Spacer(Modifier.height(6.dp))
-                            Surface(
-                                shape = RoundedCornerShape(50.dp),
-                                color = qPanel,
-                                border = BorderStroke(1.dp, qGold.copy(alpha = 0.55f))
-                            ) {
-                                Text(
-                                    "تابع: $surahName - ${qDigits(selectedAyah)}",
-                                    color = qText,
-                                    fontFamily = titleFontFamily,
-                                    fontSize = 14.sp,
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 5.dp)
-                                )
-                            }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             QButton("بحث", showSearch) { showSearch = !showSearch; if (!showSearch) searchQuery = "" }
                             QButton(if (showTafsir) "إخفاء التفسير" else "إظهار التفسير", showTafsir) { showTafsir = !showTafsir }
-                            QButton(if (fullPage) "إلغاء ملء الصفحة" else "ملء الصفحة", fullPage) { fullPage = !fullPage }
                         }
                     }
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(12.dp))
                     HorizontalDivider(color = qBorder)
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(12.dp))
 
-                    // ===== المحتوى =====
-                    if (fullPage) {
-                        AyahPage(
-                            modifier = Modifier.weight(1f).fillMaxWidth(),
-                            surahName = surahName,
-                            ayahs = ayahs,
-                            selectedAyah = selectedAyah,
-                            listState = ayahListState,
-                            loading = loading,
-                            quranFont = quranFontFamily,
-                            titleFont = titleFontFamily,
-                            active = true,
-                            scrollTrigger = scrollTrigger,
-                            onActivate = { activeSection = "ayah" },
-                            onAyahClick = { selectedAyah = it.numberInSurah }
-                        )
-                    } else {
-                        Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                            // العمود الأيمن: قائمة السور (الاسم + عدد الآيات + النوع) أو التفسير الميسر
-                            Column(
+                    // ===== المحتوى: عمود السور الأيمن + لوحة الآيات اليسرى =====
+                    Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        // العمود الأيمن: قائمة السور
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(qPanel)
+                                .then(if (activeSection == "surah") Modifier.border(1.5.dp, qAccent, RoundedCornerShape(16.dp)) else Modifier)
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            if (showSearch) {
+                                OutlinedTextField(
+                                    value = searchQuery,
+                                    onValueChange = { searchQuery = it },
+                                    placeholder = { Text("ابحث عن سورة...", color = qMuted) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true
+                                )
+                            }
+                            LazyColumn(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .fillMaxHeight()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(qPanel)
-                                    .onFocusChanged { if (it.hasFocus) activeSection = "surah" }
-                                    .then(if (activeSection == "surah") Modifier.border(1.5.dp, qAccent.copy(alpha = 0.55f), RoundedCornerShape(14.dp)) else Modifier)
-                                    .padding(10.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    .fillMaxWidth()
+                                    .focusRequester(listFocus)
                             ) {
-                                if (showTafsir) {
-                                    TafsirPanel(tafsirLines = tafsirLines, titleFont = titleFontFamily)
-                                } else {
-                                    if (showSearch) {
-                                        OutlinedTextField(
-                                            value = searchQuery,
-                                            onValueChange = { searchQuery = it },
-                                            placeholder = { Text("ابحث عن سورة...", color = qMuted) },
-                                            modifier = Modifier.fillMaxWidth(),
-                                            singleLine = true
+                                items(filteredSurahs) { meta ->
+                                    SurahRow(
+                                        meta = meta,
+                                        selected = selectedSurah == meta.num,
+                                        titleFont = titleFontFamily,
+                                        onClick = {
+                                            selectedSurah = meta.num
+                                            pageIndex = 0
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        // اللوحة اليسرى: صفحة الآيات بإطار مزدوج
+                        Surface(
+                            modifier = Modifier
+                                .weight(2f)
+                                .fillMaxHeight()
+                                .then(if (activeSection == "ayah") Modifier.border(1.5.dp, qAccent, RoundedCornerShape(18.dp)) else Modifier),
+                            shape = RoundedCornerShape(18.dp),
+                            color = qPanel,
+                            border = BorderStroke(1.dp, qBorder)
+                        ) {
+                            Column(modifier = Modifier.fillMaxSize().padding(10.dp)) {
+                                // شارة السورة المزخرفة أعلى اللوحة
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = qPanelSolid,
+                                    border = BorderStroke(1.dp, qAccent.copy(alpha = 0.6f))
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp, horizontal = 16.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        val juz = pageAyahs.firstOrNull()?.juz ?: 0
+                                        Text(
+                                            "الجزء ${qDigits(juz)}  •  الصفحة ${qDigits(currentPage ?: 0)}",
+                                            color = qMuted,
+                                            fontFamily = titleFontFamily,
+                                            fontSize = 14.sp
+                                        )
+                                        Text(
+                                            "﴿ سورة $surahName ﴾",
+                                            color = qAccent,
+                                            fontFamily = titleFontFamily,
+                                            fontSize = 22.sp,
+                                            fontWeight = FontWeight.Bold
                                         )
                                     }
-                                    LazyColumn(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .fillMaxWidth()
-                                            .focusRequester(listFocus)
-                                    ) {
-                                        items(filteredSurahs) { meta ->
-                                            SurahRow(
-                                                meta = meta,
-                                                selected = selectedSurah == meta.num,
-                                                titleFont = titleFontFamily,
-                                                onClick = { selectedSurah = meta.num; selectedAyah = 1 }
-                                            )
+                                }
+                                Spacer(Modifier.height(10.dp))
+                                // الإطار الداخلي الثاني + نص الآيات المتصل
+                                Surface(
+                                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = Color.Transparent,
+                                    border = BorderStroke(1.dp, qAccent.copy(alpha = 0.35f))
+                                ) {
+                                    if (loading && pageAyahs.isEmpty()) {
+                                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                            Text("جاري تحميل السورة...", color = qMuted, fontFamily = titleFontFamily, fontSize = 16.sp)
                                         }
+                                    } else if (showTafsir) {
+                                        TafsirPanel(tafsirLines = tafsirLines, bodyFont = bodyFontFamily, titleFont = titleFontFamily)
+                                    } else {
+                                        PageFitText(
+                                            text = mushafText,
+                                            modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp),
+                                            minSp = 8,
+                                            maxSp = 30,
+                                            color = qText,
+                                            fontFamily = quranFontFamily,
+                                            textAlign = TextAlign.Justify,
+                                            lineHeightFactor = 1.9f
+                                        )
                                     }
                                 }
                             }
-                            Spacer(Modifier.width(10.dp))
-                            // الوسط واليسار: صفحة الآيات بالرسم العثماني كصفحة مصحف متصلة
-                            AyahPage(
-                                modifier = Modifier.weight(2f).fillMaxHeight(),
-                                surahName = surahName,
-                                ayahs = ayahs,
-                                selectedAyah = selectedAyah,
-                                listState = ayahListState,
-                                loading = loading,
-                                quranFont = quranFontFamily,
-                                titleFont = titleFontFamily,
-                                active = activeSection == "ayah",
-                                scrollTrigger = scrollTrigger,
-                                onActivate = { activeSection = "ayah" },
-                                onAyahClick = { selectedAyah = it.numberInSurah }
-                            )
                         }
                     }
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(12.dp))
 
-                    // ===== الشريط السفلي للتلاوة =====
+                    // ===== الشريط السفلي: إرشادات الريموت =====
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            QButton("السابق") {
-                                if (radios.isNotEmpty()) {
-                                    reciterIndex = (reciterIndex - 1 + radios.size) % radios.size
-                                    if (isPlaying) playReciter(reciterIndex)
-                                }
-                            }
-                            QButton(if (isPlaying) "إيقاف" else "تشغيل", isPlaying) { togglePlay() }
-                            QButton("التالي") {
-                                if (radios.isNotEmpty()) {
-                                    reciterIndex = (reciterIndex + 1) % radios.size
-                                    if (isPlaying) playReciter(reciterIndex)
-                                }
-                            }
-                            QButton("متابعة") { scrollTrigger++ }
-                        }
-                        QButton("اختر القارئ", showReciterPicker) { showReciterPicker = !showReciterPicker }
+                        Text(
+                            if (activeSection == "surah") "أعلى/أسفل: اختيار السورة • يسار أو موافق: صفحة الآيات"
+                            else "يسار: الصفحة التالية • يمين: الصفحة السابقة أو عمود السور",
+                            color = qMuted,
+                            fontFamily = titleFontFamily,
+                            fontSize = 14.sp
+                        )
+                        Text("رجوع: إغلاق", color = qMuted, fontFamily = titleFontFamily, fontSize = 14.sp)
                     }
-                }
-
-                if (showReciterPicker) {
-                    ReciterPickerOverlay(
-                        radios = radios,
-                        selectedIndex = reciterIndex,
-                        titleFont = titleFontFamily,
-                        onSelect = { idx ->
-                            reciterIndex = idx
-                            showReciterPicker = false
-                            if (isPlaying) playReciter(idx)
-                        },
-                        onDismiss = { showReciterPicker = false }
-                    )
                 }
             }
         }
     }
 }
 
-// ===================== صف السورة في العمود الأيمن: الاسم + عدد الآيات والنوع =====================
+// ===================== صف السورة في العمود الأيمن =====================
 @Composable
 private fun SurahRow(
     meta: SurahMeta,
@@ -616,212 +634,74 @@ private fun SurahRow(
     titleFont: FontFamily,
     onClick: () -> Unit
 ) {
-    var focused by remember { mutableStateOf(false) }
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 2.dp)
-            .focusable()
-            .onFocusChanged { focused = it.isFocused }
             .clickable { onClick() },
-        shape = RoundedCornerShape(8.dp),
-        color = when {
-            focused -> qGold.copy(alpha = 0.16f)
-            selected -> qAccent.copy(alpha = 0.16f)
-            else -> Color.Transparent
-        },
-        border = BorderStroke(if (focused) 3.dp else 1.dp, if (focused) qGold else qBorder)
+        shape = RoundedCornerShape(10.dp),
+        color = if (selected) qCapsule else Color.Transparent,
+        border = BorderStroke(if (selected) 1.5.dp else 1.dp, if (selected) qAccent else qBorder)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(horizontalAlignment = Alignment.End) {
                 Text(
                     meta.name,
-                    color = if (focused) qGold else qText,
+                    color = if (selected) qCapsuleText else qText,
                     fontFamily = titleFont,
-                    fontSize = 16.sp,
+                    fontSize = 17.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
                     "${qDigits(meta.ayahCount)} آية • ${meta.type}",
-                    color = if (focused) qGold.copy(alpha = 0.85f) else qMuted,
+                    color = if (selected) qCapsuleText.copy(alpha = 0.75f) else qMuted,
                     fontFamily = titleFont,
                     fontSize = 12.sp
                 )
             }
             Text(
                 qDigits(meta.num),
-                color = if (focused) qGold else qAccent,
+                color = if (selected) qCapsuleText else qAccent,
                 fontFamily = titleFont,
-                fontSize = 16.sp,
+                fontSize = 17.sp,
                 fontWeight = FontWeight.Bold
             )
         }
     }
 }
 
-// ===================== صفحة الآيات: إطار واحد + عنوان مزخرف + آيات متصلة كصفحة مصحف =====================
+// ===================== زر مخصّص: كبسولة فاتحة عند التركيز =====================
 @Composable
-private fun AyahPage(
-    modifier: Modifier,
-    surahName: String,
-    ayahs: List<Ayah>,
-    selectedAyah: Int,
-    listState: LazyListState,
-    loading: Boolean,
-    quranFont: FontFamily,
-    titleFont: FontFamily,
+private fun QButton(
+    label: String,
     active: Boolean = false,
-    scrollTrigger: Int = 0,
-    onActivate: () -> Unit = {},
-    onAyahClick: (Ayah) -> Unit
+    onClick: () -> Unit
 ) {
     Surface(
-        modifier = modifier
-            .focusable()
-            .onFocusChanged { if (it.hasFocus) onActivate() },
-        shape = RoundedCornerShape(14.dp),
-        color = qPanel,
-        border = BorderStroke(if (active) 1.5.dp else 1.dp, if (active) qAccent.copy(alpha = 0.55f) else qBorder)
+        modifier = Modifier.clickable { onClick() },
+        shape = RoundedCornerShape(10.dp),
+        color = if (active) qCapsule else qPanel,
+        border = BorderStroke(1.dp, if (active) qAccent else qBorder)
     ) {
-        Column(modifier = Modifier.fillMaxSize().padding(12.dp)) {
-            // عنوان السورة المزخرف في الأعلى داخل إطار واحد
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(10.dp),
-                color = qPanelSolid,
-                border = BorderStroke(1.dp, qGold.copy(alpha = 0.45f))
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 9.dp, horizontal = 14.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    val juz = ayahs.firstOrNull()?.juz ?: 0
-                    val page = ayahs.firstOrNull()?.page ?: 0
-                    Text(
-                        "الجزء ${qDigits(juz)}  •  الصفحة ${qDigits(page)}",
-                        color = qMuted,
-                        fontFamily = titleFont,
-                        fontSize = 13.sp
-                    )
-                    Text(
-                        "﴿ سورة $surahName ﴾",
-                        color = qAccent,
-                        fontFamily = titleFont,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-            if (loading && ayahs.isEmpty()) {
-                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    Text("جاري تحميل السورة...", color = qMuted, fontFamily = titleFont, fontSize = 15.sp)
-                }
-            } else {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.weight(1f).fillMaxWidth()
-                ) {
-                    item {
-                        FlowingMushafText(
-                            ayahs = ayahs,
-                            selectedAyah = selectedAyah,
-                            quranFont = quranFont,
-                            titleFont = titleFont,
-                            listState = listState,
-                            scrollTrigger = scrollTrigger,
-                            onAyahClick = onAyahClick
-                        )
-                    }
-                }
-            }
-        }
+        Text(
+            label,
+            color = if (active) qCapsuleText else qText,
+            fontFamily = AppFontCache.thmanyah,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+        )
     }
 }
 
-// نطاق مقاطع النص داخل صفحة المصحف (لاستخراج رقم الآية من موضع اللمس)
-private data class MushafRange(val start: Int, val end: Int, val ayah: Ayah)
-
-private data class MushafData(
-    val annotated: AnnotatedString,
-    val ranges: List<MushafRange>
-) {
-    fun ayahAt(offset: Int): Ayah? = ranges.firstOrNull { offset in it.start until it.end }?.ayah
-    fun startIndexFor(ayahNumber: Int): Int? = ranges.firstOrNull { it.ayah.numberInSurah == ayahNumber }?.start
-}
-
-// بناء نص السورة كصفحة مصحف متصلة مع زخرفة رقم الآية ﴿١﴾ وسط السطر
-private fun buildMushaf(ayahs: List<Ayah>, selectedAyah: Int, titleFont: FontFamily): MushafData {
-    val builder = AnnotatedString.Builder()
-    val ranges = ArrayList<MushafRange>(ayahs.size)
-    ayahs.forEachIndexed { index, ayah ->
-        val start = builder.length
-        val isSelected = ayah.numberInSurah == selectedAyah
-        val highlight = if (isSelected) qAccent.copy(alpha = 0.14f) else Color.Transparent
-        val fg = if (isSelected) qGold else qText
-        builder.withStyle(SpanStyle(color = fg, background = highlight)) { append(ayah.text) }
-        builder.append(" ")
-        builder.withStyle(SpanStyle(color = qAccent, fontFamily = titleFont, fontWeight = FontWeight.Bold, background = highlight)) {
-            append("﴿${qDigits(ayah.numberInSurah)}﴾")
-        }
-        val end = builder.length
-        ranges.add(MushafRange(start, end, ayah))
-        if (index < ayahs.size - 1) builder.append("  ")
-    }
-    return MushafData(builder.toAnnotatedString(), ranges)
-}
-
-// نص السورة المتدفق: الآيات بجانب بعضها مع رقم الآية، وإطار تحديد خفيف للآية المختارة
+// ===================== لوحة التفسير الميسر (NotoNaskh) =====================
 @Composable
-private fun FlowingMushafText(
-    ayahs: List<Ayah>,
-    selectedAyah: Int,
-    quranFont: FontFamily,
-    titleFont: FontFamily,
-    listState: LazyListState,
-    scrollTrigger: Int,
-    onAyahClick: (Ayah) -> Unit
-) {
-    val data = remember(ayahs, selectedAyah) { buildMushaf(ayahs, selectedAyah, titleFont) }
-    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
-
-    Text(
-        text = data.annotated,
-        fontFamily = quranFont,
-        fontSize = 24.sp,
-        lineHeight = 40.sp,
-        color = qText,
-        textAlign = TextAlign.Justify,
-        onTextLayout = { layout = it },
-        modifier = Modifier
-            .fillMaxWidth()
-            .pointerInput(Unit) {
-                detectTapGestures { off ->
-                    val lr = layout ?: return@detectTapGestures
-                    val idx = lr.getOffsetForPosition(off)
-                    data.ayahAt(idx)?.let { onAyahClick(it) }
-                }
-            }
-    )
-
-    LaunchedEffect(scrollTrigger) {
-        if (scrollTrigger <= 0) return@LaunchedEffect
-        val lr = layout ?: return@LaunchedEffect
-        val start = data.startIndexFor(selectedAyah) ?: return@LaunchedEffect
-        val line = lr.getLineForOffset(start.coerceIn(0, data.annotated.length - 1))
-        listState.scrollBy(lr.getLineBottom(line))
-    }
-}
-
-// ===================== لوحة التفسير الميسر =====================
-@Composable
-private fun TafsirPanel(tafsirLines: List<String>, titleFont: FontFamily) {
-    Column(modifier = Modifier.fillMaxSize()) {
+private fun TafsirPanel(tafsirLines: List<String>, bodyFont: FontFamily, titleFont: FontFamily) {
+    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp)) {
         Text(
             "التفسير الميسر",
             color = qAccent,
@@ -838,110 +718,14 @@ private fun TafsirPanel(tafsirLines: List<String>, titleFont: FontFamily) {
                     Text(
                         line,
                         color = qText,
+                        fontFamily = bodyFont,
                         fontSize = 15.sp,
+                        lineHeight = 26.sp,
                         modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
                         textAlign = TextAlign.Right
                     )
                 }
             }
-        }
-    }
-}
-
-// ===================== اختيار القارئ =====================
-@Composable
-private fun ReciterPickerOverlay(
-    radios: List<QuranRadio>,
-    selectedIndex: Int,
-    titleFont: FontFamily,
-    onSelect: (Int) -> Unit,
-    onDismiss: () -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color(0xCC000000)),
-        contentAlignment = Alignment.Center
-    ) {
-        Surface(
-            modifier = Modifier.fillMaxWidth(0.7f).fillMaxHeight(0.7f),
-            shape = RoundedCornerShape(16.dp),
-            color = qPanelSolid,
-            border = BorderStroke(1.dp, qBorder)
-        ) {
-            Column(modifier = Modifier.fillMaxSize().padding(14.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("اختر القارئ", color = qAccent, fontFamily = titleFont, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    QButton("إغلاق") { onDismiss() }
-                }
-                Spacer(Modifier.height(8.dp))
-                if (radios.isEmpty()) {
-                    Text("لا توجد قرّاء متاحون", color = qMuted, fontFamily = titleFont, fontSize = 14.sp)
-                } else {
-                    LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                        itemsIndexed(radios) { index, radio ->
-                            ReciterRow(
-                                index = index,
-                                name = radio.name,
-                                selected = index == selectedIndex,
-                                titleFont = titleFont,
-                                onClick = { onSelect(index) }
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ReciterRow(
-    index: Int,
-    name: String,
-    selected: Boolean,
-    titleFont: FontFamily,
-    onClick: () -> Unit
-) {
-    var focused by remember { mutableStateOf(false) }
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 2.dp)
-            .focusable()
-            .onFocusChanged { focused = it.isFocused }
-            .clickable { onClick() },
-        shape = RoundedCornerShape(8.dp),
-        color = when {
-            focused -> qGold.copy(alpha = 0.16f)
-            selected -> qAccent.copy(alpha = 0.16f)
-            else -> Color.Transparent
-        },
-        border = BorderStroke(if (focused) 3.dp else 1.dp, if (focused) qGold else qBorder)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                name,
-                color = if (focused) qGold else qText,
-                fontFamily = titleFont,
-                fontSize = 15.sp,
-                textAlign = TextAlign.Right
-            )
-            Text(
-                qDigits(index + 1),
-                color = if (focused) qGold else qAccent,
-                fontFamily = titleFont,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold
-            )
         }
     }
 }
