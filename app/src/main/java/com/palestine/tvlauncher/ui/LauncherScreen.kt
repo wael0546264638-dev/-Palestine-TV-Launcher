@@ -1143,7 +1143,8 @@ val mediaPlayer = remember { MediaPlayer() }
                     }
                 }
 
-AppDockRow(
+                if (!showAllAppsGrid) {
+                AppDockRow(
                     apps = orderedApps,
                     config = config,
                     modifier = Modifier
@@ -1174,33 +1175,44 @@ AppDockRow(
                     onLaunchApp = { app -> try { AppManager.launchApp(context, app.packageName) } catch (_: Exception) {} },
                     onLongPress = { app -> menuApp = app; showAppMenu = true }
                 )
-
-                if (showAllAppsGrid && installedApps.isNotEmpty()) {
-                    BackHandler(enabled = showAllAppsGrid) {
-                        showAllAppsGrid = false
-                        runCatching { favoritesFocusRequester.requestFocus() }
-                    }
-                    DeviceAppsGrid(
-                        apps = orderedApps,
-                        config = config,
-                        onLaunchApp = { app -> try { AppManager.launchApp(context, app.packageName) } catch (_: Exception) {} },
-                        onLongPress = { app -> menuApp = app; showAppMenu = true },
-                        focusRequester = gridFocusRequester,
-                        onBack = { showAllAppsGrid = false; runCatching { favoritesFocusRequester.requestFocus() } }
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                }
-
-                LaunchedEffect(showAllAppsGrid) {
-                    if (showAllAppsGrid) {
-                        delay(100)
-                        runCatching { gridFocusRequester.requestFocus() }
-                    }
                 }
 
                 Spacer(modifier = Modifier.height(8.dp))
 
                 if (!config.swapTopBottomBars) bottomBar() else topBar()
+            }
+        }
+
+        if (showAllAppsGrid && installedApps.isNotEmpty()) {
+            BackHandler(enabled = showAllAppsGrid) {
+                showAllAppsGrid = false
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(pageBgBrush)
+                    .padding(16.dp)
+            ) {
+                DeviceAppsGrid(
+                    apps = orderedApps,
+                    config = config,
+                    onLaunchApp = { app -> try { AppManager.launchApp(context, app.packageName) } catch (_: Exception) {} },
+                    onLongPress = { app -> menuApp = app; showAppMenu = true },
+                    focusRequester = gridFocusRequester,
+                    onBack = { showAllAppsGrid = false }
+                )
+            }
+        }
+
+        var wasGridVisible by remember { mutableStateOf(false) }
+        LaunchedEffect(showAllAppsGrid) {
+            if (showAllAppsGrid) {
+                wasGridVisible = true
+                delay(100)
+                runCatching { gridFocusRequester.requestFocus() }
+            } else if (wasGridVisible) {
+                wasGridVisible = false
+                runCatching { favoritesFocusRequester.requestFocus() }
             }
         }
 

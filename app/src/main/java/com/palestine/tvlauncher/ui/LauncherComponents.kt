@@ -14,8 +14,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -128,7 +128,8 @@ private fun TvAppTile(
     tileBgBrush: Brush,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
-    onFocused: (() -> Unit)? = null
+    onFocused: (() -> Unit)? = null,
+    onUp: (() -> Boolean)? = null
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
@@ -175,9 +176,15 @@ private fun TvAppTile(
                 )
             }
             .onKeyEvent { event ->
-                if (event.type == KeyEventType.KeyDown && (event.key == Key.DirectionCenter || event.key == Key.Enter)) {
-                    onClick()
-                    true
+                if (event.type == KeyEventType.KeyDown) {
+                    when (event.key) {
+                        Key.DirectionCenter, Key.Enter -> {
+                            onClick()
+                            true
+                        }
+                        Key.DirectionUp -> onUp?.invoke() ?: false
+                        else -> false
+                    }
                 } else {
                     false
                 }
@@ -242,16 +249,24 @@ fun DeviceAppsGrid(
             )
         }
     }
+    var focusedIndex by remember { mutableIntStateOf(-1) }
     LazyVerticalGrid(
         columns = GridCells.Fixed(columns),
         modifier = Modifier
-            .fillMaxWidth()
-            .height(500.dp)
-            .focusRequester(focusRequester ?: remember { FocusRequester() }),
+            .fillMaxSize()
+            .focusRequester(focusRequester ?: remember { FocusRequester() })
+            .onKeyEvent { event ->
+                if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionUp && focusedIndex < columns) {
+                    onBack?.invoke()
+                    true
+                } else {
+                    false
+                }
+            },
         verticalArrangement = Arrangement.spacedBy(14.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        items(apps, key = { it.packageName }) { app ->
+        gridItemsIndexed(apps, key = { _, app -> app.packageName }) { index, app ->
             TvAppTile(
                 app = app,
                 config = config,
@@ -259,7 +274,16 @@ fun DeviceAppsGrid(
                 tileShadowPx = tileShadowPx,
                 tileBgBrush = tileBgBrushes[app.packageName]!!,
                 onClick = { try { onLaunchApp(app) } catch (_: Exception) {} },
-                onLongClick = { onLongPress(app) }
+                onLongClick = { onLongPress(app) },
+                onFocused = { focusedIndex = index },
+                onUp = {
+                    if (index < columns) {
+                        onBack?.invoke()
+                        true
+                    } else {
+                        false
+                    }
+                }
             )
         }
     }
