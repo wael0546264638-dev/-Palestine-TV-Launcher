@@ -133,7 +133,8 @@ private fun androidx.compose.ui.text.AnnotatedString.Builder.appendBarTexts(item
  * المواصفات:
  *  - الارتفاع: 36dp.
  *  - الموقع: ملتصق بحافة الشاشة السفلية (0dp من الأسفل) عبر LauncherScreen.kt.
- *  - الخلفية: داكنة عميقة متكيفة (22% من سطوع اللون السائد، شفافية/إعتام 86%) + حد علوي رفيع متكيّف.
+ *  - الخلفية: زجاجية داكنة عميقة متكيفة — اللون السائد بإعتام 60% مدمجاً مع طبقة تعتيم داكنة
+ *    0xE6070B12 (بلا أي لون أزرق ثابت)، وحد علوي 1dp أبيض بشفافية 6%.
  *  - الحركة: هادئة 35dp/ثانية، من اليسار إلى اليمين، في حلقة مستمرة.
  *  - المحتوى: أزواج الشيكل المختارة في الإعدادات أولاً، مع استمرار أوضاع التبديل
  *    (الفوركس 0، الأخبار 1، الأحاديث 2، الآيات 3، الأذكار 4، مخفي 5).
@@ -233,26 +234,23 @@ fun ForexTickerBar(
         buildAnnotatedString { repeat(24) { append(segmentText) } }
     }
 
-    // خلفية داكنة عميقة: الأساس 0xEB070B12 ممزوجاً بـ 15% فقط من لون الخلفية السائد (بلا أي أزرق ثابت)
+    // خلفية زجاجية داكنة عميقة متكيفة: اللون السائد بإعتام 60% مدمجاً مع طبقة تعتيم داكنة 0xE6070B12 (بلا أي أزرق ثابت)
     val adaptiveBg = remember(dominantColor) {
-        val base = Color(0xEB070B12)
-        val d = 0.15f
+        val dim = 0.60f
+        val dr = (dominantColor.red * dim).coerceIn(0f, 1f)
+        val dg = (dominantColor.green * dim).coerceIn(0f, 1f)
+        val db = (dominantColor.blue * dim).coerceIn(0f, 1f)
+        val overlay = Color(0xE6070B12)
+        val oa = overlay.alpha
         Color(
-            (base.red * (1f - d) + dominantColor.red * d).coerceIn(0f, 1f),
-            (base.green * (1f - d) + dominantColor.green * d).coerceIn(0f, 1f),
-            (base.blue * (1f - d) + dominantColor.blue * d).coerceIn(0f, 1f),
-            base.alpha
+            (dr * (1f - oa) + overlay.red * oa).coerceIn(0f, 1f),
+            (dg * (1f - oa) + overlay.green * oa).coerceIn(0f, 1f),
+            (db * (1f - oa) + overlay.blue * oa).coerceIn(0f, 1f),
+            1f
         )
     }
-    // حد علوي رفيع متكيّف: اللون السائد مضيّف نحو الأبيض 50% بشفافية 18%
-    val adaptiveTopBorder = remember(dominantColor) {
-        Color(
-            (dominantColor.red + (1f - dominantColor.red) * 0.5f).coerceIn(0f, 1f),
-            (dominantColor.green + (1f - dominantColor.green) * 0.5f).coerceIn(0f, 1f),
-            (dominantColor.blue + (1f - dominantColor.blue) * 0.5f).coerceIn(0f, 1f),
-            0.18f
-        )
-    }
+    // حد علوي 1dp أبيض بشفافية 6%
+    val adaptiveTopBorder = Color.White.copy(alpha = 0.06f)
 
     ForexTickerStrip(
         repeatedText = repeatedText,
@@ -290,13 +288,13 @@ private fun ForexTickerStrip(
         label = "tickerScrollValue"
     )
 
-    // شريط مسطّح بعرض كامل مطابق لـ .tape في SaudiTV (ارتفاع 36dp، حد علوي رفيع متكيّف)
+    // شريط مسطّح بعرض كامل مطابق لـ .tape في SaudiTV (ارتفاع 36dp، حد علوي 1dp أبيض 6%)
     Surface(
         modifier = Modifier.fillMaxWidth().height(36.dp),
         color = backgroundColor
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // حد علوي رفيع 1dp متكيّف مع لون الخلفية السائد
+            // حد علوي 1dp أبيض بشفافية 6%
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
