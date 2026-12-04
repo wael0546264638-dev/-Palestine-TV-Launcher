@@ -685,21 +685,12 @@ fun CardTransparencySection(
             item { SettingOptionPill("VPN", config.showTopVpn) { scope.launch { prefs.updateConfig { it[LauncherPreferences.SHOW_VPN] = !config.showTopVpn } } } }
         }
         Spacer(modifier = Modifier.height(12.dp))
-        // منزلق التحكم بحجم الأزرار العلوية
-        var topScale by remember(config.topBarButtonScale) { mutableFloatStateOf(config.topBarButtonScale.coerceIn(0.70f, 1.00f)) }
-        Text(
-            "حجم الأزرار العلوية: " + PalestineData.toArabicDigits("${(topScale * 100).toInt()}%"),
-            color = Color.White,
-            fontSize = 14.sp
-        )
-        Slider(
-            value = topScale,
-            onValueChange = {
-                topScale = it
-                // حفظ فوري أثناء التحريك ليغيّر حجم الأزرار والأيقونات فعلياً وفورياً
-                scope.launch { prefs.updateConfig { cfg -> cfg[LauncherPreferences.TOP_BAR_BUTTON_SCALE] = it } }
-            },
-            valueRange = 0.70f..1.00f
+        // التحكم بحجم الأزرار العلوية بأزرار + و - تستجيب فوراً، والحد الأقصى هو الافتراضي لمنع التداخل
+        StepAdjustRow(
+            title = "حجم الأزرار العلوية",
+            valueLabel = PalestineData.toArabicDigits("${(config.topBarButtonScale.coerceIn(0.70f, 1.00f) * 100).toInt()}%"),
+            onDecrease = { scope.launch { prefs.updateConfig { it[LauncherPreferences.TOP_BAR_BUTTON_SCALE] = (config.topBarButtonScale - 0.05f).coerceIn(0.70f, 1.00f) } } },
+            onIncrease = { scope.launch { prefs.updateConfig { it[LauncherPreferences.TOP_BAR_BUTTON_SCALE] = (config.topBarButtonScale + 0.05f).coerceIn(0.70f, 1.00f) } } }
         )
         Spacer(modifier = Modifier.height(8.dp))
         Text("شكل الأزرار العلوية:", color = Color.White, fontSize = 14.sp)

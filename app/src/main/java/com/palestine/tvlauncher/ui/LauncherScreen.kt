@@ -30,6 +30,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -570,7 +571,8 @@ var showSettingsDrawer by remember { mutableStateOf(false) }
         config.showTopScreensaver, config.showTopDeviceSettings, config.showTopHadith
     ) {
         if (showToolsMenu) {
-            delay(80)
+            // انتظار اكتمال رسم الإطار قبل طلب التركيز بدلاً من أي تأخير ثابت
+            withFrameNanos { }
             val order = config.topBarOrder.ifEmpty { topBarToolKeys }
             val firstVisible = order.firstOrNull { key -> isTopToolVisible(key, config) }
             val requester = when (firstVisible) {
