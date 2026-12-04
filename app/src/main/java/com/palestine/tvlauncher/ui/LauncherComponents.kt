@@ -38,8 +38,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
@@ -55,7 +53,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.core.graphics.drawable.toBitmap
 import com.palestine.tvlauncher.data.LauncherConfig
 import com.palestine.tvlauncher.data.LauncherPreferences
 import com.palestine.tvlauncher.data.TabItem
@@ -82,6 +79,16 @@ fun AppDockRow(
 ) {
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
+    // الظل والتدرّج محسوبان مسبقاً على مستوى الصف لتقليل تكلفة التنقل بين الأيقونات
+    val density = LocalDensity.current
+    val tileShadowPx = remember(density) { with(density) { 14.dp.toPx() } }
+    val tileBgBrushes = remember(apps, config.appIconOpacity) {
+        apps.associate { app ->
+            app.packageName to Brush.linearGradient(
+                listOf(app.dominantColor.copy(alpha = 0.45f * config.appIconOpacity), Color(0xFF0F172A))
+            )
+        }
+    }
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
@@ -99,10 +106,12 @@ fun AppDockRow(
                     app = app,
                     config = config,
                     displayName = config.appCustomNames[app.packageName] ?: app.label,
+                    tileShadowPx = tileShadowPx,
+                    tileBgBrush = tileBgBrushes[app.packageName]!!,
                     onClick = { try { onLaunchApp(app) } catch (_: Exception) {} },
                     onLongClick = { onLongPress?.invoke(app) },
                     onFocused = {
-                        scope.launch { runCatching { listState.animateScrollToItem(index) } }
+                        scope.launch { runCatching { listState.scrollToItem(index) } }
                     }
                 )
             }
@@ -115,6 +124,8 @@ private fun TvAppTile(
     app: TvAppInfo,
     config: LauncherConfig,
     displayName: String,
+    tileShadowPx: Float,
+    tileBgBrush: Brush,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
     onFocused: (() -> Unit)? = null
@@ -143,22 +154,9 @@ private fun TvAppTile(
     val configGlowColor = Color(config.appFocusGlowColor).copy(alpha = glowAlpha)
     val effectiveGlowColor = if (config.appDynamicColor) dynamicGlowColor else configGlowColor
 
-    // الظل والتدرّج محسوبان مسبقاً خارج حلقة الرسم لتقليل تكلفة التنقل بين الأيقونات
+    // إطار مضيء ناعم خفيف يحافظ على اللون الديناميكي لكل تطبيق دون ظلال ثقيلة
     val density = LocalDensity.current
-    val tileShadowPx = remember(density) { with(density) { 14.dp.toPx() } }
-    val tileBgBrush = remember(app.dominantColor, config.appIconOpacity) {
-        Brush.linearGradient(
-            listOf(app.dominantColor.copy(alpha = 0.45f * config.appIconOpacity), Color(0xFF0F172A))
-        )
-    }
-
-    val cachedBitmap: ImageBitmap? = remember(app.packageName) {
-        try {
-            app.bannerOrIcon.toBitmap(width = 160, height = 100).asImageBitmap()
-        } catch (_: Exception) {
-            null
-        }
-    }
+    val glowRingWidth = remember(tileShadowPx) { with(density) { (tileShadowPx * 0.28f).toDp() } }
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -188,14 +186,11 @@ private fun TvAppTile(
         Box(
             modifier = Modifier
                 .size(tileW, tileH)
-                .graphicsLayer {
-                    if (isFocused && glowAlpha > 0f) {
-                        // ظل أخف على معالج التلفاز لتقليل تكلفة الرسم أثناء التنقل
-                        shadowElevation = tileShadowPx * glowAlpha
-                        spotShadowColor = effectiveGlowColor
-                        ambientShadowColor = effectiveGlowColor
-                    }
-                }
+                .then(
+                    if (isFocused && glowAlpha > 0f) Modifier
+                        .border(glowRingWidth, effectiveGlowColor.copy(alpha = 0.30f * glowAlpha), shape)
+                    else Modifier
+                )
                 .clip(shape)
                 .background(tileBgBrush)
                 .border(
@@ -205,9 +200,9 @@ private fun TvAppTile(
                 ),
             contentAlignment = Alignment.Center
         ) {
-            if (cachedBitmap != null) {
+            app.iconBitmap?.let { bmp ->
                 Image(
-                    bitmap = cachedBitmap,
+                    bitmap = bmp,
                     contentDescription = app.label,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
@@ -238,6 +233,15 @@ fun DeviceAppsGrid(
     focusRequester: FocusRequester? = null,
     onBack: (() -> Unit)? = null
 ) {
+    val density = LocalDensity.current
+    val tileShadowPx = remember(density) { with(density) { 14.dp.toPx() } }
+    val tileBgBrushes = remember(apps, config.appIconOpacity) {
+        apps.associate { app ->
+            app.packageName to Brush.linearGradient(
+                listOf(app.dominantColor.copy(alpha = 0.45f * config.appIconOpacity), Color(0xFF0F172A))
+            )
+        }
+    }
     LazyVerticalGrid(
         columns = GridCells.Fixed(columns),
         modifier = Modifier
@@ -252,6 +256,8 @@ fun DeviceAppsGrid(
                 app = app,
                 config = config,
                 displayName = config.appCustomNames[app.packageName] ?: app.label,
+                tileShadowPx = tileShadowPx,
+                tileBgBrush = tileBgBrushes[app.packageName]!!,
                 onClick = { try { onLaunchApp(app) } catch (_: Exception) {} },
                 onLongClick = { onLongPress(app) }
             )
