@@ -6,9 +6,6 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.Drawable
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.core.graphics.drawable.toBitmap
 import androidx.palette.graphics.Palette
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -17,8 +14,7 @@ data class TvAppInfo(
     val label: String,
     val packageName: String,
     val bannerOrIcon: Drawable,
-    val dominantColor: Color,
-    val iconBitmap: ImageBitmap? = null
+    val dominantColor: Color
 )
 
 object AppManager {
@@ -45,17 +41,11 @@ object AppManager {
             } catch (_: Exception) {
                 info.loadIcon(pm)
             }
-            val iconBitmap = try {
-                icon.toBitmap(width = 128, height = 128).asImageBitmap()
-            } catch (_: Exception) {
-                null
-            }
             map[pkg] = TvAppInfo(
                 label = label,
                 packageName = pkg,
                 bannerOrIcon = icon,
-                dominantColor = getColor(icon),
-                iconBitmap = iconBitmap
+                dominantColor = getColor(icon)
             )
         }
         map.values.toList()
