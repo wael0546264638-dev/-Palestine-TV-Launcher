@@ -1307,15 +1307,10 @@ AppDockRow(
                             config = config, onDismiss = { expandedDialog = null },
                             onNavigate = { expandedDialog = it }
                         )
-                        "tasks" -> TasksExpandedDialog(
+                        "tasks", "reminders" -> TasksRemindersExpandedDialog(
                             config = config,
                             onAddTask = { task -> scope.launch { prefs.saveTasks(config.tasks + task) } },
                             onRemoveTask = { task -> scope.launch { prefs.saveTasks(config.tasks - task) } },
-                            onDismiss = { expandedDialog = null },
-                            onNavigate = { expandedDialog = it }
-                        )
-                        "reminders" -> RemindersExpandedDialog(
-                            config = config,
                             onAddReminder = { rem -> scope.launch { prefs.saveReminders(config.reminders + rem) } },
                             onDismiss = { expandedDialog = null },
                             onNavigate = { expandedDialog = it }

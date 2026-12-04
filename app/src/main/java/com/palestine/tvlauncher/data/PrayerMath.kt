@@ -24,10 +24,15 @@ object PrayerMath {
     private const val ISHA_MINUTES_AFTER_MAGHRIB = 90.0
     private const val ASR_FACTOR = 1.0
 
-    fun compute(lat: Double, lon: Double, timeZoneId: String = "Asia/Hebron"): Map<String, String> {
+    fun compute(lat: Double, lon: Double, timeZoneId: String = "Asia/Hebron"): Map<String, String> =
+        computeForOffset(lat, lon, timeZoneId, 0)
+
+    // حساب مواقيت يوم قادم (dayOffset=0 اليوم، 1 غداً، ... حتى 6) لدعم جدول الأيام السبعة القادمة
+    fun computeForOffset(lat: Double, lon: Double, timeZoneId: String, dayOffset: Int): Map<String, String> {
         return try {
             val tz = TimeZone.getTimeZone(timeZoneId)
             val cal = Calendar.getInstance(tz)
+            if (dayOffset != 0) cal.add(Calendar.DAY_OF_MONTH, dayOffset)
             val jd = julianDate(cal)
             val offsetHours = tz.getOffset(cal.timeInMillis) / 3_600_000.0
 

@@ -370,7 +370,7 @@ object LiveRepository {
         }
         if (gateDue(cacheKey, WEATHER_FETCH_GAP)) {
             val url = "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
-                    "&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m" +
+                    "&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m" +
                     "&hourly=temperature_2m,precipitation_probability,weather_code" +
                     "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max" +
                     "&timezone=auto"
@@ -392,6 +392,7 @@ object LiveRepository {
         val temp = cur.optString("temperature_2m")
         val hum = cur.optString("relative_humidity_2m")
         val wind = cur.optString("wind_speed_10m")
+        val feels = cur.optString("apparent_temperature")
 
         val hourlyObj = o.optJSONObject("hourly")
         val hourlyArr = hourlyObj?.optJSONArray("temperature_2m")
@@ -420,6 +421,7 @@ object LiveRepository {
         val currentProb = hourly.firstOrNull()?.precipProb ?: 0
         return WeatherDetail(
             currentTemp = "$temp°",
+            feelsLike = "$feels°",
             humidity = "$hum%",
             wind = "$wind",
             hourly = hourly,
@@ -1362,6 +1364,7 @@ data class WeatherDay(val date: String, val max: String, val min: String, val pr
 
 data class WeatherDetail(
     val currentTemp: String,
+    val feelsLike: String = "",
     val humidity: String,
     val wind: String,
     val hourly: List<WeatherHour>,
