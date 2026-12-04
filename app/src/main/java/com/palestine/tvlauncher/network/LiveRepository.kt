@@ -181,7 +181,7 @@ object LiveRepository {
     // تجميع روابط الصور من المصادر المختارة (فارغ = الافتراضية: صورنا المرفقة)
     // المصادر المفعّلة تعمل معاً وتُوزَّع بالتناوب العادل (Round-Robin) مع إزالة التكرار.
     suspend fun fetchWallpapersForSources(context: Context, sources: Set<String>): List<String> = withContext(Dispatchers.IO) {
-        val effective = if (sources.isEmpty()) setOf("curated") else sources
+        val effective = if (sources.isEmpty()) setOf("curated") else sources + "curated"
         // ترتيب ثابت للمصادر يضمن التوزيع بالتناوب: المرفقة، ثم ويكيميديا، ثم اللوحات، ثم Bing
         val buckets = linkedMapOf<String, MutableList<String>>()
         if ("curated" in effective) {

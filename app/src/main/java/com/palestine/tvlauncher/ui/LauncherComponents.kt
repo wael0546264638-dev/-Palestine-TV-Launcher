@@ -82,8 +82,6 @@ fun AppDockRow(
 ) {
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
-    val density = LocalDensity.current
-    val tileShadowPx = remember(density) { with(density) { 14.dp.toPx() } }
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),

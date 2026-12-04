@@ -230,8 +230,16 @@ fun InteractiveTabsCard(
         cardHasFocus -> accent
         else -> faintBorder
     }
-    val cardShadowElevation = if (cardHasFocus && config.focusGlowEnabled) with(LocalDensity.current) { 8.dp.toPx() } else 0f
-    val cardSpotShadowColor = if (cardHasFocus && config.focusGlowEnabled) Color(config.focusGlowColor).copy(alpha = 0.5f) else Color.Transparent
+    val cardShadowElevation = remember(cardHasFocus, isCardEntered, config.focusGlowEnabled) {
+        when {
+            isCardEntered && config.focusGlowEnabled -> with(density) { 10.dp.toPx() }
+            cardHasFocus && config.focusGlowEnabled -> with(density) { 6.dp.toPx() }
+            else -> 0f
+        }
+    }
+    val cardSpotShadowColor = remember(cardHasFocus, config.focusGlowEnabled) {
+        if (cardHasFocus && config.focusGlowEnabled) Color(config.focusGlowColor).copy(alpha = 0.5f) else Color.Transparent
+    }
     // إطار داخلي مزدوج (توهّج داخلي مميز) يظهر فقط عند الدخول إلى البطاقة
     val innerFrameColor = if (isCardEntered) Color(config.focusGlowColor).copy(alpha = 0.55f) else Color.Transparent
 
