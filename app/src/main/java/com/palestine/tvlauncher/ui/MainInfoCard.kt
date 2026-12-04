@@ -47,6 +47,7 @@ import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -119,6 +120,10 @@ fun InteractiveTabsCard(
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
+    // قيم الظلال محسوبة مسبقاً خارج حلقات الرسم حتى لا يُعاد حساب التحويل إلى البكسل أثناء التنقل
+    val nextRowShadowPx = remember(density) { with(density) { 8.dp.toPx() } }
+    val nextIconShadowPx = remember(density) { with(density) { 4.dp.toPx() } }
+    val badgeShadowPx = remember(density) { with(density) { 3.dp.toPx() } }
     val tabs = cardTabs
     var selectedTab by remember { mutableIntStateOf(0) }
 
@@ -147,8 +152,34 @@ fun InteractiveTabsCard(
     // اللون المتكيّف مع خلفية الشاشة السائدة (لون العنوان والخطوط الداخلية والإطار المحدّد)
     val accent = remember(dominantColor) { dominantColor.copy(alpha = 0.85f) }
     val glassAlpha = config.cardBgOpacity.coerceIn(0.08f, 0.92f)
-    // التصميم الزجاجي متكيّف مع لون الخلفية السائد (مزج خفيف بين الأزرق الداكن واللون المهيمن)
-    val glassBase = Color(0xD90B1220)
+    // زجاج داكن متكيّف تماماً مع اللون السائد لصورة الخلفية (إعتام 60%، بدون أي لون أزرق ثابت)
+    val glassBase = remember(dominantColor, glassAlpha) {
+        Color(
+            red = dominantColor.red * 0.40f,
+            green = dominantColor.green * 0.40f,
+            blue = dominantColor.blue * 0.40f,
+            alpha = glassAlpha
+        )
+    }
+    // حدّ رفيع خافت متكيّف مع اللون السائد (شفافية 16%)
+    val faintBorder = remember(dominantColor) { dominantColor.copy(alpha = 0.16f) }
+    // خط أفقي متدرّج رفيع تحت عنوان التبويب (مستوحى من .week .hd::after في saudi-tv.html)
+    val headerGradient = remember(accent) {
+        Brush.horizontalGradient(listOf(accent.copy(alpha = 0.5f), Color.Transparent))
+    }
+    // فرش التدرّج للصفوف المميّزة (محسوبة مرة واحدة لتجنّب التخصيص أثناء إعادة الرسم)
+    val nextRowBrush = remember {
+        Brush.horizontalGradient(
+            listOf(
+                Color(0xFFFBBF24).copy(alpha = 0.45f),
+                Color(0xFFF59E0B).copy(alpha = 0.25f),
+                Color(0xFFEF4444).copy(alpha = 0.15f)
+            )
+        )
+    }
+    val badgeBrush = remember {
+        Brush.horizontalGradient(listOf(Color(0xFFFBBF24), Color(0xFFF59E0B)))
+    }
 
     val scope = rememberCoroutineScope()
     var todaysHadith by remember(config.cityTimeZone) { mutableStateOf<HadithItem?>(null) }
@@ -197,7 +228,7 @@ fun InteractiveTabsCard(
     val cardBorderColor = when {
         isCardEntered -> Color(config.focusGlowColor)
         cardHasFocus -> accent
-        else -> Color.White.copy(alpha = 0.16f)
+        else -> faintBorder
     }
     val cardShadowElevation = if (cardHasFocus && config.focusGlowEnabled) with(LocalDensity.current) { 8.dp.toPx() } else 0f
     val cardSpotShadowColor = if (cardHasFocus && config.focusGlowEnabled) Color(config.focusGlowColor).copy(alpha = 0.5f) else Color.Transparent
@@ -263,7 +294,7 @@ fun InteractiveTabsCard(
                 shadowElevation = cardShadowElevation
                 spotShadowColor = cardSpotShadowColor
             },
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(12.dp),
         color = glassBase,
         border = BorderStroke(
             width = cardBorderWidth,
@@ -301,9 +332,10 @@ fun InteractiveTabsCard(
                     text = currentTabTitle,
                     color = accent,
                     fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = 0.18.em,
                     textAlign = TextAlign.Center,
-                    fontFamily = AppFontCache.thmanyah
+                    fontFamily = AppFontCache.thmanyahMedium
                 )
                 if (isCardEntered && effectiveTabs.size > 1) {
                     Spacer(modifier = Modifier.width(8.dp))
@@ -319,15 +351,20 @@ fun InteractiveTabsCard(
                     )
                 }
             }
-            HorizontalDivider(color = accent.copy(alpha = 0.18f))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(headerGradient)
+            )
 
             Spacer(modifier = Modifier.height(10.dp))
 
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 val currentTab = effectiveTabs.getOrElse(selectedTab) { null }
                 when (currentTab?.key) {
-                     "prayer" -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                           Text(prayerInfo.remainingText, color = accent, fontWeight = FontWeight.Bold, fontSize = 15.sp, fontFamily = AppFontCache.thmanyah)
+                     "prayer" -> Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(prayerInfo.remainingText, color = accent, fontWeight = FontWeight.Bold, fontSize = 15.sp, fontFamily = AppFontCache.thmanyah)
                           val rows = listOf(
                               "الفجر" to prayerInfo.fajr,
                               "الشروق" to prayerInfo.sunrise,
@@ -344,23 +381,15 @@ fun InteractiveTabsCard(
                                        .clip(RoundedCornerShape(12.dp))
                                        .then(
                                            if (isNext) Modifier
-                                               .background(
-                                                   Brush.horizontalGradient(
-                                                       listOf(
-                                                           Color(0xFFFBBF24).copy(alpha = 0.45f),
-                                                           Color(0xFFF59E0B).copy(alpha = 0.25f),
-                                                           Color(0xFFEF4444).copy(alpha = 0.15f)
-                                                       )
-                                                   )
-                                               )
+                                               .background(nextRowBrush)
                                                .border(2.5.dp, Color(0xFFFBBF24), RoundedCornerShape(12.dp))
                                              .graphicsLayer {
-                                                 shadowElevation = with(density) { 8.dp.toPx() }
+                                                 shadowElevation = nextRowShadowPx
                                                 spotShadowColor = Color(0xFFFBBF24).copy(alpha = 0.4f)
                                             }
                                            else Modifier
                                        )
-                                       .padding(horizontal = 12.dp, vertical = if (isNext) 8.dp else 5.dp),
+                                       .padding(horizontal = 12.dp, vertical = if (isNext) 6.dp else 3.dp),
                                    horizontalArrangement = Arrangement.SpaceBetween,
                                    verticalAlignment = Alignment.CenterVertically
                                ) {
@@ -377,7 +406,7 @@ fun InteractiveTabsCard(
                                                    modifier = Modifier
                                                        .size(18.dp)
                                                          .graphicsLayer {
-                                                             shadowElevation = with(density) { 4.dp.toPx() }
+                                                             shadowElevation = nextIconShadowPx
                                                             spotShadowColor = Color(0xFFFBBF24).copy(alpha = 0.6f)
                                                         }
                                                )
@@ -387,7 +416,8 @@ fun InteractiveTabsCard(
                                            name,
                                            color = if (isNext) Color(0xFFFBBF24) else Color.White,
                                            fontWeight = if (isNext) FontWeight.Bold else FontWeight.Medium,
-                                           fontSize = if (isNext) 15.sp else 14.sp
+                                           fontSize = if (isNext) 15.sp else 14.sp,
+                                           fontFamily = AppFontCache.thmanyah
                                        )
                                        if (isNext) {
                                            Text(
@@ -395,16 +425,13 @@ fun InteractiveTabsCard(
                                                color = Color(0xFF0F172A),
                                                fontSize = 11.sp,
                                                fontWeight = FontWeight.ExtraBold,
+                                               fontFamily = AppFontCache.thmanyah,
                                                modifier = Modifier
                                                    .clip(RoundedCornerShape(8.dp))
-                                                   .background(
-                                                       Brush.horizontalGradient(
-                                                           listOf(Color(0xFFFBBF24), Color(0xFFF59E0B))
-                                                       )
-                                                   )
+                                                   .background(badgeBrush)
                                                    .padding(horizontal = 10.dp, vertical = 2.dp)
                                                      .graphicsLayer {
-                                                         shadowElevation = with(density) { 3.dp.toPx() }
+                                                         shadowElevation = badgeShadowPx
                                                         spotShadowColor = Color(0xFFF59E0B).copy(alpha = 0.5f)
                                                     }
                                            )
@@ -519,12 +546,12 @@ fun InteractiveTabsCard(
                           val hadith = todaysHadith
                           if (hadith != null) {
                                Text("حديث اليوم", color = accent, fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = AppFontCache.thmanyah)
-                              Text(hadith.text, color = Color.White, fontSize = 17.sp, textAlign = TextAlign.Center)
-                              Spacer(modifier = Modifier.height(10.dp))
-                              Text("الشرح: ${hadith.explanation.ifBlank { "غير متوفر" }}", color = Color(0xFFCBD5E1), fontSize = 14.sp)
-                              Text("الفوائد: ${hadith.benefits.ifBlank { "غير متوفرة" }}", color = Color(0xFFE1BEE7), fontSize = 14.sp)
-                              Spacer(modifier = Modifier.height(6.dp))
-                              Text("المصدر: ${hadith.source.ifBlank { "مستنبط" }}", color = Color(0xFF94A3B8), fontSize = 13.sp)
+                               Text(hadith.text, color = Color.White, fontSize = 17.sp, textAlign = TextAlign.Center, fontFamily = AppFontCache.notoNaskh)
+                               Spacer(modifier = Modifier.height(10.dp))
+                               Text("الشرح: ${hadith.explanation.ifBlank { "غير متوفر" }}", color = Color(0xFFCBD5E1), fontSize = 14.sp, fontFamily = AppFontCache.notoNaskh)
+                               Text("الفوائد: ${hadith.benefits.ifBlank { "غير متوفرة" }}", color = Color(0xFFE1BEE7), fontSize = 14.sp, fontFamily = AppFontCache.notoNaskh)
+                               Spacer(modifier = Modifier.height(6.dp))
+                               Text("المصدر: ${hadith.source.ifBlank { "مستنبط" }}", color = Color(0xFF94A3B8), fontSize = 13.sp, fontFamily = AppFontCache.thmanyah)
                           } else {
                               Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                   Text("جاري تحميل حديث اليوم...", color = accent, fontSize = 16.sp)

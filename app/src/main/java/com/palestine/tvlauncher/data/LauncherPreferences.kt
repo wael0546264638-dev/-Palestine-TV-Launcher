@@ -269,6 +269,9 @@ data class LauncherConfig(
     // إظهار/إخفاء البطاقة الرئيسية بالكامل
     val showMainCard: Boolean = true,
 
+    // تبديل موضع الساعة والبطاقة: false = الساعة يساراً والبطاقة يميناً (الافتراضي)، true = الساعة يميناً والبطاقة يساراً
+    val swapClockCard: Boolean = false,
+
     // أزواج الفوركس المختارة للعرض (فارغ = الكل)
     val forexPairs: Set<String> = emptySet(),
 
@@ -444,6 +447,9 @@ class LauncherPreferences(private val context: Context) {
         // إظهار/إخفاء البطاقة الرئيسية
         val SHOW_MAIN_CARD = booleanPreferencesKey("show_main_card")
 
+        // تبديل موضع الساعة والبطاقة
+        val SWAP_CLOCK_CARD = booleanPreferencesKey("swap_clock_card")
+
         // أزواج الفوركس المختارة
         val FOREX_PAIRS = stringSetPreferencesKey("forex_pairs")
 
@@ -589,6 +595,8 @@ class LauncherPreferences(private val context: Context) {
             expansionTabVisible = p[EXPANSION_TAB_VISIBLE] ?: cardTabs.map { it.key }.toSet(),
 
             showMainCard = p[SHOW_MAIN_CARD] ?: true,
+
+            swapClockCard = p[SWAP_CLOCK_CARD] ?: false,
 
             forexPairs = p[FOREX_PAIRS] ?: emptySet(),
 

@@ -1042,98 +1042,111 @@ val mediaPlayer = remember { MediaPlayer() }
                      horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (config.showMainCard) {
-                        InteractiveTabsCard(
-                            modifier = Modifier
-                                .weight(0.54f)
-                                .fillMaxHeight()
-                                .graphicsLayer {
-                                    translationX = config.cardOffsetX
-                                    translationY = config.cardOffsetY
-                                    scaleX = config.cardScale
-                                    scaleY = config.cardScale
-                                },
-                            config = config,
-                            prayerInfo = prayerInfo,
-                            liveFeed = liveFeed,
-                            hijriDate = hijriDate,
-                            gregorianDate = gregorianDate,
-                            weatherDetail = weatherDetail,
-                            newsArticles = newsArticles,
-                            espnMatches = espnMatches,
-                            espnStandings = espnStandings,
-                            forexRates = forexRates,
-                            cryptoPrices = cryptoPrices,
-                            quranRadios = quranRadios,
-                            onAddTask = { task -> scope.launch { prefs.saveTasks(config.tasks + task) } },
-                            onRemoveTask = { task -> scope.launch { prefs.saveTasks(config.tasks - task) } },
-                            onAddReminder = { rem -> scope.launch { prefs.saveReminders(config.reminders + rem) } },
-                            onExpandTab = { key -> expandedDialog = key },
-                            onExpand = { tabCardExpanded = it },
-                            onOpenAthkar = { showAdhkarDialog = true },
-                            dominantColor = wallpaperDominant,
-                            cardFocusRequester = cardFocusRequester
-                        )
-
-                        Spacer(modifier = Modifier.width(18.dp))
-                    }
-
-                    Column(
-                        modifier = Modifier
-                            .weight(if (config.showMainCard) 0.46f else 1f)
-                            .fillMaxWidth()
-                            .graphicsLayer {
-                                translationX = config.clockOffsetX
-                                translationY = config.clockOffsetY
-                                scaleX = config.clockScale
-                                scaleY = config.clockScale
-                            },
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        ArabicClockDisplay(timeZoneId = config.cityTimeZone, clockStyle = config.clockStyle)
-                        val dateString = when (config.dateDisplayMode) {
-                            0 -> "$hijriDate  |  $gregorianDate"
-                            1 -> hijriDate
-                            2 -> gregorianDate
-                            else -> ""
+                    val mainCardSlot: @Composable () -> Unit = {
+                        if (config.showMainCard) {
+                            InteractiveTabsCard(
+                                modifier = Modifier
+                                    .weight(0.54f)
+                                    .fillMaxHeight()
+                                    .graphicsLayer {
+                                        translationX = config.cardOffsetX
+                                        translationY = config.cardOffsetY
+                                        scaleX = config.cardScale
+                                        scaleY = config.cardScale
+                                    },
+                                config = config,
+                                prayerInfo = prayerInfo,
+                                liveFeed = liveFeed,
+                                hijriDate = hijriDate,
+                                gregorianDate = gregorianDate,
+                                weatherDetail = weatherDetail,
+                                newsArticles = newsArticles,
+                                espnMatches = espnMatches,
+                                espnStandings = espnStandings,
+                                forexRates = forexRates,
+                                cryptoPrices = cryptoPrices,
+                                quranRadios = quranRadios,
+                                onAddTask = { task -> scope.launch { prefs.saveTasks(config.tasks + task) } },
+                                onRemoveTask = { task -> scope.launch { prefs.saveTasks(config.tasks - task) } },
+                                onAddReminder = { rem -> scope.launch { prefs.saveReminders(config.reminders + rem) } },
+                                onExpandTab = { key -> expandedDialog = key },
+                                onExpand = { tabCardExpanded = it },
+                                onOpenAthkar = { showAdhkarDialog = true },
+                                dominantColor = wallpaperDominant,
+                                cardFocusRequester = cardFocusRequester
+                            )
                         }
-                        HomeDateLine(dateString = dateString)
-
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(modifier = Modifier.onKeyEvent { event ->
-                                if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionRight) {
-                                    runCatching { cardFocusRequester.requestFocus() }
-                                    true
-                                } else false
-                            }) {
-                                PillActionButton(
-                                    label = "أذكار الصباح والمساء",
-                                    icon = Icons.Default.AutoAwesome,
-                                    onClick = { showAdhkarDialog = true },
-                                    focusRequester = dhikrFocusRequester
-                                )
+                    }
+                    val clockSlot: @Composable () -> Unit = {
+                        Column(
+                            modifier = Modifier
+                                .weight(if (config.showMainCard) 0.46f else 1f)
+                                .fillMaxWidth()
+                                .graphicsLayer {
+                                    translationX = config.clockOffsetX
+                                    translationY = config.clockOffsetY
+                                    scaleX = config.clockScale
+                                    scaleY = config.clockScale
+                                },
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            ArabicClockDisplay(timeZoneId = config.cityTimeZone, clockStyle = config.clockStyle)
+                            val dateString = when (config.dateDisplayMode) {
+                                0 -> "$hijriDate  |  $gregorianDate"
+                                1 -> hijriDate
+                                2 -> gregorianDate
+                                else -> ""
                             }
-                            Surface(
-                                shape = CircleShape,
-                                color = Color.Black.copy(alpha = 0.50f),
-                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f))
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(Icons.Default.WbSunny, contentDescription = null, tint = Color(0xFFFBBF24), modifier = Modifier.size(20.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = PalestineData.toArabicDigits("${liveFeed.currentTemp.ifBlank { weatherDetail?.currentTemp ?: "" }} ${config.cityName}"),
-                                        color = Color.White,
-                                        fontSize = 14.sp
+                            HomeDateLine(dateString = dateString)
+
+                            Spacer(modifier = Modifier.height(12.dp))
+
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Box(modifier = Modifier.onKeyEvent { event ->
+                                    if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionRight) {
+                                        runCatching { cardFocusRequester.requestFocus() }
+                                        true
+                                    } else false
+                                }) {
+                                    PillActionButton(
+                                        label = "أذكار الصباح والمساء",
+                                        icon = Icons.Default.AutoAwesome,
+                                        onClick = { showAdhkarDialog = true },
+                                        focusRequester = dhikrFocusRequester
                                     )
+                                }
+                                Surface(
+                                    shape = CircleShape,
+                                    color = Color.Black.copy(alpha = 0.50f),
+                                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f))
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(Icons.Default.WbSunny, contentDescription = null, tint = Color(0xFFFBBF24), modifier = Modifier.size(20.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = PalestineData.toArabicDigits("${liveFeed.currentTemp.ifBlank { weatherDetail?.currentTemp ?: "" }} ${config.cityName}"),
+                                            color = Color.White,
+                                            fontSize = 14.sp
+                                        )
+                                    }
                                 }
                             }
                         }
+                    }
+                    // التبديل بين موضع الساعة والبطاقة: الافتراضي (البطاقة يميناً) أو المعكوس (البطاقة يساراً)
+                    if (config.swapClockCard) {
+                        clockSlot()
+                        if (config.showMainCard) {
+                            Spacer(modifier = Modifier.width(18.dp))
+                            mainCardSlot()
+                        }
+                    } else {
+                        mainCardSlot()
+                        if (config.showMainCard) Spacer(modifier = Modifier.width(18.dp))
+                        clockSlot()
                     }
                 }
 

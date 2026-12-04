@@ -23,6 +23,7 @@ import androidx.compose.foundation.focusable
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -142,6 +143,15 @@ private fun TvAppTile(
     val configGlowColor = Color(config.appFocusGlowColor).copy(alpha = glowAlpha)
     val effectiveGlowColor = if (config.appDynamicColor) dynamicGlowColor else configGlowColor
 
+    // الظل والتدرّج محسوبان مسبقاً خارج حلقة الرسم لتقليل تكلفة التنقل بين الأيقونات
+    val density = LocalDensity.current
+    val tileShadowPx = remember(density) { with(density) { 14.dp.toPx() } }
+    val tileBgBrush = remember(app.dominantColor, config.appIconOpacity) {
+        Brush.linearGradient(
+            listOf(app.dominantColor.copy(alpha = 0.45f * config.appIconOpacity), Color(0xFF0F172A))
+        )
+    }
+
     val cachedBitmap: ImageBitmap? = remember(app.packageName) {
         try {
             app.bannerOrIcon.toBitmap(width = 160, height = 100).asImageBitmap()
@@ -181,17 +191,13 @@ private fun TvAppTile(
                 .graphicsLayer {
                     if (isFocused && glowAlpha > 0f) {
                         // ظل أخف على معالج التلفاز لتقليل تكلفة الرسم أثناء التنقل
-                        shadowElevation = 14.dp.toPx() * glowAlpha
+                        shadowElevation = tileShadowPx * glowAlpha
                         spotShadowColor = effectiveGlowColor
                         ambientShadowColor = effectiveGlowColor
                     }
                 }
                 .clip(shape)
-                .background(
-                    Brush.linearGradient(
-                        listOf(app.dominantColor.copy(alpha = 0.45f * config.appIconOpacity), Color(0xFF0F172A))
-                    )
-                )
+                .background(tileBgBrush)
                 .border(
                     width = if (isFocused) 2.dp else 1.dp,
                     color = if (isFocused) effectiveGlowColor else Color.White.copy(alpha = 0.2f),

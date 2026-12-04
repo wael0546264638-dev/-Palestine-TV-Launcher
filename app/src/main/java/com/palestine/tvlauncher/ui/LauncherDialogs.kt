@@ -653,6 +653,16 @@ fun CardTransparencySection(
                 fontSize = 12.sp
             )
         }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            SettingOptionPill("تبديل موضع الساعة والبطاقة", config.swapClockCard) {
+                scope.launch { prefs.updateConfig { it[LauncherPreferences.SWAP_CLOCK_CARD] = !config.swapClockCard } }
+            }
+            Text(
+                if (config.swapClockCard) "الساعة يميناً والبطاقة يساراً" else "الساعة يساراً والبطاقة يميناً",
+                color = Color(0xFF94A3B8),
+                fontSize = 12.sp
+            )
+        }
         StepAdjustRow(
             title = "شفافية البطاقة",
             valueLabel = PalestineData.toArabicDigits("${(config.cardBgOpacity * 100).toInt()}%"),
