@@ -78,7 +78,6 @@ fun AppDockRow(
     onLongPress: ((TvAppInfo) -> Unit)? = null
 ) {
     val listState = rememberLazyListState()
-    val scope = rememberCoroutineScope()
     // الظل والتدرّج محسوبان مسبقاً على مستوى الصف لتقليل تكلفة التنقل بين الأيقونات
     val density = LocalDensity.current
     val tileShadowPx = remember(density) { with(density) { 14.dp.toPx() } }
@@ -101,7 +100,7 @@ fun AppDockRow(
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            itemsIndexed(apps, key = { _, app -> app.packageName }) { index, app ->
+            itemsIndexed(apps, key = { _, app -> app.packageName }, contentType = { _, _ -> "app" }) { index, app ->
                 TvAppTile(
                     app = app,
                     config = config,
@@ -109,10 +108,7 @@ fun AppDockRow(
                     tileShadowPx = tileShadowPx,
                     tileBgBrush = tileBgBrushes[app.packageName]!!,
                     onClick = { try { onLaunchApp(app) } catch (_: Exception) {} },
-                    onLongClick = { onLongPress?.invoke(app) },
-                    onFocused = {
-                        scope.launch { runCatching { listState.scrollToItem(index) } }
-                    }
+                    onLongClick = { onLongPress?.invoke(app) }
                 )
             }
         }
@@ -128,14 +124,13 @@ private fun TvAppTile(
     tileBgBrush: Brush,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
-    onFocused: (() -> Unit)? = null,
     onUp: (() -> Boolean)? = null
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
     val focusScale by animateFloatAsState(
         targetValue = if (isFocused) config.appFocusScale.coerceIn(1.0f, 1.25f) else 1.0f,
-        animationSpec = tween(120),
+        animationSpec = tween(80),
         label = "app_tile_scale"
     )
     val (baseW, baseH) = when (config.appIconSize) {
@@ -168,7 +163,6 @@ private fun TvAppTile(
                 scaleY = focusScale
             }
             .focusable(interactionSource = interactionSource)
-            .onFocusChanged { if (it.isFocused) onFocused?.invoke() }
             .pointerInput(Unit) {
                 detectTapGestures(
                     onTap = { onClick() },
@@ -249,24 +243,15 @@ fun DeviceAppsGrid(
             )
         }
     }
-    var focusedIndex by remember { mutableIntStateOf(-1) }
     LazyVerticalGrid(
         columns = GridCells.Fixed(columns),
         modifier = Modifier
             .fillMaxSize()
-            .focusRequester(focusRequester ?: remember { FocusRequester() })
-            .onKeyEvent { event ->
-                if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionUp && focusedIndex < columns) {
-                    onBack?.invoke()
-                    true
-                } else {
-                    false
-                }
-            },
+            .focusRequester(focusRequester ?: remember { FocusRequester() }),
         verticalArrangement = Arrangement.spacedBy(14.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        gridItemsIndexed(apps, key = { _, app -> app.packageName }) { index, app ->
+        gridItemsIndexed(apps, key = { _, app -> app.packageName }, contentType = { _, _ -> "app" }) { index, app ->
             TvAppTile(
                 app = app,
                 config = config,
@@ -275,7 +260,6 @@ fun DeviceAppsGrid(
                 tileBgBrush = tileBgBrushes[app.packageName]!!,
                 onClick = { try { onLaunchApp(app) } catch (_: Exception) {} },
                 onLongClick = { onLongPress(app) },
-                onFocused = { focusedIndex = index },
                 onUp = {
                     if (index < columns) {
                         onBack?.invoke()

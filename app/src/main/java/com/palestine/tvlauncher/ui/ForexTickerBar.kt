@@ -166,9 +166,15 @@ fun ForexTickerBar(
     if (mode == 5) return
 
     val baseFontSize = config.tickerBarFontSize.sp
-    val nameSize: TextUnit = baseFontSize * 0.95f
-    val valueSize: TextUnit = baseFontSize
-    val changeSize: TextUnit = baseFontSize * 0.89f
+    val nameSize: TextUnit = remember(baseFontSize) { baseFontSize * 0.95f }
+    val valueSize: TextUnit = remember(baseFontSize) { baseFontSize }
+    val changeSize: TextUnit = remember(baseFontSize) { baseFontSize * 0.89f }
+    // أنماط النص محسوبة مرة واحدة لتقليل التخصيص أثناء حركة الشريط
+    val nameStyle = remember(nameSize) { SpanStyle(color = TAPE_NAME_COLOR, fontSize = nameSize, fontWeight = FontWeight.Normal) }
+    val valueStyle = remember(valueSize) { SpanStyle(color = TAPE_VALUE_COLOR, fontSize = valueSize, fontWeight = FontWeight.Bold) }
+    val upStyle = remember(changeSize) { SpanStyle(color = TAPE_UP_COLOR, fontSize = changeSize, fontWeight = FontWeight.Bold) }
+    val downStyle = remember(changeSize) { SpanStyle(color = TAPE_DOWN_COLOR, fontSize = changeSize, fontWeight = FontWeight.Bold) }
+    val dotStyle = remember { SpanStyle(color = TAPE_DOT_COLOR, fontWeight = FontWeight.Bold) }
 
     val tickerLine = remember(mode, forexRates, cryptoPrices, liveFeed.prices, config.forexPairs, newsTitles, hadithText) {
         val built = buildAnnotatedString {
@@ -204,22 +210,16 @@ fun ForexTickerBar(
 
                         info?.let { (value, isUp) ->
                             // بنية SaudiTV: tape-n (الاسم) ثم tape-v (القيمة) ثم tape-c (التغيير/السهم) ثم tape-dot
-                            withStyle(SpanStyle(color = TAPE_NAME_COLOR, fontSize = nameSize, fontWeight = FontWeight.Normal)) {
+                            withStyle(nameStyle) {
                                 append("   ${tickerArabicName(pair)}")
                             }
-                            withStyle(SpanStyle(color = TAPE_VALUE_COLOR, fontSize = valueSize, fontWeight = FontWeight.Bold)) {
+                            withStyle(valueStyle) {
                                 append(" $value")
                             }
-                            withStyle(
-                                SpanStyle(
-                                    color = if (isUp) TAPE_UP_COLOR else TAPE_DOWN_COLOR,
-                                    fontSize = changeSize,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            ) {
+                            withStyle(if (isUp) upStyle else downStyle) {
                                 append(if (isUp) " ▲" else " ▼")
                             }
-                            withStyle(SpanStyle(color = TAPE_DOT_COLOR, fontWeight = FontWeight.Bold)) {
+                            withStyle(dotStyle) {
                                 append("   •   ")
                             }
                         }

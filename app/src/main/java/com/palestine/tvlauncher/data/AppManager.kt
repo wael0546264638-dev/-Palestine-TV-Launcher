@@ -46,7 +46,7 @@ object AppManager {
                 info.loadIcon(pm)
             }
             val iconBitmap = try {
-                icon.toBitmap(width = 160, height = 100).asImageBitmap()
+                icon.toBitmap(width = 128, height = 128).asImageBitmap()
             } catch (_: Exception) {
                 null
             }
