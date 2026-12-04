@@ -73,9 +73,9 @@ object LiveRepository {
         null
     }
 
-    private suspend fun readSmart(context: Context, url: String, direct: suspend () -> String?): String? = withContext(Dispatchers.IO) {
-        direct()
-    }
+    // ================= جلب الخلفيات: المصادر الثلاثة معاً =================
+    // curated (صورنا المرفقة) + wikimedia/art (بحث Commons مباشر) + bing (يومية)
+    // تُوزَّع بالتناوب العادل (Round-Robin) مع إزالة التكرار.
 
     private fun isValidWallpaperUrl(url: String): Boolean {
         if (!url.startsWith("https", ignoreCase = true)) return false
@@ -85,11 +85,51 @@ object LiveRepository {
             lower.contains(".png") || lower.contains(".webp")
     }
 
+    // جلب نصي لطلبات الخلفيات مع ترويسة User-Agent صريحة (مطلوبة من Wikimedia وBing)
+    private suspend fun httpGetWallpaper(urlStr: String): String? = withContext(Dispatchers.IO) {
+        try {
+            val conn = URL(urlStr).openConnection() as HttpsURLConnection
+            conn.apply {
+                connectTimeout = 15000
+                readTimeout = 15000
+                instanceFollowRedirects = true
+                setRequestProperty("User-Agent", "PalestineTVLauncher/1.0 (Android TV wallpaper fetch; +https://github.com/Palestine-TV/Launcher)")
+                setRequestProperty("Accept", "application/json,image/avif,image/webp,image/*,*/*;q=0.8")
+            }
+            val code = conn.responseCode
+            if (code in 200..299) {
+                return@withContext conn.inputStream.bufferedReader().use { it.readText() }
+            }
+            System.err.println("HTTP $code for $urlStr")
+            null
+        } catch (e: Exception) {
+            System.err.println("Wallpaper fetch error for $urlStr: ${e.message}")
+            null
+        }
+    }
+
+    // بحث مباشر في Wikimedia Commons عبر generator=search (gsrnamespace=6)
+    // بديلاً عن التصنيفات الأب الفارغة؛ يجلب صوراً حقيقية للطبيعة واللوحات بترويسة User-Agent صريحة.
+    private suspend fun appendCommonsSearch(query: String, sink: MutableList<String>) {
+        try {
+            val q = URLEncoder.encode(query, "UTF-8")
+            val api = "https://commons.wikimedia.org/w/api.php?action=query&generator=search" +
+                "&gsrnamespace=6&gsrsearch=$q&gsrlimit=40&prop=imageinfo&iiprop=url&iiurlwidth=1920&format=json"
+            val raw = httpGetWallpaper(api) ?: return
+            val pages = JSONObject(raw).optJSONObject("query")?.optJSONObject("pages") ?: return
+            pages.keys().forEach { k ->
+                val info = pages.optJSONObject(k)?.optJSONArray("imageinfo")?.optJSONObject(0) ?: return@forEach
+                val url = info.optString("thumburl").ifBlank { info.optString("url") }
+                if (url.isNotBlank() && isValidWallpaperUrl(url)) sink.add(url)
+            }
+        } catch (_: Exception) { }
+    }
+
+    // صور Bing اليومية (HPImageArchive)
     private suspend fun appendBingWallpapers(sink: MutableList<String>) {
         try {
-            val ctx = appContext ?: return
             val bingUrl = "https://www.bing.com/HPImageArchive.aspx?format=js&idx=0&n=8&mkt=en-US"
-            val raw = readSmart(ctx, bingUrl) { httpGet(bingUrl) } ?: return
+            val raw = httpGetWallpaper(bingUrl) ?: return
             val arr = JSONObject(raw).optJSONArray("images") ?: return
             for (i in 0 until arr.length()) {
                 val u = arr.getJSONObject(i).optString("url")
@@ -101,28 +141,7 @@ object LiveRepository {
         } catch (_: Exception) { }
     }
 
-    private suspend fun appendCommonsCategory(title: String, sink: MutableList<String>) {
-        try {
-            val ctx = appContext ?: return
-            val encoded = URLEncoder.encode(title, "UTF-8")
-            val api = "https://commons.wikimedia.org/w/api.php?action=query&generator=categorymembers&gcmtitle=$encoded&gcmnamespace=6&gcmlimit=50&prop=imageinfo&iiprop=url&iiurlwidth=1920&format=json"
-            val raw = readSmart(ctx, api) { httpGet(api) } ?: return
-            val pages = JSONObject(raw).optJSONObject("query")?.optJSONObject("pages")
-            pages?.keys()?.forEach { k ->
-                val ii = pages.optJSONObject(k)?.optJSONArray("imageinfo")
-                val info = ii?.optJSONObject(0)
-                val url = info?.optString("thumburl")?.ifBlank { info.optString("url") } ?: info?.optString("url")
-                if (!url.isNullOrBlank() && isValidWallpaperUrl(url)) sink.add(url)
-            }
-        } catch (_: Exception) { }
-    }
-
-    private suspend fun appendCommonsWallpapers(category: LiveWallpaperCategory, sink: MutableList<String>) {
-        val title = category.commonsCategory ?: return
-        appendCommonsCategory(title, sink)
-    }
-
-    // ---------- مكتبة الخلفيات المختارة (٢١٩ خلفية) ----------
+    // ---------- مكتبة الخلفيات المختارة (curated) ----------
     // تُحمَّل محلياً من assets/backgrounds/curated_wallpapers.json (روابط فقط، دون أسماء خارجية)
     @Volatile
     private var curatedWallpaperCache: List<String>? = null
@@ -160,30 +179,51 @@ object LiveRepository {
     fun imageSourceTitle(id: String): String = IMAGE_SOURCES.firstOrNull { it.id == id }?.title ?: id
 
     // تجميع روابط الصور من المصادر المختارة (فارغ = الافتراضية: صورنا المرفقة)
-    // الصور المرفقة (curated) تُقرأ محلياً فوراً وتُدمج مع مصادر الشبكة، ولا يؤخر فشل الشبكة ظهورها.
+    // المصادر المفعّلة تعمل معاً وتُوزَّع بالتناوب العادل (Round-Robin) مع إزالة التكرار.
     suspend fun fetchWallpapersForSources(context: Context, sources: Set<String>): List<String> = withContext(Dispatchers.IO) {
-        val result = mutableListOf<String>()
         val effective = if (sources.isEmpty()) setOf("curated") else sources
-        // 1) الصور المرفقة أولاً (محلياً، سريع، لا يفشل)
-        if ("curated" in effective) result += loadCuratedWallpapers(context)
-        // 2) مصادر الشبكة — كل مصدر مستقل بحد زمني حتى لا يجمّد الشريط أو يؤخّر الصور المرفقة
-        if ("bing" in effective) {
-            runCatching { withTimeoutOrNull(12_000L) { appendBingWallpapers(result) } }
+        // ترتيب ثابت للمصادر يضمن التوزيع بالتناوب: المرفقة، ثم ويكيميديا، ثم اللوحات، ثم Bing
+        val buckets = linkedMapOf<String, MutableList<String>>()
+        if ("curated" in effective) {
+            buckets["curated"] = loadCuratedWallpapers(context).toMutableList()
         }
         if ("wikimedia" in effective) {
-            runCatching { withTimeoutOrNull(12_000L) { appendCommonsCategory("Category:Nature_photographs", result) } }
+            val list = mutableListOf<String>()
+            runCatching { withTimeoutOrNull(12_000L) { appendCommonsSearch("nature landscape scenery", list) } }
+            buckets["wikimedia"] = list
         }
         if ("art" in effective) {
-            runCatching { withTimeoutOrNull(12_000L) { appendCommonsCategory("Category:Paintings", result) } }
+            val list = mutableListOf<String>()
+            runCatching { withTimeoutOrNull(12_000L) { appendCommonsSearch("landscape painting", list) } }
+            buckets["art"] = list
+        }
+        if ("bing" in effective) {
+            val list = mutableListOf<String>()
+            runCatching { withTimeoutOrNull(12_000L) { appendBingWallpapers(list) } }
+            buckets["bing"] = list
         }
         // "device" (صوري) يُ handled عبر customWallpaperUri في الواجهة
-        val distinct = result.distinct()
-        if (distinct.isNotEmpty()) {
-            saveLastWallpapers(distinct)
-            distinct
+
+        // التناوب العادل: صورة من كل مصدر بالتساوي مع إزالة التكرار
+        val active = buckets.values.filter { it.isNotEmpty() }
+        val result = mutableListOf<String>()
+        val seen = linkedSetOf<String>()
+        val maxSize = active.maxOfOrNull { it.size } ?: 0
+        for (i in 0 until maxSize) {
+            for (list in active) {
+                if (i < list.size) {
+                    val url = list[i]
+                    if (seen.add(url)) result.add(url)
+                }
+            }
+        }
+
+        if (result.isNotEmpty()) {
+            saveLastWallpapers(result)
+            result
         } else {
             // لم ينجح أي مصدر محاول: استخدم آخر قائمة ناجحة حتى لا تبقى الخلفية سوداء
-            loadLastWallpapers() ?: distinct
+            loadLastWallpapers() ?: result
         }
     }
 
@@ -1303,22 +1343,6 @@ object LiveRepository {
         }
 
         null
-    }
-}
-
-enum class LiveWallpaperCategory(val title: String, val key: String, val commonsCategory: String? = null) {
-    ALL("الكل", "all"),
-    BING("Bing", "bing"),
-    REDDIT("Reddit", "reddit"),
-    NATURE("طبيعة", "nature", "Category:Nature_photographs"),
-    SPACE("فضاء", "space", "Category:Space_photographs"),
-    ISLAMIC("إسلامي", "islamic", "Category:Islamic_art"),
-    CITY("مدن", "city", "Category:Cityscapes"),
-    ABSTRACT("تجريدي", "abstract", "Category:Abstract_art");
-
-    companion object {
-        fun fromTitle(title: String): LiveWallpaperCategory =
-            values().firstOrNull { it.title == title } ?: NATURE
     }
 }
 
