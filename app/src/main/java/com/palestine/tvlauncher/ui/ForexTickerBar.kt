@@ -109,11 +109,21 @@ private val ADHKR_BAR: List<String> = listOf(
 )
 
 // ألوان شريط الفوركس المأخوذة حرفياً من SaudiTV (TAPE / palette night)
-private val TAPE_NAME_COLOR = Color(0xFF98A3B8)          // --ps
-private val TAPE_VALUE_COLOR = Color(0xFFE6ECF7)         // --sand = --pt
+private val TAPE_NAME_COLOR = Color(0xFF98A3B8)          // --ps  (tape-n)
+private val TAPE_VALUE_COLOR = Color(0xFFE6ECF7)         // --sand = --pt (tape-v)
 private val TAPE_UP_COLOR = Color(0xFF4ADE80)            // .tape-c.up
 private val TAPE_DOWN_COLOR = Color(0xFFF87171)          // .tape-c.down
-private val TAPE_DOT_COLOR = Color(0xFF9DB8F2).copy(alpha = 0.45f) // --gold = --pa
+private val TAPE_DOT_COLOR = Color(0xFF9DB8F2).copy(alpha = 0.45f) // --gold = --pa (tape-dot)
+
+// أزواج الشيكل المختارة في الإعدادات أولاً حصرياً (بالترتيب نفسه في الإعدادات)،
+// ثم المعادن والطاقة والمؤشرات، ثم العملات الرقمية.
+private val TAPE_SHEKEL_ORDER = listOf(
+    "USD/ILS", "JOD/ILS", "EUR/ILS", "GBP/ILS", "SAR/ILS", "AED/ILS", "EGP/ILS", "KWD/ILS", "TRY/ILS"
+)
+private val TAPE_MARKET_ORDER = listOf(
+    "GOLD", "SILVER", "BRENT",
+    "TASI", "SPX", "NASDAQ", "DJI"
+)
 
 private fun androidx.compose.ui.text.AnnotatedString.Builder.appendBarTexts(items: List<String>) {
     val valid = items.filter { it.isNotBlank() }
@@ -128,16 +138,18 @@ private fun androidx.compose.ui.text.AnnotatedString.Builder.appendBarTexts(item
 }
 
 /**
- * شريط الفوركس السفلي — نسخة مستقلة مستنسخة من شريط الأسواق (.tape) في saudi-tv.html.
+ * شريط الفوركس السفلي — نسخة مستقلة مستنسخة حرفياً من شريط الأسواق (.tape) في saudi-tv.html.
  *
  * المواصفات:
- *  - الارتفاع: 36dp.
- *  - الموقع: ملتصق بحافة الشاشة السفلية (0dp من الأسفل) عبر LauncherScreen.kt.
- *  - الخلفية: زجاجية داكنة عميقة متكيفة — اللون السائد بإعتام 60% مدمجاً مع طبقة تعتيم داكنة
- *    0xE6070B12 (بلا أي لون أزرق ثابت)، وحد علوي 1dp أبيض بشفافية 6%.
- *  - الحركة: هادئة 35dp/ثانية، من اليسار إلى اليمين، في حلقة مستمرة.
- *  - المحتوى: أزواج الشيكل المختارة في الإعدادات أولاً، مع استمرار أوضاع التبديل
- *    (الفوركس 0، الأخبار 1، الأحاديث 2، الآيات 3، الأذكار 4، مخفي 5).
+ *  - الارتفاع: 36dp (رفيع).
+ *  - الموقع: ملتصق بحافة الشاشة السفلية تماماً (0dp من الأسفل) عبر LauncherScreen.kt.
+ *  - الخلفية: زجاجية داكنة عميقة متكيفة — اللون السائد بدرجة إعتام 60% مدمجاً مع طبقة تعتيم
+ *    داكنة 0xE6070B12 (بلا أي لون أزرق ثابت)، وحد علوي 1dp أبيض بشفافية 6%.
+ *  - الألوان: اسم العملة --ps، القيمة --sand، الصعود #4ADE80، الهبوط #F87171، مع سهمي ▲▼ دائماً.
+ *  - الخط: Thmanyah للعناوين والأرقام.
+ *  - الحركة: هادئة 35dp/ثانية، من اليسار إلى اليمين، في حلقة دائرية مستمرة.
+ *  - المحتوى: أزواج الشيكل المختارة في الإعدادات أولاً حصرياً لتظهر من أول ثانية،
+ *    ثم أوضاع التبديل (الفوركس 0، الأخبار 1، الأحاديث 2، الآيات 3، الأذكار 4، مخفي 5).
  */
 @Composable
 fun ForexTickerBar(
@@ -148,10 +160,15 @@ fun ForexTickerBar(
     mode: Int = 0,
     newsTitles: List<String> = emptyList(),
     hadithText: String = "",
-    dominantColor: Color = Color(0xFF161C2A)
+    dominantColor: Color = Color(0xFF0B0C0E)
 ) {
     // الوضع المخفي (5): لا يُعرض الشريط
     if (mode == 5) return
+
+    val baseFontSize = config.tickerBarFontSize.sp
+    val nameSize: TextUnit = baseFontSize * 0.95f
+    val valueSize: TextUnit = baseFontSize
+    val changeSize: TextUnit = baseFontSize * 0.89f
 
     val tickerLine = remember(mode, forexRates, cryptoPrices, liveFeed.prices, config.forexPairs, newsTitles, hadithText) {
         val built = buildAnnotatedString {
@@ -164,14 +181,10 @@ fun ForexTickerBar(
                     val selected: (String) -> Boolean = { key ->
                         config.forexPairs.isEmpty() || config.forexPairs.contains(key)
                     }
-                    // أزواج الشيكل المختارة أولاً حصرياً (بالترتيب نفسه في الإعدادات) ثم المعادن والمؤشرات
-                    val forexOrder = listOf(
-                        "USD/ILS", "JOD/ILS", "EUR/ILS", "GBP/ILS", "SAR/ILS", "AED/ILS", "EGP/ILS", "KWD/ILS", "TRY/ILS",
-                        "GOLD", "SILVER", "BRENT",
-                        "TASI", "SPX", "NASDAQ", "DJI"
-                    )
+                    // أزواج الشيكل المختارة أولاً حصرياً، ثم الأسواق والعملات الرقمية
                     val orderedKeys = mutableListOf<String>()
-                    forexOrder.forEach { if (selected(it)) orderedKeys.add(it) }
+                    TAPE_SHEKEL_ORDER.forEach { if (selected(it)) orderedKeys.add(it) }
+                    TAPE_MARKET_ORDER.forEach { if (selected(it)) orderedKeys.add(it) }
                     cryptoPrices.forEach { (symbol, _, _) -> if (selected(symbol)) orderedKeys.add(symbol) }
 
                     orderedKeys.forEach { pair ->
@@ -190,14 +203,20 @@ fun ForexTickerBar(
                         }
 
                         info?.let { (value, isUp) ->
-                            // بنية SaudiTV: الاسم (tape-n) ثم القيمة (tape-v) ثم التغيير (tape-c) ثم نقطة (tape-dot)
-                            withStyle(SpanStyle(color = TAPE_NAME_COLOR, fontWeight = FontWeight.Normal)) {
+                            // بنية SaudiTV: tape-n (الاسم) ثم tape-v (القيمة) ثم tape-c (التغيير/السهم) ثم tape-dot
+                            withStyle(SpanStyle(color = TAPE_NAME_COLOR, fontSize = nameSize, fontWeight = FontWeight.Normal)) {
                                 append("   ${tickerArabicName(pair)}")
                             }
-                            withStyle(SpanStyle(color = TAPE_VALUE_COLOR, fontWeight = FontWeight.Bold)) {
+                            withStyle(SpanStyle(color = TAPE_VALUE_COLOR, fontSize = valueSize, fontWeight = FontWeight.Bold)) {
                                 append(" $value")
                             }
-                            withStyle(SpanStyle(color = if (isUp) TAPE_UP_COLOR else TAPE_DOWN_COLOR, fontWeight = FontWeight.Bold)) {
+                            withStyle(
+                                SpanStyle(
+                                    color = if (isUp) TAPE_UP_COLOR else TAPE_DOWN_COLOR,
+                                    fontSize = changeSize,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            ) {
                                 append(if (isUp) " ▲" else " ▼")
                             }
                             withStyle(SpanStyle(color = TAPE_DOT_COLOR, fontWeight = FontWeight.Bold)) {
@@ -211,19 +230,14 @@ fun ForexTickerBar(
         if (built.toString().isBlank()) buildAnnotatedString { append(" ") } else built
     }
 
-    val barFontSize = config.tickerBarFontSize.sp
     val textMeasurer = rememberTextMeasurer()
 
-    val segmentText = remember(tickerLine, barFontSize) {
-        buildAnnotatedString {
-            append(tickerLine)
-            withStyle(SpanStyle(color = TAPE_DOT_COLOR, fontWeight = FontWeight.Bold)) { append("   •   ") }
-        }
-    }
-    val segmentWidthPx = remember(textMeasurer, segmentText, barFontSize) {
+    // المجموعة الواحدة (tape-set) تنتهي بنقطة لتكون الحلقة سلسة
+    val segmentText = remember(tickerLine) { tickerLine }
+    val segmentWidthPx = remember(textMeasurer, segmentText, baseFontSize) {
         textMeasurer.measure(
             text = segmentText,
-            style = TextStyle(fontSize = barFontSize, fontFamily = AppFontCache.thmanyah, fontWeight = FontWeight.Bold),
+            style = TextStyle(fontSize = baseFontSize, fontFamily = AppFontCache.thmanyah, fontWeight = FontWeight.Bold),
             maxLines = 1,
             softWrap = false
         ).size.width
@@ -249,19 +263,19 @@ fun ForexTickerBar(
             1f
         )
     }
-    // حد علوي 1dp أبيض بشفافية 6%
+    // حد علوي 1dp أبيض بشفافية 6% (tape::after)
     val adaptiveTopBorder = Color.White.copy(alpha = 0.06f)
 
     ForexTickerStrip(
         repeatedText = repeatedText,
         segmentWidthPx = segmentWidthPx,
-        barFontSize = barFontSize,
+        barFontSize = baseFontSize,
         backgroundColor = adaptiveBg,
         topBorderColor = adaptiveTopBorder
     )
 }
 
-// شريط الفوركس المتحرك — مكوّن مستقل يحوي الأنيميشن فقط (تصميم SaudiTV الحرفي)
+// شريط الفوركس المتحرك — مكوّن مستقل يحوي الأنيميشن فقط (تصميم SaudiTV الحرفي).
 // الحركة من اليسار إلى اليمين (العناصر تتحرك يميناً) بسرعة 35dp/ثانية في حلقة دائرية مستمرة.
 @Composable
 private fun ForexTickerStrip(
