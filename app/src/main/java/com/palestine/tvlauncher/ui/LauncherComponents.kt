@@ -70,7 +70,6 @@ import android.content.Intent
 import android.net.Uri
 import java.util.*
 import android.icu.util.IslamicCalendar
-import kotlinx.coroutines.launch
 
 @Composable
 fun AppDockRow(
@@ -81,7 +80,6 @@ fun AppDockRow(
     onLongPress: ((TvAppInfo) -> Unit)? = null
 ) {
     val listState = rememberLazyListState()
-    val scope = rememberCoroutineScope()
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
@@ -90,20 +88,17 @@ fun AppDockRow(
     ) {
         LazyRow(
             state = listState,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            itemsIndexed(apps, key = { _, app -> app.packageName }) { index, app ->
+            itemsIndexed(apps, key = { _, app -> app.packageName }) { _, app ->
                 TvAppTile(
                     app = app,
                     config = config,
                     displayName = config.appCustomNames[app.packageName] ?: app.label,
                     onClick = { try { onLaunchApp(app) } catch (_: Exception) {} },
-                    onLongClick = { onLongPress?.invoke(app) },
-                    onFocused = {
-                        scope.launch { runCatching { listState.scrollToItem(index) } }
-                    }
+                    onLongClick = { onLongPress?.invoke(app) }
                 )
             }
         }

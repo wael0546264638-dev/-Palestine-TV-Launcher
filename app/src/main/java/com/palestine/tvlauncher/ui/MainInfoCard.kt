@@ -119,11 +119,6 @@ fun InteractiveTabsCard(
     expanded: Boolean = false
 ) {
     val context = LocalContext.current
-    val density = LocalDensity.current
-    // قيم الظلال محسوبة مسبقاً خارج حلقات الرسم حتى لا يُعاد حساب التحويل إلى البكسل أثناء التنقل
-    val nextRowShadowPx = remember(density) { with(density) { 8.dp.toPx() } }
-    val nextIconShadowPx = remember(density) { with(density) { 4.dp.toPx() } }
-    val badgeShadowPx = remember(density) { with(density) { 3.dp.toPx() } }
     val tabs = cardTabs
     var selectedTab by remember { mutableIntStateOf(0) }
 
@@ -230,21 +225,17 @@ fun InteractiveTabsCard(
         cardHasFocus -> accent
         else -> faintBorder
     }
-    val cardShadowElevation = remember(cardHasFocus, isCardEntered, config.focusGlowEnabled) {
-        when {
-            isCardEntered && config.focusGlowEnabled -> with(density) { 10.dp.toPx() }
-            cardHasFocus && config.focusGlowEnabled -> with(density) { 6.dp.toPx() }
-            else -> 0f
-        }
-    }
-    val cardSpotShadowColor = remember(cardHasFocus, config.focusGlowEnabled) {
-        if (cardHasFocus && config.focusGlowEnabled) Color(config.focusGlowColor).copy(alpha = 0.5f) else Color.Transparent
+    val cardOuterGlowColor = when {
+        isCardEntered && config.focusGlowEnabled -> Color(config.focusGlowColor).copy(alpha = 0.35f)
+        cardHasFocus && config.focusGlowEnabled -> Color(config.focusGlowColor).copy(alpha = 0.22f)
+        else -> Color.Transparent
     }
     // إطار داخلي مزدوج (توهّج داخلي مميز) يظهر فقط عند الدخول إلى البطاقة
     val innerFrameColor = if (isCardEntered) Color(config.focusGlowColor).copy(alpha = 0.55f) else Color.Transparent
 
     Surface(
         modifier = modifier
+            .border(1.dp, cardOuterGlowColor, RoundedCornerShape(14.dp))
             .onFocusChanged { focusChange ->
                 cardHasFocus = focusChange.hasFocus
                 if (!focusChange.hasFocus && isCardEntered) {
@@ -297,10 +288,6 @@ fun InteractiveTabsCard(
                     }
                     else -> false
                 }
-            }
-            .graphicsLayer {
-                shadowElevation = cardShadowElevation
-                spotShadowColor = cardSpotShadowColor
             },
         shape = RoundedCornerShape(12.dp),
         color = glassBase,
@@ -395,65 +382,52 @@ fun InteractiveTabsCard(
                                Row(
                                    modifier = Modifier
                                        .fillMaxWidth()
-                                       .clip(RoundedCornerShape(12.dp))
-                                       .then(
-                                           if (isNext) Modifier
-                                               .background(nextRowBrush)
-                                               .border(2.5.dp, Color(0xFFFBBF24), RoundedCornerShape(12.dp))
-                                             .graphicsLayer {
-                                                 shadowElevation = nextRowShadowPx
-                                                spotShadowColor = Color(0xFFFBBF24).copy(alpha = 0.4f)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .then(
+                                            if (isNext) Modifier
+                                                .background(nextRowBrush)
+                                                .border(2.5.dp, Color(0xFFFBBF24), RoundedCornerShape(12.dp))
+                                            else Modifier
+                                        )
+                                        .padding(horizontal = 12.dp, vertical = if (isNext) 6.dp else 3.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        if (isNext) {
+                                            Box(
+                                                modifier = Modifier.size(22.dp),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    Icons.Default.NotificationsActive,
+                                                    contentDescription = null,
+                                                    tint = Color(0xFFFBBF24),
+                                                    modifier = Modifier.size(18.dp)
+                                                )
                                             }
-                                           else Modifier
-                                       )
-                                       .padding(horizontal = 12.dp, vertical = if (isNext) 6.dp else 3.dp),
-                                   horizontalArrangement = Arrangement.SpaceBetween,
-                                   verticalAlignment = Alignment.CenterVertically
-                               ) {
-                                   Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                       if (isNext) {
-                                           Box(
-                                               modifier = Modifier.size(22.dp),
-                                               contentAlignment = Alignment.Center
-                                           ) {
-                                               Icon(
-                                                   Icons.Default.NotificationsActive,
-                                                   contentDescription = null,
-                                                   tint = Color(0xFFFBBF24),
-                                                   modifier = Modifier
-                                                       .size(18.dp)
-                                                         .graphicsLayer {
-                                                             shadowElevation = nextIconShadowPx
-                                                            spotShadowColor = Color(0xFFFBBF24).copy(alpha = 0.6f)
-                                                        }
-                                               )
-                                           }
-                                       }
-                                       Text(
-                                           name,
-                                           color = if (isNext) Color(0xFFFBBF24) else Color.White,
-                                           fontWeight = if (isNext) FontWeight.Bold else FontWeight.Medium,
-                                           fontSize = if (isNext) 15.sp else 14.sp,
-                                           fontFamily = AppFontCache.thmanyah
-                                       )
-                                       if (isNext) {
-                                           Text(
-                                               "القادمة",
-                                               color = Color(0xFF0F172A),
-                                               fontSize = 11.sp,
-                                               fontWeight = FontWeight.ExtraBold,
-                                               fontFamily = AppFontCache.thmanyah,
-                                               modifier = Modifier
-                                                   .clip(RoundedCornerShape(8.dp))
-                                                   .background(badgeBrush)
-                                                   .padding(horizontal = 10.dp, vertical = 2.dp)
-                                                     .graphicsLayer {
-                                                         shadowElevation = badgeShadowPx
-                                                        spotShadowColor = Color(0xFFF59E0B).copy(alpha = 0.5f)
-                                                    }
-                                           )
-                                       }
-                                   }
+                                        }
+                                        Text(
+                                            name,
+                                            color = if (isNext) Color(0xFFFBBF24) else Color.White,
+                                            fontWeight = if (isNext) FontWeight.Bold else FontWeight.Medium,
+                                            fontSize = if (isNext) 15.sp else 14.sp,
+                                            fontFamily = AppFontCache.thmanyah
+                                        )
+                                        if (isNext) {
+                                            Text(
+                                                "القادمة",
+                                                color = Color(0xFF0F172A),
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                fontFamily = AppFontCache.thmanyah,
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .background(badgeBrush)
+                                                    .padding(horizontal = 10.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    }
                                     Text(
                                         time,
                                         color = if (isNext) Color(0xFFFBBF24) else Color(0xFFE2E8F0),
@@ -623,51 +597,53 @@ fun InteractiveTabsCard(
                                item { Text("جاري تحميل الأخبار من مصادر الدولة...", color = Color(0xFF94A3B8), fontSize = 14.sp, fontFamily = AppFontCache.notoNaskh) }
                            }
                        }
-                       "prices" -> {
-                           val selected: (String) -> Boolean = { key ->
-                               config.forexPairs.isEmpty() || config.forexPairs.contains(key)
-                           }
-                           val forexOrder = listOf(
-                               "USD/ILS", "EUR/USD", "GBP/USD", "USD/JPY", "USD/CHF", "AUD/USD", "USD/CAD", "NZD/USD",
-                               "USD/SAR", "USD/AED", "USD/JOD", "USD/QAR", "USD/BHD", "USD/OMR",
-                               "GOLD", "SILVER", "BRENT",
-                               "SPX", "NASDAQ", "DJI"
-                           )
-                           val orderedKeys = mutableListOf<String>()
-                           forexOrder.forEach { if (selected(it)) orderedKeys.add(it) }
-                           cryptoPrices.forEach { (symbol, _, _) -> if (selected(symbol)) orderedKeys.add(symbol) }
+                        "prices" -> {
+                            val rows = remember(config.forexPairs, forexRates, cryptoPrices, liveFeed.prices) {
+                                val selected: (String) -> Boolean = { key ->
+                                    config.forexPairs.isEmpty() || config.forexPairs.contains(key)
+                                }
+                                val forexOrder = listOf(
+                                    "USD/ILS", "EUR/USD", "GBP/USD", "USD/JPY", "USD/CHF", "AUD/USD", "USD/CAD", "NZD/USD",
+                                    "USD/SAR", "USD/AED", "USD/JOD", "USD/QAR", "USD/BHD", "USD/OMR",
+                                    "GOLD", "SILVER", "BRENT",
+                                    "SPX", "NASDAQ", "DJI"
+                                )
+                                val orderedKeys = mutableListOf<String>()
+                                forexOrder.forEach { if (selected(it)) orderedKeys.add(it) }
+                                cryptoPrices.forEach { (symbol, _, _) -> if (selected(symbol)) orderedKeys.add(symbol) }
 
-                           val rows = orderedKeys.mapNotNull { pair ->
-                               val info: Pair<String, Boolean>? = when {
-                                   forexRates.containsKey(pair) -> forexRates[pair]!!.let { (rate, isUp) ->
-                                       PalestineData.toArabicDigits(String.format(Locale.US, "%.4f", rate)) to isUp
-                                   }
-                                   cryptoPrices.any { it.first == pair } -> cryptoPrices.first { it.first == pair }.let { c ->
-                                       PalestineData.toArabicDigits(c.second) to ((c.third.toDoubleOrNull() ?: 0.0) >= 0)
-                                   }
-                                   liveFeed.prices.containsKey(pair) -> liveFeed.prices[pair]
-                                   else -> null
-                               }
-                               info?.let { Triple(pair, it.first, it.second) }
-                           }
+                                orderedKeys.mapNotNull { pair ->
+                                    val info: Pair<String, Boolean>? = when {
+                                        forexRates.containsKey(pair) -> forexRates[pair]!!.let { (rate, isUp) ->
+                                            PalestineData.toArabicDigits(String.format(Locale.US, "%.4f", rate)) to isUp
+                                        }
+                                        cryptoPrices.any { it.first == pair } -> cryptoPrices.first { it.first == pair }.let { c ->
+                                            PalestineData.toArabicDigits(c.second) to ((c.third.toDoubleOrNull() ?: 0.0) >= 0)
+                                        }
+                                        liveFeed.prices.containsKey(pair) -> liveFeed.prices[pair]
+                                        else -> null
+                                    }
+                                    info?.let { Triple(pair, it.first, it.second) }
+                                }
+                            }
 
-                           Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                               if (rows.isEmpty()) {
-                                   Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                       Text("جاري تحميل أسعار الأسواق من المصادر المباشرة...", color = accent, fontSize = 15.sp)
-                                   }
-                               } else {
-                                   rows.forEach { (pair, value, isUp) ->
-                                       Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                           Text(tickerArabicName(pair), color = Color.White)
-                                           Text("$value ${if (isUp) "▲" else "▼"}", color = if (isUp) Color(0xFF34D399) else Color(0xFFF87171))
-                                       }
-                                   }
-                               }
-                           }
-                       }
-                       "occasions" -> {
-                           val daysToRamadan = PalestineData.getDaysUntilRamadan()
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (rows.isEmpty()) {
+                                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                        Text("جاري تحميل أسعار الأسواق من المصادر المباشرة...", color = accent, fontSize = 15.sp)
+                                    }
+                                } else {
+                                    rows.forEach { (pair, value, isUp) ->
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                            Text(tickerArabicName(pair), color = Color.White)
+                                            Text("$value ${if (isUp) "▲" else "▼"}", color = if (isUp) Color(0xFF34D399) else Color(0xFFF87171))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        "occasions" -> {
+                            val daysToRamadan = remember { PalestineData.getDaysUntilRamadan() }
                           Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                               Text("المناسبات الإسلامية:", color = accent)
                               Text(PalestineData.toArabicDigits("• رمضان المبارك: بعد $daysToRamadan يوم"), color = Color.White)
@@ -877,13 +853,18 @@ fun InteractiveTabsCard(
                 }
             }
 
-            // شريط التقدم معزول في مكوّن مستقل حتى لا يُعاد رسم البطاقة كل 100ms
+            // شريط التقدم معزول في مكوّن مستقل حتى لا يُعاد رسم البطاقة كل 1000ms
+            val onAutoFlip = remember(effectiveTabs.size) {
+                {
+                    if (effectiveTabs.isNotEmpty()) selectedTab = (selectedTab + 1) % effectiveTabs.size
+                }
+            }
             CardFlipProgress(
                 accent = accent,
                 flipMode = config.cardFlipMode,
                 intervalMinutes = config.tabAutoRotateIntervalMinutes,
                 isCardEntered = isCardEntered,
-                onFlip = { if (effectiveTabs.isNotEmpty()) selectedTab = (selectedTab + 1) % effectiveTabs.size }
+                onFlip = onAutoFlip
             )
         }
 
@@ -901,7 +882,7 @@ fun InteractiveTabsCard(
 }
 
 // شريط تقدم التقليب — مكوّن مستقل صغير يحوي المؤقت والأنيميشن فقط
-// حتى لا يُعاد رسم البطاقة الرئيسية كل 100ms
+// حتى لا يُعاد رسم البطاقة الرئيسية كل 1000ms
 @Composable
 private fun CardFlipProgress(
     accent: Color,
@@ -932,7 +913,7 @@ private fun CardFlipProgress(
             val start = System.currentTimeMillis()
             while (System.currentTimeMillis() - start < total) {
                 progress = 1f - ((System.currentTimeMillis() - start).toFloat() / total.toFloat())
-                delay(100L)
+                delay(1000L)
                 if (isCardEntered) {
                     progress = 0f
                     return@LaunchedEffect

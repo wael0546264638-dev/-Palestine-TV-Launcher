@@ -153,7 +153,10 @@ object LiveRepository {
             val arr = JSONArray(raw)
             val out = ArrayList<String>(arr.length())
             for (i in 0 until arr.length()) {
-                val u = arr.optString(i).trim()
+                var u = arr.optString(i).trim()
+                    .replace("https://thumb.wikimedia.org/", "https://upload.wikimedia.org/")
+                val qIdx = u.indexOf('?')
+                if (qIdx >= 0) u = u.substring(0, qIdx)
                 if (u.isNotEmpty()) out.add(u)
             }
             out.toList()
@@ -222,8 +225,8 @@ object LiveRepository {
             saveLastWallpapers(result)
             result
         } else {
-            // لم ينجح أي مصدر محاول: استخدم آخر قائمة ناجحة حتى لا تبقى الخلفية سوداء
-            loadLastWallpapers() ?: result
+            // لم ينجح أي مصدر محاول: استخدم آخر قائمة ناجحة أو الصور المرفقة محلياً حتى لا تبقى الخلفية سوداء
+            loadLastWallpapers() ?: loadCuratedWallpapers(context)
         }
     }
 

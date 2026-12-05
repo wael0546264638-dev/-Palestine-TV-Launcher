@@ -574,7 +574,7 @@ var showSettingsDrawer by remember { mutableStateOf(false) }
             // انتظار اكتمال رسم الإطار قبل طلب التركيز بدلاً من أي تأخير ثابت
             withFrameNanos { }
             val order = config.topBarOrder.ifEmpty { topBarToolKeys }
-            val firstVisible = order.lastOrNull { key -> isTopToolVisible(key, config) }
+            val firstVisible = order.firstOrNull { key -> isTopToolVisible(key, config) }
             val requester = when (firstVisible) {
                 "wifi" -> wifiFocusRequester
                 "book" -> bookFocusRequester
@@ -718,12 +718,12 @@ val mediaPlayer = remember { MediaPlayer() }
     var curatedWallpapers by remember { mutableStateOf<List<String>>(emptyList()) }
     LaunchedEffect(config.imageSources) {
         // تحميل الصور المرفقة محلياً فوراً حتى لا تختفي/تتوقف عند اختيار المصادر
-        val effective = if (config.imageSources.isEmpty()) setOf("curated") else config.imageSources
-        if ("curated" in effective) {
-            curatedWallpapers = LiveRepository.loadCuratedWallpapers(context)
+        curatedWallpapers = LiveRepository.loadCuratedWallpapers(context)
+        // ثم دمجها مع مصادر الشبكة المختارة (Bing/ويكيميديا/لوحات) جميعها معاً، دون الكتابة فوقها بقائمة فارغة
+        val merged = LiveRepository.fetchWallpapersForSources(context, config.imageSources.ifEmpty { setOf("curated") })
+        if (merged.isNotEmpty()) {
+            curatedWallpapers = merged
         }
-        // ثم دمجها مع مصادر الشبكة المختارة (Bing/ويكيميديا/لوحات) جميعها معاً
-        curatedWallpapers = LiveRepository.fetchWallpapersForSources(context, config.imageSources.ifEmpty { setOf("curated") })
     }
 
     // مؤقت تغيير الخلفية تلقائياً بالدقائق
