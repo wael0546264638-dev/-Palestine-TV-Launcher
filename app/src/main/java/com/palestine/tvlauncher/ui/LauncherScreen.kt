@@ -397,7 +397,7 @@ private fun RowScope.MainCardSlot(
     InteractiveTabsCard(
         modifier = Modifier
             .weight(0.54f)
-            .fillMaxHeight()
+            .wrapContentHeight()
             .graphicsLayer {
                 translationX = config.cardOffsetX
                 translationY = config.cardOffsetY
