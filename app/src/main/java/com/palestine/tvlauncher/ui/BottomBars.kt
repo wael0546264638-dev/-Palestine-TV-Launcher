@@ -387,7 +387,7 @@ fun BottomEventsBar(
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(34.dp),
+                .height(46.dp),
             shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
             color = Color.Black.copy(alpha = barOpacity),
             border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.1f))
@@ -421,8 +421,9 @@ fun BottomEventsBar(
                                 text = title,
                                 color = Color(0xFF38BDF8),
                                 fontSize = titleFontSize,
-                                fontFamily = AppFontCache.thmanyah,
+                                fontFamily = AppFontCache.notoNaskh,
                                 fontWeight = FontWeight.Bold,
+                                lineHeight = (barFontSize.value * 0.95f).sp,
                                 maxLines = 1,
                                 softWrap = false,
                                 overflow = TextOverflow.Ellipsis
@@ -433,6 +434,7 @@ fun BottomEventsBar(
                                 fontSize = barFontSize,
                                 fontFamily = AppFontCache.notoNaskh,
                                 fontWeight = FontWeight.Bold,
+                                lineHeight = (barFontSize.value * 1.05f).sp,
                                 maxLines = 1,
                                 softWrap = false,
                                 overflow = TextOverflow.Ellipsis

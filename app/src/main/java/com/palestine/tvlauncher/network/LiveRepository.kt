@@ -308,13 +308,8 @@ object LiveRepository {
         } catch (_: Exception) { true }
     }
 
-    // تسجيل وقت المحاولة حتى لا يتكرر الجلب الفاشل باستمرار (يُحدّث _ts دون قيمة)
-    private suspend fun markAttempted(cacheKey: String) {
-        val ctx = appContext ?: return
-        try {
-            ctx.liveDataStore.edit { it[longPreferencesKey("${cacheKey}_ts")] = System.currentTimeMillis() }
-        } catch (_: Exception) {}
-    }
+    // ملاحظة: لا نكتب _ts عند الفشل؛ يُسجَّل وقت الجلب عند النجاح فقط داخل cacheString
+    // حتى لا يُحجب الجلب لبقية المهلة عند أول محاولة فاشلة.
 
     // قراءة مخزنة حتى لو تجاوزت مدة العرض (لضمان امتلاء الشريط السفلي دائماً)
     private suspend fun readStale(cacheKey: String): String? {
@@ -344,8 +339,6 @@ object LiveRepository {
             if (raw != null) {
                 cacheString(cacheKey, raw)
                 parseTimingsJson(raw)?.let { return@withContext it }
-            } else {
-                markAttempted(cacheKey)
             }
         }
         local
@@ -381,8 +374,6 @@ object LiveRepository {
             if (raw != null) {
                 cacheString(cacheKey, raw)
                 parseWeatherJson(raw)?.let { return@withContext it }
-            } else {
-                markAttempted(cacheKey)
             }
         }
         readStale(cacheKey)?.let { cached -> try { return@withContext parseWeatherJson(cached) } catch (_: Exception) {} }
@@ -457,8 +448,6 @@ object LiveRepository {
                 matches.forEach { m -> arr.put(espnMatchToJson(m)) }
                 cacheString("espn_scoreboard", arr.toString())
                 return@withContext matches
-            } else {
-                markAttempted("espn_scoreboard")
             }
         }
         readStale("espn_scoreboard")?.let { cached -> try { return@withContext parseEspnMatchArray(cached) } catch (_: Exception) {} }
@@ -550,8 +539,6 @@ object LiveRepository {
                 rows.forEach { r -> arr.put(standingToJson(r)) }
                 cacheString("espn_standings", arr.toString())
                 return@withContext rows
-            } else {
-                markAttempted("espn_standings")
             }
         }
         readStale("espn_standings")?.let { cached -> try { return@withContext parseStandingArray(cached) } catch (_: Exception) {} }
@@ -938,8 +925,6 @@ object LiveRepository {
                 articles.forEach { a -> arr.put(articleToJson(a)) }
                 cacheString(cacheKey, arr.toString())
                 return@withContext articles
-            } else {
-                markAttempted(cacheKey)
             }
         }
         readStale(cacheKey)?.let { cached -> try { return@withContext parseArticleArray(cached) } catch (_: Exception) {} }
@@ -1090,14 +1075,17 @@ object LiveRepository {
         readCachedString("forex_v2", MARKETS_TTL)?.let { cached ->
             try { return@withContext parseForex(cached) } catch (_: Exception) {}
         }
+        // تهيئة forex_v2 من البيانات المخزّنة سابقاً تحت المفتاح القديم forex (لإظهار أزواج ILS فوراً)
+        readStale("forex")?.let { legacy ->
+            cacheString("forex_v2", legacy)
+            try { return@withContext parseForex(legacy) } catch (_: Exception) {}
+        }
         if (gateDue("forex_v2", MARKETS_FETCH_GAP)) {
             val combined = buildForexJsonLive()
             val ratesObj = combined.optJSONObject("rates")
             if (ratesObj != null && ratesObj.length() > 0) {
                 cacheString("forex_v2", combined.toString())
                 return@withContext parseForex(combined.toString())
-            } else {
-                markAttempted("forex_v2")
             }
         }
         readStale("forex_v2")?.let { cached -> try { return@withContext parseForex(cached) } catch (_: Exception) {} }
@@ -1171,7 +1159,6 @@ object LiveRepository {
                 cacheString("crypto", arr.toString())
                 return@withContext parseCrypto(arr.toString())
             }
-            markAttempted("crypto")
         }
         readStale("crypto")?.let { cached -> try { return@withContext parseCrypto(cached) } catch (_: Exception) {} }
         emptyList()

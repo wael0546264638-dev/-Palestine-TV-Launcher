@@ -249,7 +249,7 @@ fun DeviceAppsGrid(
     focusRequester: FocusRequester? = null,
     onBack: (() -> Unit)? = null
 ) {
-    var focusedIndex by remember { mutableIntStateOf(-1) }
+    var focusedIndex by remember { mutableIntStateOf(0) }
     LazyVerticalGrid(
         columns = GridCells.Fixed(columns),
         modifier = Modifier

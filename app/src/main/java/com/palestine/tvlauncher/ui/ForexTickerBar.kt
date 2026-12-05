@@ -1,11 +1,9 @@
 package com.palestine.tvlauncher.ui
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -319,19 +317,24 @@ private fun ForexTickerStrip(
         return
     }
 
-    // مدة ثابتة (لا تتغيّر بتغيّر عرض المجموعة) لتفادي إعادة تشغيل الأنيميشن = حركة ناعمة بلا قفزات
-    val transition = rememberInfiniteTransition(label = "tickerScroll")
-    val progress by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = TICKER_LOOP_DURATION_MS, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "tickerProgress"
-    )
-    // translationX = scrollPx - segmentWidthPx: من -segmentWidth إلى 0 → العناصر تتحرك من اليسار إلى اليمين
-    val scrollPx = progress * segmentWidthPx
+    // إزاحة تراكمية مستمرة (offset % عرض ثابت) عبر withFrameMillis — حركة ناعمة بلا قفزات
+    // ولا تتوقف عند تغيّر عرض المجموعة مع تحديث البيانات.
+    var offsetPx by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(segmentWidthPx) {
+        var last = 0L
+        while (true) {
+            withFrameMillis { now ->
+                val w = segmentWidthPx
+                if (w > 0) {
+                    val delta = if (last == 0L) 0L else now - last
+                    offsetPx = (offsetPx + delta * TICKER_SPEED_PX_PER_MS) % w
+                }
+                last = now
+            }
+        }
+    }
+    // translationX = offset - segmentWidthPx: من -segmentWidth إلى 0 → العناصر تتحرك من اليسار إلى اليمين
+    val scrollPx = offsetPx
 
     TickerFrame(
         repeatedText = repeatedText,
@@ -343,8 +346,8 @@ private fun ForexTickerStrip(
     )
 }
 
-// مدة دورة واحدة ثابتة (مللي ثانية) — تُبقي السرعة ثابتة بصرياً وتمنع إعادة التشغيل عند تغيّر العرض
-private const val TICKER_LOOP_DURATION_MS = 80_000
+// سرعة ثابتة (بكسل/مللي ثانية) — حركة هادئة مستمرة لا تتأثر بتغيّر عرض المجموعة
+private const val TICKER_SPEED_PX_PER_MS = 0.03f
 
 // إطار الشريط الثابت (مشترك بين الحالة المتحركة والمتوقفة)
 @Composable
