@@ -462,6 +462,8 @@ object LiveRepository {
         .put("awayScore", m.awayScore ?: JSONObject.NULL)
         .put("status", m.status)
         .put("utcDate", m.utcDate ?: JSONObject.NULL)
+        .put("channel", m.channel ?: JSONObject.NULL)
+        .put("commentator", m.commentator ?: JSONObject.NULL)
 
     private fun parseEspnMatchArray(raw: String): List<EspnMatch> {
         val out = mutableListOf<EspnMatch>()
@@ -477,7 +479,9 @@ object LiveRepository {
                         homeScore = o.optString("homeScore").ifBlank { null },
                         awayScore = o.optString("awayScore").ifBlank { null },
                         status = o.optString("status").ifBlank { "Not Started" },
-                        utcDate = o.optString("utcDate").ifBlank { null }
+                        utcDate = o.optString("utcDate").ifBlank { null },
+                        channel = o.optString("channel").ifBlank { null },
+                        commentator = o.optString("commentator").ifBlank { null }
                     )
                 )
             }
@@ -511,6 +515,23 @@ object LiveRepository {
                 val as_ = a.optString("score").ifBlank { null }
                 val typeObj = ev.optJSONObject("status")?.optJSONObject("type")
                 val status = typeObj?.optString("name")?.ifBlank { typeObj.optString("detail") } ?: "Not Started"
+                // القناة الناقلة والمعلّق (إن توفرا في بيانات ESPN)
+                var channel: String? = null
+                runCatching {
+                    val broadcasts = comp.optJSONArray("broadcasts")
+                    if (broadcasts != null && broadcasts.length() > 0) {
+                        val names = broadcasts.optJSONObject(0)?.optJSONArray("names")
+                        if (names != null && names.length() > 0) {
+                            channel = names.optString(0).ifBlank { null }
+                        }
+                    }
+                }
+                var commentator: String? = null
+                runCatching {
+                    val commentary = comp.optJSONObject("commentary")
+                    commentator = commentary?.optString("displayName")?.ifBlank { null }
+                        ?: ev.optJSONObject("commentary")?.optString("displayName")?.ifBlank { null }
+                }
                 out.add(
                     EspnMatch(
                         league = league,
@@ -519,7 +540,9 @@ object LiveRepository {
                         homeScore = hs,
                         awayScore = as_,
                         status = status.ifBlank { "Not Started" },
-                        utcDate = ev.optString("date").ifBlank { null }
+                        utcDate = ev.optString("date").ifBlank { null },
+                        channel = channel,
+                        commentator = commentator
                     )
                 )
             }
@@ -1343,6 +1366,60 @@ object LiveRepository {
 
         null
     }
+
+    // ================= آية اليوم المتجددة =================
+    // تُقرأ من assets/quran/quran-uthmani.txt (متن عثماني بصيغة سورة|آية|نص)،
+    // وتُختار آية ثابتة لكل يوم (متجددة يومياً) مع اسم السورة ورقم الآية.
+    @Volatile
+    private var quranLinesCache: List<String>? = null
+
+    private fun quranLines(context: Context): List<String> {
+        quranLinesCache?.let { return it }
+        val lines = try {
+            context.assets.open("quran/quran-uthmani.txt").bufferedReader().use { it.readLines() }
+        } catch (_: Exception) {
+            emptyList()
+        }
+        quranLinesCache = lines
+        return lines
+    }
+
+    fun dailyVerse(context: Context, timeZoneId: String = "Asia/Hebron"): DailyVerse? {
+        val lines = quranLines(context)
+        if (lines.isEmpty()) return null
+        val cal = Calendar.getInstance(TimeZone.getTimeZone(timeZoneId))
+        val dayIdx = (cal.get(Calendar.DAY_OF_YEAR) - 1).coerceAtLeast(0)
+        // اختيار منتشر وثابت لكل يوم عبر بذرة يوم السنة (يضمن اختلاف الآية وتجددها)
+        val seed = (dayIdx + 1).toLong() * 7919L + 104729L
+        val idx = (Math.floorMod(seed, lines.size.toLong())).toInt()
+        val line = lines[idx]
+        val p = line.split("|")
+        if (p.size < 3) return null
+        val surahNum = p[0].toIntOrNull() ?: return null
+        val ayahNum = p[1].toIntOrNull() ?: return null
+        val text = p[2].trim()
+        if (text.isBlank()) return null
+        val surahName = surahNamesAr.getOrElse(surahNum - 1) { "سورة" }
+        return DailyVerse(surahName, surahNum, ayahNum, text)
+    }
+
+    // أسماء السور الـ114 بالترتيب (للعرض: «سورة ... : آية ...»)
+    private val surahNamesAr: List<String> = listOf(
+        "الفاتحة", "البقرة", "آل عمران", "النساء", "المائدة", "الأنعام", "الأعراف", "الأنفال",
+        "التوبة", "يونس", "هود", "يوسف", "الرعد", "إبراهيم", "الحجر", "النحل", "الإسراء", "الكهف",
+        "مريم", "طه", "الأنبياء", "الحج", "المؤمنون", "النور", "الفرقان", "الشعراء", "النمل",
+        "القصص", "العنكبوت", "الروم", "لقمان", "السجدة", "الأحزاب", "سبأ", "فاطر", "يس",
+        "الصافات", "ص", "الزمر", "غافر", "فصلت", "الشورى", "الزخرف", "الدخان", "الجاثية",
+        "الأحقاف", "محمد", "الفتح", "الحجرات", "ق", "الذاريات", "الطور", "النجم", "القمر",
+        "الرحمن", "الواقعة", "الحديد", "المجادلة", "الحشر", "الممتحنة", "الصف", "الجمعة",
+        "المنافقون", "التغابن", "الطلاق", "التحريم", "الملك", "القلم", "الحاقة", "المعارج",
+        "نوح", "الجن", "المزمل", "المدثر", "القيامة", "الإنسان", "المرسلات", "النبأ",
+        "النازعات", "عبس", "التكوير", "الانفطار", "المطففين", "الانشقاق", "البروج", "الطارق",
+        "الأعلى", "الغاشية", "الفجر", "البلد", "الشمس", "الليل", "الضحى", "الشرح",
+        "التين", "العلق", "القدر", "البينة", "الزلزلة", "العاديات", "القارعة", "التكاثر",
+        "العصر", "الهمزة", "الفيل", "قريش", "الماعون", "الكوثر", "الكافرون", "النصر",
+        "المسد", "الإخلاص", "الفلق", "الناس"
+    )
 }
 
 data class QuranRadio(val name: String, val url: String)
@@ -1398,7 +1475,17 @@ data class EspnMatch(
     val homeScore: String?,
     val awayScore: String?,
     val status: String,
-    val utcDate: String?
+    val utcDate: String?,
+    val channel: String? = null,
+    val commentator: String? = null
+)
+
+// آية اليوم المتجددة (اسم السورة + رقم الآية + النص العثماني)
+data class DailyVerse(
+    val surahName: String,
+    val surahNumber: Int,
+    val ayahNumber: Int,
+    val text: String
 )
 
 data class MatchItem(val name: String, val status: String)

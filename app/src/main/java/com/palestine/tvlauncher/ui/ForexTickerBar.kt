@@ -1,37 +1,36 @@
 package com.palestine.tvlauncher.ui
 
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameMillis
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.palestine.tvlauncher.data.LauncherConfig
@@ -113,7 +112,11 @@ private val TAPE_NAME_COLOR = Color(0xFF98A3B8)          // --ps  (tape-n)
 private val TAPE_VALUE_COLOR = Color(0xFFE6ECF7)         // --sand = --pt (tape-v)
 private val TAPE_UP_COLOR = Color(0xFF4ADE80)            // .tape-c.up
 private val TAPE_DOWN_COLOR = Color(0xFFF87171)          // .tape-c.down
-private val TAPE_DOT_COLOR = Color(0xFF9DB8F2).copy(alpha = 0.45f) // --gold = --pa (tape-dot)
+
+// أحجام الخطوط الحرفية (Thmanyah) — الاسم 15.2sp، القيمة 16sp، التغيّر 14.24sp
+private const val TAPE_NAME_SP = 15.2f
+private const val TAPE_VALUE_SP = 16f
+private const val TAPE_CHANGE_SP = 14.24f
 
 // أزواج الشيكل المختارة في الإعدادات أولاً حصرياً (بالترتيب نفسه في الإعدادات)،
 // ثم المعادن والطاقة والمؤشرات، ثم العملات الرقمية.
@@ -126,9 +129,11 @@ private val TAPE_MARKET_ORDER = listOf(
 )
 
 // الحدود القصوى لعناصر الشريط: أقصى طول للعنوان الواحد وأقصى عدد عناصر.
-// تمنع هذه الحدود عرض المجموعة الواحدة من تجاوز 262,143px (سبب IllegalArgumentException).
 private const val TICKER_MAX_ITEM_CHARS = 42
 private const val TICKER_MAX_ITEMS = 12
+
+// سرعة الحركة المستمرة: 45 بكسل/ثانية من اليسار إلى اليمين (0.045 بكسل/مللي ثانية)
+private const val TICKER_SPEED_PX_PER_MS = 0.045f
 
 // اختصار النص الطويل وإضافة «…» عند تجاوز الحد الأقصى للطول
 private fun shortenTicker(s: String, maxChars: Int = TICKER_MAX_ITEM_CHARS): String {
@@ -136,34 +141,82 @@ private fun shortenTicker(s: String, maxChars: Int = TICKER_MAX_ITEM_CHARS): Str
     return if (t.length <= maxChars) t else t.take(maxChars - 1).trimEnd() + "…"
 }
 
-private fun androidx.compose.ui.text.AnnotatedString.Builder.appendBarTexts(items: List<String>) {
-    val valid = items
-        .map { shortenTicker(it) }
-        .filter { it.isNotBlank() }
-        .take(TICKER_MAX_ITEMS)
-    if (valid.isEmpty()) {
-        append(" ")
-        return
+// عنصر الشريط: إما زوج سوقي (اسم/قيمة/سهم) أو ملاحظة نصية (خبر/حديث/آية/ذكر)
+private sealed interface TickerItem {
+    data class Market(val name: String, val value: String, val isUp: Boolean) : TickerItem
+    data class Note(val text: String) : TickerItem
+}
+
+// بناء عناصر الشريط من الوضع الحالي — مرتبط مباشرةً بمصدر الأخبار الحي، ولا يُنتج نصاً فارغاً أبداً
+private fun buildTickerItems(
+    mode: Int,
+    config: LauncherConfig,
+    forexRates: Map<String, Pair<Double, Boolean>>,
+    cryptoPrices: List<Triple<String, String, String>>,
+    prices: Map<String, Pair<String, Boolean>>,
+    newsTitles: List<String>,
+    hadithText: String
+): List<TickerItem> {
+    val items = mutableListOf<TickerItem>()
+    when (mode) {
+        1 -> newsTitles
+            .map { shortenTicker(it) }
+            .filter { it.isNotBlank() }
+            .take(TICKER_MAX_ITEMS)
+            .forEach { items.add(TickerItem.Note(it)) }
+        2 -> if (hadithText.isNotBlank()) items.add(TickerItem.Note(shortenTicker(hadithText)))
+        3 -> VERSES_BAR.take(TICKER_MAX_ITEMS).forEach { items.add(TickerItem.Note(it)) }
+        4 -> ADHKR_BAR.take(TICKER_MAX_ITEMS).forEach { items.add(TickerItem.Note(it)) }
+        else -> {
+            val selected: (String) -> Boolean = { key ->
+                config.forexPairs.isEmpty() || config.forexPairs.contains(key)
+            }
+            // أزواج الشيكل المختارة أولاً حصرياً، ثم الأسواق والعملات الرقمية
+            val orderedKeys = mutableListOf<String>()
+            TAPE_SHEKEL_ORDER.forEach { if (selected(it)) orderedKeys.add(it) }
+            TAPE_MARKET_ORDER.forEach { if (selected(it)) orderedKeys.add(it) }
+            cryptoPrices.forEach { (symbol, _, _) -> if (selected(symbol)) orderedKeys.add(symbol) }
+
+            orderedKeys.take(TICKER_MAX_ITEMS).forEach { pair ->
+                val info: Pair<String, Boolean>? = when {
+                    forexRates.containsKey(pair) -> {
+                        val (rate, isUp) = forexRates[pair]!!
+                        PalestineData.toArabicDigits(String.format(Locale.US, "%.4f", rate)) to isUp
+                    }
+                    cryptoPrices.any { it.first == pair } -> {
+                        val crypto = cryptoPrices.first { it.first == pair }
+                        val changePercent = crypto.third.toDoubleOrNull() ?: 0.0
+                        PalestineData.toArabicDigits(crypto.second) to (changePercent >= 0)
+                    }
+                    prices.containsKey(pair) -> prices[pair]
+                    else -> null
+                }
+                val name = shortenTicker(tickerArabicName(pair))
+                if (info != null) {
+                    items.add(TickerItem.Market(name, info.first, info.second))
+                } else {
+                    // زوج مختار بلا سعر لحظي: نُظهره بعلامة — بدل تجاهله
+                    items.add(TickerItem.Market(name, "—", true))
+                }
+            }
+        }
     }
-    valid.forEach { s ->
-        withStyle(SpanStyle(color = Color.White, fontWeight = FontWeight.Bold)) { append("   $s   ") }
-        withStyle(SpanStyle(color = TAPE_DOT_COLOR, fontWeight = FontWeight.Bold)) { append("   •   ") }
+    // ضمان عدم رسم نص فارغ « »: الرجوع إلى الآيات عند غياب أي عنصر
+    if (items.isEmpty()) {
+        VERSES_BAR.take(TICKER_MAX_ITEMS).forEach { items.add(TickerItem.Note(it)) }
     }
+    return items
 }
 
 /**
  * شريط الفوركس السفلي — نسخة مستقلة مستنسخة حرفياً من شريط الأسواق (.tape) في saudi-tv.html.
  *
  * المواصفات:
- *  - الارتفاع: 36dp (رفيع).
- *  - الموقع: ملتصق بحافة الشاشة السفلية تماماً (0dp من الأسفل) عبر LauncherScreen.kt.
- *  - الخلفية: زجاجية داكنة عميقة متكيفة — اللون السائد بدرجة إعتام 60% مدمجاً مع طبقة تعتيم
- *    داكنة 0xE6070B12 (بلا أي لون أزرق ثابت)، وحد علوي 1dp أبيض بشفافية 6%.
- *  - الألوان: اسم العملة --ps، القيمة --sand، الصعود #4ADE80، الهبوط #F87171، مع سهمي ▲▼ دائماً.
- *  - الخط: Thmanyah للعناوين والأرقام.
- *  - الحركة: هادئة 35dp/ثانية، من اليسار إلى اليمين، في حلقة دائرية مستمرة.
- *  - المحتوى: أزواج الشيكل المختارة في الإعدادات أولاً حصرياً لتظهر من أول ثانية،
- *    ثم أوضاع التبديل (الفوركس 0، الأخبار 1، الأحاديث 2، الآيات 3، الأذكار 4، مخفي 5).
+ *  - الارتفاع: 36dp (رفيع)، حد علوي 1dp أبيض 10%.
+ *  - الخلفية: Color(22, 28, 42) بشفافية 0.65 ممزوجة بنسبة 15% من اللون السائد.
+ *  - الخط: Thmanyah — الاسم 15.2sp، القيمة 16sp، التغيّر 14.24sp، ونقطة فاصلة دائرية 4dp بلون التكيّف.
+ *  - الحركة: 45px/ثانية من اليسار إلى اليمين، عدّاد تراكمي مستمر لا يقفز ولا يعود للصفر
+ *    عند الإيقاف/الاستئناف أو تغيّر البيانات.
  */
 @Composable
 fun ForexTickerBar(
@@ -180,210 +233,84 @@ fun ForexTickerBar(
     // الوضع المخفي (5): لا يُعرض الشريط
     if (mode == 5) return
 
-    val baseFontSize = config.tickerBarFontSize.sp
-    val nameSize: TextUnit = remember(baseFontSize) { baseFontSize * 1.05f }
-    val valueSize: TextUnit = remember(baseFontSize) { baseFontSize * 1.15f }
-    val changeSize: TextUnit = remember(baseFontSize) { baseFontSize * 1.0f }
-    // أنماط النص محسوبة مرة واحدة لتقليل التخصيص أثناء حركة الشريط
-    val nameStyle = remember(nameSize) { SpanStyle(color = TAPE_NAME_COLOR, fontSize = nameSize, fontFamily = AppFontCache.thmanyah, fontWeight = FontWeight.Normal) }
-    val valueStyle = remember(valueSize) { SpanStyle(color = TAPE_VALUE_COLOR, fontSize = valueSize, fontFamily = AppFontCache.thmanyah, fontWeight = FontWeight.Bold) }
-    val upStyle = remember(changeSize) { SpanStyle(color = TAPE_UP_COLOR, fontSize = changeSize, fontFamily = AppFontCache.thmanyah, fontWeight = FontWeight.Bold) }
-    val downStyle = remember(changeSize) { SpanStyle(color = TAPE_DOWN_COLOR, fontSize = changeSize, fontFamily = AppFontCache.thmanyah, fontWeight = FontWeight.Bold) }
-    val dotStyle = remember { SpanStyle(color = TAPE_DOT_COLOR, fontFamily = AppFontCache.thmanyah, fontWeight = FontWeight.Bold) }
-
-    val tickerLine = remember(mode, forexRates, cryptoPrices, liveFeed.prices, config.forexPairs, newsTitles, hadithText) {
-        val built = buildAnnotatedString {
-            when (mode) {
-                1 -> appendBarTexts(newsTitles)
-                2 -> appendBarTexts(listOf(hadithText))
-                3 -> appendBarTexts(VERSES_BAR)
-                4 -> appendBarTexts(ADHKR_BAR)
-                else -> {
-                    val selected: (String) -> Boolean = { key ->
-                        config.forexPairs.isEmpty() || config.forexPairs.contains(key)
-                    }
-                    // أزواج الشيكل المختارة أولاً حصرياً، ثم الأسواق والعملات الرقمية
-                    val orderedKeys = mutableListOf<String>()
-                    TAPE_SHEKEL_ORDER.forEach { if (selected(it)) orderedKeys.add(it) }
-                    TAPE_MARKET_ORDER.forEach { if (selected(it)) orderedKeys.add(it) }
-                    cryptoPrices.forEach { (symbol, _, _) -> if (selected(symbol)) orderedKeys.add(symbol) }
-
-                    orderedKeys.take(TICKER_MAX_ITEMS).forEach { pair ->
-                        val info: Pair<String, Boolean>? = when {
-                            forexRates.containsKey(pair) -> {
-                                val (rate, isUp) = forexRates[pair]!!
-                                Pair(PalestineData.toArabicDigits(String.format(Locale.US, "%.4f", rate)), isUp)
-                            }
-                            cryptoPrices.any { it.first == pair } -> {
-                                val crypto = cryptoPrices.first { it.first == pair }
-                                val changePercent = crypto.third.toDoubleOrNull() ?: 0.0
-                                Pair(PalestineData.toArabicDigits(crypto.second), changePercent >= 0)
-                            }
-                            liveFeed.prices.containsKey(pair) -> liveFeed.prices[pair]
-                            else -> null
-                        }
-
-                        if (info != null) {
-                            val (value, isUp) = info
-                            // بنية SaudiTV: tape-n (الاسم) ثم tape-v (القيمة) ثم tape-c (التغيير/السهم) ثم tape-dot
-                            withStyle(nameStyle) {
-                                append("   ${shortenTicker(tickerArabicName(pair))}")
-                            }
-                            withStyle(valueStyle) {
-                                append(" $value")
-                            }
-                            withStyle(if (isUp) upStyle else downStyle) {
-                                append(if (isUp) " ▲" else " ▼")
-                            }
-                            withStyle(dotStyle) {
-                                append("   •   ")
-                            }
-                        } else {
-                            // زوج مختار بلا سعر لحظي: نُظهره بعلامة — بدل تجاهله
-                            withStyle(nameStyle) {
-                                append("   ${shortenTicker(tickerArabicName(pair))}")
-                            }
-                            withStyle(valueStyle) {
-                                append(" —")
-                            }
-                            withStyle(dotStyle) {
-                                append("   •   ")
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        if (built.toString().isBlank()) buildAnnotatedString { append(" ") } else built
+    val items = remember(mode, forexRates, cryptoPrices, liveFeed.prices, config.forexPairs, newsTitles, hadithText) {
+        buildTickerItems(mode, config, forexRates, cryptoPrices, liveFeed.prices, newsTitles, hadithText)
     }
 
-    val textMeasurer = rememberTextMeasurer()
-
-    // المجموعة الواحدة (tape-set) تنتهي بنقطة لتكون الحلقة سلسة
-    val segmentText = remember(tickerLine) { tickerLine }
-    // قياس العرض على AnnotatedString نفسه ليطابق العرض المرسوم فعلياً (بأنماط span)
-    val segmentWidthPx = remember(textMeasurer, segmentText, baseFontSize) {
-        textMeasurer.measure(
-            text = segmentText,
-            style = TextStyle(fontFamily = AppFontCache.thmanyah, fontSize = baseFontSize, fontWeight = FontWeight.Bold),
-            maxLines = 1,
-            softWrap = false
-        ).size.width
-    }
-
-    val density = LocalDensity.current
-    val screenWidthPx = with(density) {
-        LocalConfiguration.current.screenWidthDp.dp.toPx()
-    }.toInt()
-    // نسختان فقط للالتفاف المستمر (كحد أدنى)، مع زيادة النسخ عند الحاجة لتغطية الشاشة.
-    // عرض المجموعة الواحدة محدود أصلاً عبر shortenTicker/الحد الأقصى للعناصر، فلا يتجاوز 262,143px.
-    val repeatCount = remember(segmentWidthPx, screenWidthPx) {
-        if (segmentWidthPx <= 0) 1
-        else maxOf(2, ((screenWidthPx + segmentWidthPx - 1) / segmentWidthPx) + 1)
-    }
-
-    // خلفية داكنة عميقة أصلية Base(0xFF070B12) ممزوجة بنسبة 36% هادئة من اللون السائد
+    // خلفية داكنة أصلية Color(22, 28, 42) بشفافية 0.65 ممزوجة بنسبة 15% هادئة من اللون السائد
     val adaptiveBg = remember(dominantColor) {
-        val mix = 0.36f
-        val base = Color(0xFF070B12)
+        val mix = 0.15f
+        val base = Color(22, 28, 42)
         Color(
             (base.red * (1f - mix) + dominantColor.red * mix).coerceIn(0f, 1f),
             (base.green * (1f - mix) + dominantColor.green * mix).coerceIn(0f, 1f),
             (base.blue * (1f - mix) + dominantColor.blue * mix).coerceIn(0f, 1f),
-            1f
+            0.65f
         )
     }
-    // حد علوي 1dp أبيض بشفافية 6% (tape::after)
-    val adaptiveTopBorder = Color.White.copy(alpha = 0.06f)
+    // حد علوي 1dp أبيض بشفافية 10%
+    val adaptiveTopBorder = Color.White.copy(alpha = 0.10f)
+    // لون النقطة الفاصلة = لون التكيّف (اللون السائد)
+    val dotColor = remember(dominantColor) { dominantColor.copy(alpha = 0.95f) }
 
     ForexTickerStrip(
-        segmentText = segmentText,
-        repeatCount = repeatCount,
-        segmentWidthPx = segmentWidthPx,
-        barFontSize = baseFontSize,
+        items = items,
         backgroundColor = adaptiveBg,
         topBorderColor = adaptiveTopBorder,
+        dotColor = dotColor,
         paused = paused
     )
 }
 
 // شريط الفوركس المتحرك — مكوّن مستقل يحوي الأنيميشن فقط (تصميم SaudiTV الحرفي).
-// الحركة من اليسار إلى اليمين (العناصر تتحرك يميناً) بسرعة هادئة في حلقة دائرية مستمرة.
+// الحركة من اليسار إلى اليمين (العناصر تتحرك يميناً) بسرعة 45px/ثانية في حلقة دائرية مستمرة.
 @Composable
 private fun ForexTickerStrip(
-    segmentText: AnnotatedString,
-    repeatCount: Int,
-    segmentWidthPx: Int,
-    barFontSize: TextUnit,
+    items: List<TickerItem>,
     backgroundColor: Color,
     topBorderColor: Color,
+    dotColor: Color,
     paused: Boolean
 ) {
-    // عند فتح أي نافذة/إعدادات فوق الشاشة: نوقف الأنيميشن تماماً (لا انتقال ولا إعادة رسم)
-    if (paused) {
-        TickerFrame(
-            segmentText = segmentText,
-            repeatCount = repeatCount,
-            segmentWidthPx = segmentWidthPx,
-            barFontSize = barFontSize,
-            backgroundColor = backgroundColor,
-            topBorderColor = topBorderColor,
-            scrollPx = 0f
-        )
-        return
+    val density = LocalDensity.current
+    val screenWidthPx = with(density) {
+        LocalConfiguration.current.screenWidthDp.dp.toPx()
+    }.toInt()
+
+    // عرض المجموعة الواحد يُقاس فعلياً من العناصر المرسومة (onSizeChanged) لضمان تطابق العرض مع الرسم
+    var segmentWidthPx by remember { mutableIntStateOf(0) }
+    val repeatCount = remember(segmentWidthPx, screenWidthPx) {
+        if (segmentWidthPx <= 0) 2
+        else maxOf(2, ((screenWidthPx + segmentWidthPx - 1) / segmentWidthPx) + 1)
     }
 
-    // إزاحة تراكمية مستمرة (offset % عرض ثابت) عبر withFrameMillis — حركة ناعمة بلا قفزات
-    // ولا تتوقف عند تغيّر عرض المجموعة مع تحديث البيانات.
+    // عدّاد تراكمي مستمر لا يُصفَّر عند الإيقاف/الاستئناف أو تغيّر البيانات.
+    // offsetPx يعيش فوق شرط الإيقاف، فتجميد الحركة لا يفقد موضعه.
     var offsetPx by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(segmentWidthPx) {
+    val pausedState = rememberUpdatedState(paused)
+    LaunchedEffect(Unit) {
         var last = 0L
         while (true) {
             withFrameMillis { now ->
-                val w = segmentWidthPx
-                if (w > 0) {
-                    val delta = if (last == 0L) 0L else now - last
-                    offsetPx = (offsetPx + delta * TICKER_SPEED_PX_PER_MS) % w
-                }
+                val delta = if (last == 0L) 0L else now - last
                 last = now
+                val w = segmentWidthPx
+                if (!pausedState.value && w > 0) {
+                    offsetPx += delta * TICKER_SPEED_PX_PER_MS
+                }
             }
         }
     }
-    // translationX = offset - segmentWidthPx: من -segmentWidth إلى 0 → العناصر تتحرك من اليسار إلى اليمين
-    val scrollPx = offsetPx
 
-    TickerFrame(
-        segmentText = segmentText,
-        repeatCount = repeatCount,
-        segmentWidthPx = segmentWidthPx,
-        barFontSize = barFontSize,
-        backgroundColor = backgroundColor,
-        topBorderColor = topBorderColor,
-        scrollPx = scrollPx
-    )
-}
+    // translationX من -segmentWidth إلى 0 → العناصر تتحرك من اليسار إلى اليمين، والتفاف maxHeight
+    val scrollPx = if (segmentWidthPx > 0) -segmentWidthPx + (offsetPx % segmentWidthPx) else 0f
 
-// سرعة ثابتة (بكسل/مللي ثانية) — حركة هادئة مستمرة لا تتأثر بتغيّر عرض المجموعة
-private const val TICKER_SPEED_PX_PER_MS = 0.03f
-
-// إطار الشريط الثابت (مشترك بين الحالة المتحركة والمتوقفة)
-@Composable
-private fun TickerFrame(
-    segmentText: AnnotatedString,
-    repeatCount: Int,
-    segmentWidthPx: Int,
-    barFontSize: TextUnit,
-    backgroundColor: Color,
-    topBorderColor: Color,
-    scrollPx: Float
-) {
-    // شريط مسطّح بعرض كامل مطابق لـ .tape في SaudiTV (ارتفاع 36dp، حد علوي 1dp أبيض 6%)
     Surface(
         modifier = Modifier.fillMaxWidth().height(36.dp),
         color = backgroundColor
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // حد علوي 1dp أبيض بشفافية 6%
+            // حد علوي 1dp أبيض 10%
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -397,24 +324,76 @@ private fun TickerFrame(
                     .clipToBounds(),
                 contentAlignment = Alignment.CenterStart
             ) {
-                // عناصر المجموعة داخل Row مستقل، بنسختين (repeatCount) للالتفاف المستمر
                 Row(
-                    modifier = Modifier.graphicsLayer { translationX = scrollPx - segmentWidthPx }
+                    modifier = Modifier.graphicsLayer { translationX = scrollPx }
                 ) {
                     repeat(repeatCount) {
-                        Text(
-                            text = segmentText,
-                            color = Color.White,
-                            fontFamily = AppFontCache.thmanyah,
-                            fontSize = barFontSize,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Clip
-                        )
+                        TickerSegment(items = items, dotColor = dotColor, onWidth = { segmentWidthPx = it })
                     }
                 }
             }
+        }
+    }
+}
+
+// مقطع واحد من الشريط: عناصر متتابعة تفصلها نقطة دائرية 4dp بلون التكيّف
+@Composable
+private fun TickerSegment(items: List<TickerItem>, dotColor: Color, onWidth: (Int) -> Unit) {
+    Row(
+        modifier = Modifier.onSizeChanged { onWidth(it.width) },
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        items.forEach { item ->
+            when (item) {
+                is TickerItem.Market -> {
+                    Text(
+                        text = "   ${item.name}",
+                        color = TAPE_NAME_COLOR,
+                        fontSize = TAPE_NAME_SP.sp,
+                        fontFamily = AppFontCache.thmanyah,
+                        fontWeight = FontWeight.Normal,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                    Text(
+                        text = " ${item.value}",
+                        color = TAPE_VALUE_COLOR,
+                        fontSize = TAPE_VALUE_SP.sp,
+                        fontFamily = AppFontCache.thmanyah,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                    Text(
+                        text = if (item.isUp) " ▲" else " ▼",
+                        color = if (item.isUp) TAPE_UP_COLOR else TAPE_DOWN_COLOR,
+                        fontSize = TAPE_CHANGE_SP.sp,
+                        fontFamily = AppFontCache.thmanyah,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+                is TickerItem.Note -> {
+                    Text(
+                        text = "   ${item.text}",
+                        color = Color.White,
+                        fontSize = TAPE_NAME_SP.sp,
+                        fontFamily = AppFontCache.thmanyah,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
+            // نقطة فاصلة دائرية قطرها 4dp بلون التكيّف
+            Box(
+                modifier = Modifier
+                    .padding(horizontal = 6.dp)
+                    .size(4.dp)
+                    .clip(CircleShape)
+                    .background(dotColor)
+            )
         }
     }
 }

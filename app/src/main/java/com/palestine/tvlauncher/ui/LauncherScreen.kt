@@ -45,6 +45,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -394,38 +395,47 @@ private fun RowScope.MainCardSlot(
     onOpenAthkar: () -> Unit
 ) {
     if (!config.showMainCard) return
-    InteractiveTabsCard(
+    // عرض البطاقة 48% من الشاشة بحد أقصى 760dp، وتوسيط عمودي في منتصف منطقتها فوق شريط التطبيقات
+    val cardWidthDp = (LocalConfiguration.current.screenWidthDp * 0.48f).coerceAtMost(760f)
+    Box(
         modifier = Modifier
-            .fillMaxWidth(0.54f)
-            .wrapContentHeight()
-            .padding(horizontal = 24.dp)
-            .graphicsLayer {
-                translationX = config.cardOffsetX
-                translationY = config.cardOffsetY
-                scaleX = config.cardScale
-                scaleY = config.cardScale
-            },
-        config = config,
-        prayerInfo = prayerInfo,
-        liveFeed = liveFeed,
-        hijriDate = hijriDate,
-        gregorianDate = gregorianDate,
-        weatherDetail = weatherDetail,
-        newsArticles = newsArticles,
-        espnMatches = espnMatches,
-        espnStandings = espnStandings,
-        forexRates = forexRates,
-        cryptoPrices = cryptoPrices,
-        quranRadios = quranRadios,
-        onAddTask = onAddTask,
-        onRemoveTask = onRemoveTask,
-        onAddReminder = onAddReminder,
-        onExpandTab = onExpandTab,
-        onExpand = onExpand,
-        onOpenAthkar = onOpenAthkar,
-        dominantColor = dominantColor,
-        cardFocusRequester = cardFocusRequester
-    )
+            .width(cardWidthDp.dp)
+            .fillMaxHeight(),
+        contentAlignment = Alignment.Center
+    ) {
+        InteractiveTabsCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .wrapContentHeight()
+                .padding(horizontal = 24.dp)
+                .graphicsLayer {
+                    translationX = config.cardOffsetX
+                    translationY = config.cardOffsetY
+                    scaleX = config.cardScale
+                    scaleY = config.cardScale
+                },
+            config = config,
+            prayerInfo = prayerInfo,
+            liveFeed = liveFeed,
+            hijriDate = hijriDate,
+            gregorianDate = gregorianDate,
+            weatherDetail = weatherDetail,
+            newsArticles = newsArticles,
+            espnMatches = espnMatches,
+            espnStandings = espnStandings,
+            forexRates = forexRates,
+            cryptoPrices = cryptoPrices,
+            quranRadios = quranRadios,
+            onAddTask = onAddTask,
+            onRemoveTask = onRemoveTask,
+            onAddReminder = onAddReminder,
+            onExpandTab = onExpandTab,
+            onExpand = onExpand,
+            onOpenAthkar = onOpenAthkar,
+            dominantColor = dominantColor,
+            cardFocusRequester = cardFocusRequester
+        )
+    }
 }
 
 @Composable
