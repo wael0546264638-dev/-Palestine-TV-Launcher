@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -76,6 +77,11 @@ import java.util.UUID
 
 // اللون الافتراضي المتكيّف مع خلفية الشاشة (مستوحى من --pa في saudi-tv.html، بدل الأزرق الباهت)
 private val DefaultCardDominant = Color(0xFF9DB8F2)
+
+@Composable
+private fun RowDivider(accent: Color) {
+    HorizontalDivider(color = accent.copy(alpha = 0.12f), thickness = 1.dp)
+}
 
 @Composable
 private fun SummaryTile(title: String, value: String, accent: Color) {
@@ -147,12 +153,13 @@ fun InteractiveTabsCard(
     // اللون المتكيّف مع خلفية الشاشة السائدة (لون العنوان والخطوط الداخلية والإطار المحدّد)
     val accent = remember(dominantColor) { dominantColor.copy(alpha = 0.85f) }
     val glassAlpha = config.cardBgOpacity.coerceIn(0.08f, 0.92f)
-    // زجاج داكن متكيّف تماماً مع اللون السائد لصورة الخلفية (إعتام 60%، بدون أي لون أزرق ثابت)
+    // زجاج فحمي ناعم محايد: مزج 70% قاعدة فحمية + 30% لون سائد (بدون أزرق مشبع)
     val glassBase = remember(dominantColor, glassAlpha) {
+        val cR = 0.11f; val cG = 0.11f; val cB = 0.12f
         Color(
-            red = dominantColor.red * 0.40f,
-            green = dominantColor.green * 0.40f,
-            blue = dominantColor.blue * 0.40f,
+            red = cR * 0.70f + dominantColor.red * 0.30f,
+            green = cG * 0.70f + dominantColor.green * 0.30f,
+            blue = cB * 0.70f + dominantColor.blue * 0.30f,
             alpha = glassAlpha
         )
     }
@@ -298,7 +305,7 @@ fun InteractiveTabsCard(
     ) {
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                .then(if (expanded) Modifier.fillMaxSize() else Modifier.wrapContentHeight())
                 .padding(16.dp)
                 .padding(bottom = 12.dp)
         ) {
@@ -355,7 +362,12 @@ fun InteractiveTabsCard(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            Box(
+                modifier = if (expanded)
+                    Modifier.weight(1f).fillMaxWidth()
+                else
+                    Modifier.wrapContentHeight().fillMaxWidth().heightIn(max = 460.dp)
+            ) {
                 val currentTab = effectiveTabs.getOrElse(selectedTab) { null }
                 when (currentTab?.key) {
                      "prayer" -> Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -377,7 +389,7 @@ fun InteractiveTabsCard(
                               "المغرب" to prayerTick.maghrib,
                               "العشاء" to prayerTick.isha
                           )
-                          rows.forEach { (name, time) ->
+                          rows.forEachIndexed { index, (name, time) ->
                                val isNext = prayerTick.nextPrayerName == name
                                Row(
                                    modifier = Modifier
@@ -436,7 +448,8 @@ fun InteractiveTabsCard(
                                         fontFamily = AppFontCache.thmanyah
                                     )
                                }
-                          }
+                               if (index < rows.lastIndex) RowDivider(accent)
+                           }
                       }
                       "weather" -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                           val detail = weatherDetail
@@ -448,19 +461,20 @@ fun InteractiveTabsCard(
                                    fontSize = 16.sp,
                                    fontFamily = AppFontCache.thmanyah
                                )
-                              Text(
-                                  PalestineData.toArabicDigits("احتمالية المطر: ${detail.precipitationProbability}%"),
-                                  color = Color(0xFF90CAF9),
-                                  fontSize = 14.sp
-                              )
+                               Text(
+                                   PalestineData.toArabicDigits("احتمالية المطر: ${detail.precipitationProbability}%"),
+                                   color = Color(0xFF90CAF9),
+                                   fontSize = 14.sp,
+                                   fontFamily = AppFontCache.notoNaskh
+                               )
                               Spacer(modifier = Modifier.height(8.dp))
                                Text("توقعات الطقس على مدار الساعات", color = accent, fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFamily = AppFontCache.thmanyah)
                               LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                   items(detail.hourly.take(12)) { hour ->
                                       Column(modifier = Modifier.width(70.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                          Text(PalestineData.toArabicDigits(hour.time.substringAfterLast("T").take(5)), color = Color.White, fontSize = 12.sp)
-                                           Text(PalestineData.toArabicDigits(hour.temp), color = accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                          Text("${hour.precipProb}%", color = Color(0xFF64B5F6), fontSize = 11.sp)
+                                       Text(PalestineData.toArabicDigits(hour.time.substringAfterLast("T").take(5)), color = Color.White, fontSize = 12.sp, fontFamily = AppFontCache.thmanyah)
+                                        Text(PalestineData.toArabicDigits(hour.temp), color = accent, fontSize = 13.sp, fontWeight = FontWeight.Bold, fontFamily = AppFontCache.thmanyah)
+                                       Text("${hour.precipProb}%", color = Color(0xFF64B5F6), fontSize = 11.sp, fontFamily = AppFontCache.thmanyah)
                                       }
                                   }
                               }
@@ -473,50 +487,53 @@ fun InteractiveTabsCard(
                                           horizontalArrangement = Arrangement.SpaceBetween,
                                           verticalAlignment = Alignment.CenterVertically
                                       ) {
-                                          Text(day.date, color = Color.White, fontSize = 14.sp)
+                                          Text(day.date, color = Color.White, fontSize = 14.sp, fontFamily = AppFontCache.thmanyah)
                                           Text(
                                                PalestineData.toArabicDigits("العظمى ${day.max} / الصغرى ${day.min}  •  مطر ${day.precipProb}%"),
                                               color = Color(0xFFFBBF24),
-                                              fontSize = 14.sp
+                                              fontSize = 14.sp,
+                                              fontFamily = AppFontCache.thmanyah
                                           )
                                       }
                                   }
                               }
                           } else {
                               Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                  Text("جاري تحميل تفاصيل الطقس من المصدر المباشر...", color = accent, fontSize = 16.sp)
+                                   Text("جاري تحميل تفاصيل الطقس من المصدر المباشر...", color = accent, fontSize = 16.sp, fontFamily = AppFontCache.thmanyah)
                               }
                           }
                       }
                       "matches" -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                            Text("جدول ترتيب الدوري", color = accent, fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = AppFontCache.thmanyah)
                           LazyColumn {
-                              items(espnStandings) { standing ->
+                              itemsIndexed(espnStandings) { index, standing ->
                                   Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                      Text(PalestineData.toArabicDigits("${standing.position}. ${standing.team}"), color = Color.White)
-                                      Text(PalestineData.toArabicDigits("لعب ${standing.played} • رصيد ${standing.points} نقطة"), color = Color(0xFF34D399))
+                                      Text(PalestineData.toArabicDigits("${standing.position}. ${standing.team}"), color = Color.White, fontFamily = AppFontCache.thmanyah)
+                                      Text(PalestineData.toArabicDigits("لعب ${standing.played} • رصيد ${standing.points} نقطة"), color = Color(0xFF34D399), fontFamily = AppFontCache.thmanyah)
                                   }
+                                  if (index < espnStandings.lastIndex) RowDivider(accent)
                               }
                           }
                           Spacer(modifier = Modifier.height(12.dp))
                            Text("مباريات الفريق المفضل", color = accent, fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = AppFontCache.thmanyah)
                           if (espnMatches.isNotEmpty()) {
                               LazyColumn {
-                                  items(espnMatches) { match ->
+                                  itemsIndexed(espnMatches) { index, match ->
                                       Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                           Column {
-                                              Text(match.homeTeam, color = Color.White, fontSize = 14.sp)
-                                              Text(match.awayTeam, color = Color(0xFF94A3B8), fontSize = 12.sp)
+                                              Text(match.homeTeam, color = Color.White, fontSize = 14.sp, fontFamily = AppFontCache.thmanyah)
+                                              Text(match.awayTeam, color = Color(0xFF94A3B8), fontSize = 12.sp, fontFamily = AppFontCache.thmanyah)
                                           }
                                           Column {
-                                              Text("${match.homeScore ?: "-"} - ${match.awayScore ?: "- "}", color = accent, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                                              Text(match.status, color = Color(0xFF64B5F6), fontSize = 12.sp)
+                                              Text("${match.homeScore ?: "-"} - ${match.awayScore ?: "- "}", color = accent, fontWeight = FontWeight.Bold, fontSize = 15.sp, fontFamily = AppFontCache.thmanyah)
+                                              Text(match.status, color = Color(0xFF64B5F6), fontSize = 12.sp, fontFamily = AppFontCache.thmanyah)
                                           }
                                       }
+                                      if (index < espnMatches.lastIndex) RowDivider(accent)
                                   }
                               }
                           } else {
-                              Text("لا توجد مباريات متاحة للفريق في الوقت الحالي", color = Color(0xFF94A3B8), fontSize = 14.sp)
+                              Text("لا توجد مباريات متاحة للفريق في الوقت الحالي", color = Color(0xFF94A3B8), fontSize = 14.sp, fontFamily = AppFontCache.thmanyah)
                           }
                       }
                       "date" -> Column(
@@ -568,31 +585,35 @@ fun InteractiveTabsCard(
                                    )
                               }
                           }
-                          items(PalestineData.adhkarList) { item -> Text("• $item", color = Color.White, fontSize = 14.sp) }
-                      }
-                       "news" -> LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                           items(newsArticles) { article ->
-                               val cleanTitle = exStripHtml(article.title)
-                               val cleanDesc = exStripHtml(article.description)
-                               Surface(
-                                   modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)),
-                                   shape = RoundedCornerShape(12.dp),
-                                   color = Color.White.copy(alpha = 0.06f)
-                               ) {
-                                   Column(modifier = Modifier.padding(14.dp)) {
-                                       Text("${article.source} - $cleanTitle", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, fontFamily = AppFontCache.thmanyah)
-                                       if (cleanDesc.isNotBlank()) {
-                                           Spacer(modifier = Modifier.height(8.dp))
-                                           Text(cleanDesc, color = Color(0xFFCBD5E1), fontSize = 13.sp, maxLines = 3, overflow = TextOverflow.Ellipsis, fontFamily = AppFontCache.notoNaskh)
-                                       }
-                                       Spacer(modifier = Modifier.height(8.dp))
-                                       Row(horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                           Text("المصدر: ${article.source}", color = accent, fontSize = 11.sp, fontFamily = AppFontCache.thmanyah)
-                                           Text(PalestineData.toArabicDigits(article.pubDate.takeIf { it.isNotBlank() } ?: "تاريخ النشر غير محدد"), color = Color(0xFF94A3B8), fontSize = 11.sp, fontFamily = AppFontCache.notoNaskh)
-                                       }
-                                   }
-                               }
+                           itemsIndexed(PalestineData.adhkarList) { index, item ->
+                               Text("• $item", color = Color.White, fontSize = 14.sp, fontFamily = AppFontCache.notoNaskh)
+                               if (index < PalestineData.adhkarList.lastIndex) RowDivider(accent)
                            }
+                       }
+                       "news" -> LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            itemsIndexed(newsArticles) { index, article ->
+                                val cleanTitle = exStripHtml(article.title)
+                                val cleanDesc = exStripHtml(article.description)
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)),
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = Color.White.copy(alpha = 0.06f)
+                                ) {
+                                    Column(modifier = Modifier.padding(14.dp)) {
+                                        Text("${article.source} - $cleanTitle", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, fontFamily = AppFontCache.thmanyah)
+                                        if (cleanDesc.isNotBlank()) {
+                                            Spacer(modifier = Modifier.height(8.dp))
+                                            Text(cleanDesc, color = Color(0xFFCBD5E1), fontSize = 13.sp, maxLines = 3, overflow = TextOverflow.Ellipsis, fontFamily = AppFontCache.notoNaskh)
+                                        }
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        Row(horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                            Text("المصدر: ${article.source}", color = accent, fontSize = 11.sp, fontFamily = AppFontCache.thmanyah)
+                                            Text(PalestineData.toArabicDigits(article.pubDate.takeIf { it.isNotBlank() } ?: "تاريخ النشر غير محدد"), color = Color(0xFF94A3B8), fontSize = 11.sp, fontFamily = AppFontCache.notoNaskh)
+                                        }
+                                    }
+                                }
+                                if (index < newsArticles.lastIndex) RowDivider(accent)
+                            }
                            if (newsArticles.isEmpty()) {
                                item { Text("جاري تحميل الأخبار من مصادر الدولة...", color = Color(0xFF94A3B8), fontSize = 14.sp, fontFamily = AppFontCache.notoNaskh) }
                            }
@@ -633,11 +654,12 @@ fun InteractiveTabsCard(
                                         Text("جاري تحميل أسعار الأسواق من المصادر المباشرة...", color = accent, fontSize = 15.sp)
                                     }
                                 } else {
-                                    rows.forEach { (pair, value, isUp) ->
+                                    rows.forEachIndexed { index, (pair, value, isUp) ->
                                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                            Text(tickerArabicName(pair), color = Color.White)
-                                            Text("$value ${if (isUp) "▲" else "▼"}", color = if (isUp) Color(0xFF34D399) else Color(0xFFF87171))
+                                            Text(tickerArabicName(pair), color = Color.White, fontFamily = AppFontCache.thmanyah)
+                                            Text("$value ${if (isUp) "▲" else "▼"}", color = if (isUp) Color(0xFF34D399) else Color(0xFFF87171), fontFamily = AppFontCache.thmanyah)
                                         }
+                                        if (index < rows.lastIndex) RowDivider(accent)
                                     }
                                 }
                             }
@@ -645,9 +667,10 @@ fun InteractiveTabsCard(
                         "occasions" -> {
                             val daysToRamadan = remember { PalestineData.getDaysUntilRamadan() }
                           Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                              Text("المناسبات الإسلامية:", color = accent)
-                              Text(PalestineData.toArabicDigits("• رمضان المبارك: بعد $daysToRamadan يوم"), color = Color.White)
-                              Text(PalestineData.toArabicDigits("• عيد الفطر: بعد ${daysToRamadan + 30} يوم"), color = Color(0xFFCBD5E1))
+                              Text("المناسبات الإسلامية:", color = accent, fontFamily = AppFontCache.thmanyah)
+                              Text(PalestineData.toArabicDigits("• رمضان المبارك: بعد $daysToRamadan يوم"), color = Color.White, fontFamily = AppFontCache.thmanyah)
+                              RowDivider(accent)
+                              Text(PalestineData.toArabicDigits("• عيد الفطر: بعد ${daysToRamadan + 30} يوم"), color = Color(0xFFCBD5E1), fontFamily = AppFontCache.thmanyah)
                           }
                        }
                        "device" -> {
@@ -672,11 +695,12 @@ fun InteractiveTabsCard(
                                    }
                                }
                            }
-                           Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                               Text("حالة جهاز TV Box:", color = accent)
-                               Text(PalestineData.toArabicDigits("الذاكرة المتاحة: $avail MB / $total MB"), color = Color.White)
-                               Text(PalestineData.toArabicDigits("المساحة المتبقية: $gb GB"), color = Color.White)
-                           }
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("حالة جهاز TV Box:", color = accent, fontFamily = AppFontCache.thmanyah)
+                                Text(PalestineData.toArabicDigits("الذاكرة المتاحة: $avail MB / $total MB"), color = Color.White, fontFamily = AppFontCache.thmanyah)
+                                RowDivider(accent)
+                                Text(PalestineData.toArabicDigits("المساحة المتبقية: $gb GB"), color = Color.White, fontFamily = AppFontCache.thmanyah)
+                            }
                         }
                        "tasks" -> {
                            var taskInput by remember { mutableStateOf("") }
@@ -722,14 +746,15 @@ fun InteractiveTabsCard(
                                       if (taskInput.isNotBlank()) { onAddTask(taskInput.trim()); taskInput = "" }
                                   }) { Text("إضافة") }
                               }
-                              LazyColumn {
-                                  items(config.tasks) { t ->
-                                      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                          Text("✓ $t", color = Color.White)
-                                          TextButton(onClick = { onRemoveTask(t) }) { Text("حذف", color = Color(0xFFF87171)) }
-                                      }
-                                  }
-                              }
+                               LazyColumn {
+                                   itemsIndexed(config.tasks) { index, t ->
+                                       Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                           Text("✓ $t", color = Color.White, fontFamily = AppFontCache.notoNaskh)
+                                           TextButton(onClick = { onRemoveTask(t) }) { Text("حذف", color = Color(0xFFF87171), fontFamily = AppFontCache.notoNaskh) }
+                                       }
+                                       if (index < config.tasks.lastIndex) RowDivider(accent)
+                                   }
+                               }
                           }
                        }
                        "reminders" -> {
@@ -779,12 +804,13 @@ fun InteractiveTabsCard(
                                       }
                                   }) { Text("حفظ") }
                               }
-                              LazyColumn {
-                                  items(config.reminders) { r ->
-                                      val left = calculateDaysUntilDate(r.month, r.day)
-                                      Text(PalestineData.toArabicDigits("🎂 ${r.name} (${r.day}/${r.month}) - متبقي $left يوم"), color = Color.White, fontSize = 14.sp)
-                                  }
-                              }
+                               LazyColumn {
+                                   itemsIndexed(config.reminders) { index, r ->
+                                       val left = calculateDaysUntilDate(r.month, r.day)
+                                       Text(PalestineData.toArabicDigits("🎂 ${r.name} (${r.day}/${r.month}) - متبقي $left يوم"), color = Color.White, fontSize = 14.sp, fontFamily = AppFontCache.notoNaskh)
+                                       if (index < config.reminders.lastIndex) RowDivider(accent)
+                                   }
+                               }
                           }
                        }
                        "all" -> LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -878,6 +904,22 @@ fun InteractiveTabsCard(
                     .border(1.dp, innerFrameColor, RoundedCornerShape(16.dp))
             )
         }
+
+        // حدّ وهج دخول خفيف (1–2dp) عند التركيز/الدخول دون ظلال ثقيلة
+        val focusGlowOverlay = when {
+            isCardEntered -> Color(config.focusGlowColor).copy(alpha = 0.30f)
+            cardHasFocus -> Color(config.focusGlowColor).copy(alpha = 0.18f)
+            else -> Color.Transparent
+        }
+        if (focusGlowOverlay != Color.Transparent) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(2.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .border(2.dp, focusGlowOverlay, RoundedCornerShape(14.dp))
+            )
+        }
     }
 }
 
@@ -898,8 +940,8 @@ private fun CardFlipProgress(
             progress = 0f
             return@LaunchedEffect
         }
-        // إيقاف مؤقت فقط عند الدخول إلى البطاقة بـ OK
-        if (isCardEntered) {
+        // إيقاف مؤقت فقط عند الدخول إلى البطاقة بـ OK (ماعدا «التلقائي فقط» 3)
+        if (isCardEntered && flipMode != 3) {
             progress = 0f
             return@LaunchedEffect
         }
@@ -914,7 +956,7 @@ private fun CardFlipProgress(
             while (System.currentTimeMillis() - start < total) {
                 progress = 1f - ((System.currentTimeMillis() - start).toFloat() / total.toFloat())
                 delay(1000L)
-                if (isCardEntered) {
+                if (isCardEntered && flipMode != 3) {
                     progress = 0f
                     return@LaunchedEffect
                 }
