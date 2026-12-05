@@ -82,8 +82,9 @@ class MainActivity : ComponentActivity() {
                             .getString("last_crash_log", null)
                         AppFontCache.init(this@MainActivity)
                     }
-                    if (crash != null) {
-                        CrashScreen(crash)
+                    val crashText = crash
+                    if (crashText != null) {
+                        CrashScreen(crashText)
                     } else {
                         LauncherScreen()
                     }

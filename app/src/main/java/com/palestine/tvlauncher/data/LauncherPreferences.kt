@@ -318,7 +318,7 @@ data class Birthday(
     val day: Int
 )
 
-open class LauncherPreferences(private val context: Context) {
+open class LauncherPreferences(protected open val context: Context) {
 
     companion object {
         val CUSTOM_CARD_ALL_TABS = booleanPreferencesKey("custom_card_all_tabs")
