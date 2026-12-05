@@ -160,7 +160,8 @@ fun ForexTickerBar(
     mode: Int = 0,
     newsTitles: List<String> = emptyList(),
     hadithText: String = "",
-    dominantColor: Color = Color(0xFF0B0C0E)
+    dominantColor: Color = Color(0xFF0B0C0E),
+    paused: Boolean = false
 ) {
     // الوضع المخفي (5): لا يُعرض الشريط
     if (mode == 5) return
@@ -243,9 +244,9 @@ fun ForexTickerBar(
         ).size.width
     }
 
-    // تكرار المجموعة لملء الشاشة (wrap seamless loop)
+    // تكرار المجموعة لملء الشاشة (wrap seamless loop) — 3 نسخ فقط لتقليل القراءة والقياس
     val repeatedText = remember(segmentText) {
-        buildAnnotatedString { repeat(24) { append(segmentText) } }
+        buildAnnotatedString { repeat(3) { append(segmentText) } }
     }
 
     // خلفية زجاجية داكنة عميقة متكيفة: اللون السائد بإعتام 60% مدمجاً مع طبقة تعتيم داكنة 0xE6070B12 (بلا أي أزرق ثابت)
@@ -271,7 +272,8 @@ fun ForexTickerBar(
         segmentWidthPx = segmentWidthPx,
         barFontSize = baseFontSize,
         backgroundColor = adaptiveBg,
-        topBorderColor = adaptiveTopBorder
+        topBorderColor = adaptiveTopBorder,
+        paused = paused
     )
 }
 
@@ -283,8 +285,21 @@ private fun ForexTickerStrip(
     segmentWidthPx: Int,
     barFontSize: TextUnit,
     backgroundColor: Color,
-    topBorderColor: Color
+    topBorderColor: Color,
+    paused: Boolean
 ) {
+    // عند فتح أي نافذة/إعدادات فوق الشاشة: نوقف الأنيميشن تماماً (لا انتقال ولا إعادة رسم)
+    if (paused) {
+        TickerFrame(
+            repeatedText = repeatedText,
+            barFontSize = barFontSize,
+            backgroundColor = backgroundColor,
+            topBorderColor = topBorderColor,
+            scrollPx = 0f
+        )
+        return
+    }
+
     val density = LocalDensity.current
     val speedPxPerMs = remember(density) { with(density) { 35.dp.toPx() } / 1000f }
     val durationMs = remember(segmentWidthPx, speedPxPerMs) {
@@ -302,6 +317,24 @@ private fun ForexTickerStrip(
         label = "tickerScrollValue"
     )
 
+    TickerFrame(
+        repeatedText = repeatedText,
+        barFontSize = barFontSize,
+        backgroundColor = backgroundColor,
+        topBorderColor = topBorderColor,
+        scrollPx = scrollPx
+    )
+}
+
+// إطار الشريط الثابت (مشترك بين الحالة المتحركة والمتوقفة)
+@Composable
+private fun TickerFrame(
+    repeatedText: AnnotatedString,
+    barFontSize: TextUnit,
+    backgroundColor: Color,
+    topBorderColor: Color,
+    scrollPx: Float
+) {
     // شريط مسطّح بعرض كامل مطابق لـ .tape في SaudiTV (ارتفاع 36dp، حد علوي 1dp أبيض 6%)
     Surface(
         modifier = Modifier.fillMaxWidth().height(36.dp),

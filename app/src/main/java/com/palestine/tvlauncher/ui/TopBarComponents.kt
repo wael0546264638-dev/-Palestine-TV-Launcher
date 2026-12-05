@@ -1,12 +1,7 @@
 package com.palestine.tvlauncher.ui
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -188,8 +183,12 @@ fun ToolsMenuButton(
         animationSpec = tween(70),
         label = "tool_menu_scale"
     )
-    // دائري (1): يظهر النص فقط عند التركيز ويتمدد بنعومة؛ بيضاوي (0): نص ثابت
-    val expanded = shape == 0 || highlighted
+    // دائري (1): النص مخفي بشفافية فقط عند عدم التركيز (العرض ثابت)؛ بيضاوي (0): نص ظاهر دائماً
+    val textAlpha by animateFloatAsState(
+        targetValue = if (shape == 0 || highlighted) 1f else 0f,
+        animationSpec = tween(140),
+        label = "tool_menu_text_alpha"
+    )
     val iconSize = 15.dp * sizeScale
     val hPad = 9.dp * sizeScale
     val vPad = 6.dp * sizeScale
@@ -218,20 +217,15 @@ fun ToolsMenuButton(
                 tint = if (highlighted) Color.Black else activeColor,
                 modifier = Modifier.size(iconSize)
             )
-            AnimatedVisibility(
-                visible = expanded,
-                enter = expandHorizontally(animationSpec = tween(160)) + fadeIn(),
-                exit = shrinkHorizontally(animationSpec = tween(140)) + fadeOut()
-            ) {
-                Text(
-                    text = label,
-                    color = if (highlighted) Color.Black else Color.White,
-                    fontSize = (11.5.sp * sizeScale * headerFontScale),
-                    fontWeight = if (highlighted) FontWeight.Bold else FontWeight.Medium,
-                    maxLines = 1,
-                    softWrap = false
-                )
-            }
+            Text(
+                text = label,
+                color = if (highlighted) Color.Black else Color.White,
+                fontSize = (11.5.sp * sizeScale * headerFontScale),
+                fontWeight = if (highlighted) FontWeight.Bold else FontWeight.Medium,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.graphicsLayer { alpha = textAlpha }
+            )
         }
     }
 }
@@ -376,8 +370,12 @@ fun TopPillButton(
         animationSpec = tween(70),
         label = "pill_scale"
     )
-    // دائري (1): يظهر النص فقط عند التركيز ويتمدد بنعومة؛ بيضاوي (0): نص ثابت
-    val expanded = shape == 0 || isFocused
+    // دائري (1): النص مخفي بشفافية فقط عند عدم التركيز (العرض ثابت)؛ بيضاوي (0): نص ظاهر دائماً
+    val textAlpha by animateFloatAsState(
+        targetValue = if (shape == 0 || isFocused) 1f else 0f,
+        animationSpec = tween(140),
+        label = "pill_text_alpha"
+    )
     val iconSize = 15.dp * sizeScale
     val hPad = 9.dp * sizeScale
     val vPad = 6.dp * sizeScale
@@ -417,20 +415,15 @@ fun TopPillButton(
                 tint = if (isFocused) Color(0xFF0F172A) else activeColor,
                 modifier = Modifier.size(iconSize)
             )
-            AnimatedVisibility(
-                visible = expanded,
-                enter = expandHorizontally(animationSpec = tween(160)) + fadeIn(),
-                exit = shrinkHorizontally(animationSpec = tween(140)) + fadeOut()
-            ) {
-                Text(
-                    text = label,
-                    color = if (isFocused) Color(0xFF0F172A) else Color.White,
-                    fontSize = (11.5.sp * sizeScale * headerFontScale),
-                    fontWeight = if (isFocused || isHighlighted) FontWeight.Bold else FontWeight.Medium,
-                    maxLines = 1,
-                    softWrap = false
-                )
-            }
+            Text(
+                text = label,
+                color = if (isFocused) Color(0xFF0F172A) else Color.White,
+                fontSize = (11.5.sp * sizeScale * headerFontScale),
+                fontWeight = if (isFocused || isHighlighted) FontWeight.Bold else FontWeight.Medium,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.graphicsLayer { alpha = textAlpha }
+            )
         }
     }
 }

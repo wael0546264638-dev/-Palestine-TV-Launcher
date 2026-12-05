@@ -345,7 +345,8 @@ private fun BottomBarSlot(
     cryptoPrices: List<Triple<String, String, String>>,
     newsTitles: List<String>,
     hadithText: String,
-    dominantColor: Color
+    dominantColor: Color,
+    paused: Boolean
 ) {
     val showForex = config.showBottomTicker && config.bottomBarMode != 5
     val showEvents = config.showBottomEvents && config.bottomBarEnabled
@@ -363,7 +364,8 @@ private fun BottomBarSlot(
             mode = config.bottomBarMode,
             newsTitles = newsTitles,
             hadithText = hadithText,
-            dominantColor = dominantColor
+            dominantColor = dominantColor,
+            paused = paused
         )
     }
 }
@@ -574,7 +576,8 @@ var showSettingsDrawer by remember { mutableStateOf(false) }
             // انتظار اكتمال رسم الإطار قبل طلب التركيز بدلاً من أي تأخير ثابت
             withFrameNanos { }
             val order = config.topBarOrder.ifEmpty { topBarToolKeys }
-            val firstVisible = order.firstOrNull { key -> isTopToolVisible(key, config) }
+            // بصرياً (RTL) أول زر ظاهر بعد زر «الأدوات» هو آخر عنصر ظاهر في الترتيب
+            val firstVisible = order.lastOrNull { key -> isTopToolVisible(key, config) }
             val requester = when (firstVisible) {
                 "wifi" -> wifiFocusRequester
                 "book" -> bookFocusRequester
@@ -996,20 +999,18 @@ val mediaPlayer = remember { MediaPlayer() }
     val dominantImageLoader = LocalImageLoader.current
     LaunchedEffect(effectiveWallpaperModel) {
         val model = effectiveWallpaperModel ?: return@LaunchedEffect
-        try {
-            val request = ImageRequest.Builder(context)
-                .data(model)
-                .allowHardware(false)
-                .build()
-            val result = dominantImageLoader.execute(request)
-            val drawable = result.drawable
-            if (drawable is BitmapDrawable) {
-                val bmp = drawable.bitmap
-                val w = bmp.width
-                val h = bmp.height
-                if (w > 0 && h > 0) {
-                    // تصغير الصورة إلى 32x32 ثم استخراج اللون على خيط IO لتجنّب تجميد التنقل
-                    val dominant = withContext(Dispatchers.IO) {
+        // فك ترميز الخلفية واستخراج اللون السائد بالكامل على خيط IO (تصغير 32x32) حتى يفتح اللانشر فوراً
+        val dominant = withContext(Dispatchers.IO) {
+            try {
+                val request = ImageRequest.Builder(context)
+                    .data(model)
+                    .allowHardware(false)
+                    .build()
+                val result = dominantImageLoader.execute(request)
+                val drawable = result.drawable
+                if (drawable is BitmapDrawable) {
+                    val bmp = drawable.bitmap
+                    if (bmp.width > 0 && bmp.height > 0) {
                         val scaled = Bitmap.createScaledBitmap(bmp, 32, 32, true)
                         var rSum = 0L
                         var gSum = 0L
@@ -1028,12 +1029,13 @@ val mediaPlayer = remember { MediaPlayer() }
                         }
                         scaled.recycle()
                         Color((rSum / 1024L).toInt(), (gSum / 1024L).toInt(), (bSum / 1024L).toInt())
-                    }
-                    wallpaperDominant = dominant
-                }
+                    } else null
+                } else null
+            } catch (_: Exception) {
+                null
             }
-        } catch (_: Exception) {
         }
+        if (dominant != null) wallpaperDominant = dominant
     }
 
     val pageBgBrush = remember {
@@ -1251,8 +1253,12 @@ val mediaPlayer = remember { MediaPlayer() }
                 val bottomHadithText by produceState(initialValue = "", config.cityTimeZone) {
                     value = withContext(Dispatchers.IO) { HadithRepository.daily(context, config.cityTimeZone)?.text ?: "" }
                 }
+                // إيقاف حركة الشريط السفلي تماماً عندما توجد أي نافذة/إعدادات مفتوحة فوق الشاشة
+                val anyOverlayOpen = showSettingsDrawer || expandedDialog != null || showAdhkarDialog ||
+                    showQuranDialog || showHadithDialog || showUpdateDialog || showAllAppsGrid ||
+                    tabCardExpanded || isLiveEditMode || showAppMenu || isScreensaverMode
                 val bottomBarContent: @Composable () -> Unit = remember(
-                    config, prayerInfo, liveFeed, forexRates, cryptoPrices, bottomNewsTitles, bottomHadithText, wallpaperDominant
+                    config, prayerInfo, liveFeed, forexRates, cryptoPrices, bottomNewsTitles, bottomHadithText, wallpaperDominant, anyOverlayOpen
                 ) {
                     {
                     BottomBarSlot(
@@ -1263,7 +1269,8 @@ val mediaPlayer = remember { MediaPlayer() }
                         cryptoPrices = cryptoPrices,
                         newsTitles = bottomNewsTitles,
                         hadithText = bottomHadithText,
-                        dominantColor = wallpaperDominant
+                        dominantColor = wallpaperDominant,
+                        paused = anyOverlayOpen
                     )
                 }
                 }

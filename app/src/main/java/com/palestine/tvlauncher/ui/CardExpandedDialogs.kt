@@ -333,7 +333,7 @@ private fun ExpandedScaffold(
         val next = ((index + step) % order.size + order.size) % order.size
         onNavigate(order[next])
     }
-    // شريط/مؤقّت التقليب التلقائي — مستقل حتى لا يُعاد رسم المحتوى كل 100ms
+    // شريط/مؤقّت التقليب التلقائي — مستقل حتى لا يُعاد رسم المحتوى كل ثانية
     var progress by remember { mutableFloatStateOf(1f) }
     LaunchedEffect(flipMode, intervalMinutes, pageKey) {
         // «يدوي فقط» (1): إيقاف التقليب وإخفاء شريط الوقت تماماً
@@ -347,7 +347,7 @@ private fun ExpandedScaffold(
             val start = System.currentTimeMillis()
             while (System.currentTimeMillis() - start < total) {
                 progress = 1f - ((System.currentTimeMillis() - start).toFloat() / total.toFloat())
-                delay(100L)
+                delay(1000L)
             }
             progress = 0f
             go(1)

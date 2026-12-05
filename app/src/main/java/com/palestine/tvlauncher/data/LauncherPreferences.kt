@@ -1,6 +1,7 @@
 package com.palestine.tvlauncher.data
 
 import android.content.Context
+import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.*
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
@@ -309,7 +310,7 @@ data class Birthday(
     val day: Int
 )
 
-class LauncherPreferences(private val context: Context) {
+open class LauncherPreferences(private val context: Context) {
 
     companion object {
         val CUSTOM_CARD_ALL_TABS = booleanPreferencesKey("custom_card_all_tabs")
@@ -459,7 +460,9 @@ class LauncherPreferences(private val context: Context) {
         val CUSTOM_NEWS_SOURCES = stringPreferencesKey("custom_news_sources")
     }
 
-    val configFlow: Flow<LauncherConfig> = context.dataStore.data.map { p ->
+    val configFlow: Flow<LauncherConfig> = context.dataStore.data.map { p -> buildConfig(p) }
+
+    fun buildConfig(p: Preferences): LauncherConfig {
         val rawTasks = p[TASKS_RAW] ?: ""
         val taskList = if (rawTasks.isBlank()) emptyList() else rawTasks.split("||").filter { it.isNotBlank() }
 
@@ -606,11 +609,11 @@ class LauncherPreferences(private val context: Context) {
         )
     }
 
-    suspend fun updateConfig(transform: (MutablePreferences) -> Unit) {
+    open suspend fun updateConfig(transform: (MutablePreferences) -> Unit) {
         context.dataStore.edit(transform)
     }
 
-    suspend fun setLocation(city: PalestinianCity) {
+    open suspend fun setLocation(city: PalestinianCity) {
         context.dataStore.edit {
             it[CITY_NAME] = city.name
             it[CITY_LAT] = city.lat
@@ -666,15 +669,67 @@ class LauncherPreferences(private val context: Context) {
         context.dataStore.edit { it[APP_ORDER_RAW] = order.joinToString("||") }
     }
 
-    suspend fun saveCustomEvents(events: List<CustomEvent>) {
+    open suspend fun saveCustomEvents(events: List<CustomEvent>) {
         context.dataStore.edit {
             it[CUSTOM_EVENTS_RAW] = events.joinToString("||") { e -> "${e.id}::${e.name}::${e.hijriMonth}::${e.hijriDay}::${e.isRecurring}" }
         }
     }
 
-    suspend fun saveBirthdays(birthdays: List<Birthday>) {
+    open suspend fun saveBirthdays(birthdays: List<Birthday>) {
         context.dataStore.edit {
             it[BIRTHDAYS_RAW] = birthdays.joinToString("||") { b -> "${b.id}::${b.name}::${b.month}::${b.day}" }
         }
+    }
+}
+
+/**
+ * مسودة محلية للإعدادات: تخزّن التغييرات في الذاكرة فقط، ولا تُكتب في DataStore
+ * إلا عند استدعاء persist() (عند الضغط على «حفظ التغييرات»). هذا يمنع الكتابة
+ * وإعادة تركيب الشجرة مع كل نقرة داخل الإعدادات.
+ */
+open class DraftLauncherPreferences(
+    context: Context,
+    private val onSnapshot: (Preferences) -> Unit
+) : LauncherPreferences(context) {
+
+    var snapshot: Preferences = emptyPreferences()
+        private set
+
+    fun seed(initial: Preferences) {
+        snapshot = initial
+        onSnapshot(initial)
+    }
+
+    override suspend fun updateConfig(transform: (MutablePreferences) -> Unit) {
+        val draft = snapshot.toMutablePreferences()
+        transform(draft)
+        snapshot = draft
+        onSnapshot(draft)
+    }
+
+    override suspend fun setLocation(city: PalestinianCity) {
+        updateConfig {
+            it[CITY_NAME] = city.name
+            it[CITY_LAT] = city.lat
+            it[CITY_LON] = city.lon
+            it[CITY_TZ] = city.timeZoneId
+            it[COUNTRY_CODE] = countryCodeFor(city)
+        }
+    }
+
+    override suspend fun saveCustomEvents(events: List<CustomEvent>) {
+        updateConfig {
+            it[CUSTOM_EVENTS_RAW] = events.joinToString("||") { e -> "${e.id}::${e.name}::${e.hijriMonth}::${e.hijriDay}::${e.isRecurring}" }
+        }
+    }
+
+    override suspend fun saveBirthdays(birthdays: List<Birthday>) {
+        updateConfig {
+            it[BIRTHDAYS_RAW] = birthdays.joinToString("||") { b -> "${b.id}::${b.name}::${b.month}::${b.day}" }
+        }
+    }
+
+    suspend fun persist(dataStore: DataStore<Preferences>) {
+        dataStore.updateData { snapshot }
     }
 }

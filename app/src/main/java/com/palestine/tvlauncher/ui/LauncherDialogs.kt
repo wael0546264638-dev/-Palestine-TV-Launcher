@@ -24,7 +24,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -52,6 +51,8 @@ import com.palestine.tvlauncher.data.AdhanManager
 import com.palestine.tvlauncher.data.FamilyReminder
 import com.palestine.tvlauncher.data.LauncherConfig
 import com.palestine.tvlauncher.data.LauncherPreferences
+import com.palestine.tvlauncher.data.DraftLauncherPreferences
+import com.palestine.tvlauncher.data.dataStore
 import com.palestine.tvlauncher.data.topBarToolKeys
 import com.palestine.tvlauncher.data.customNewsFromRaw
 import com.palestine.tvlauncher.data.PalestinianCity
@@ -65,7 +66,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import androidx.datastore.preferences.core.Preferences
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import java.util.*
@@ -109,13 +112,7 @@ fun SettingOptionPill(
                     val s = if (isFocused) 1.04f else 1f
                     scaleX = s
                     scaleY = s
-                }
-                .shadow(
-                    elevation = if (isFocused) 10.dp else 0.dp,
-                    shape = RoundedCornerShape(12.dp),
-                    ambientColor = focusBorderGold,
-                    spotColor = focusBorderGold
-                ),
+                },
             shape = RoundedCornerShape(12.dp),
             color = when {
                 isFocused -> settingsCardBg
@@ -160,13 +157,7 @@ fun StepButton(symbol: String, onClick: () -> Unit) {
                 val s = if (isFocused) 1.12f else 1f
                 scaleX = s
                 scaleY = s
-            }
-            .shadow(
-                elevation = if (isFocused) 10.dp else 0.dp,
-                shape = CircleShape,
-                ambientColor = focusBorderGold,
-                spotColor = focusBorderGold
-            ),
+            },
         shape = CircleShape,
         color = if (isFocused) activeOptionFill else settingsCardBg,
         border = BorderStroke(
@@ -225,6 +216,25 @@ fun SettingsModalDrawer(
     val firstSectionFocus = remember { FocusRequester() }
     var selectedSection by remember { mutableStateOf<String?>(null) }
 
+    // مسودة محلية للتعديلات: لا نكتب في DataStore إلا عند الضغط على «حفظ التغييرات»
+    var draftSnapshot by remember { mutableStateOf<Preferences?>(null) }
+    val draftPrefs = remember {
+        DraftLauncherPreferences(context) { snapshot -> draftSnapshot = snapshot }
+    }
+    LaunchedEffect(Unit) {
+        draftPrefs.seed(context.dataStore.data.first())
+    }
+    val draftConfig = remember(draftSnapshot) {
+        draftSnapshot?.let { draftPrefs.buildConfig(it) } ?: config
+    }
+    val isDraftReady = draftSnapshot != null
+    fun saveDraftAndClose() {
+        scope.launch {
+            draftPrefs.persist(context.dataStore)
+            onDismiss()
+        }
+    }
+
     LaunchedEffect(Unit) {
         delay(100)
         runCatching { firstSectionFocus.requestFocus() }
@@ -257,7 +267,7 @@ fun SettingsModalDrawer(
                         Text("إعدادات اللانشر", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             SettingOptionPill("حفظ التغييرات", false) {
-                                onDismiss()
+                                saveDraftAndClose()
                             }
                             SettingOptionPill("إغلاق", false, onClick = onDismiss)
                         }
@@ -265,15 +275,19 @@ fun SettingsModalDrawer(
 
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    if (selectedSection == null) {
+                    if (!isDraftReady) {
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            Text("جارٍ تحميل الإعدادات...", color = Color(0xFF94A3B8), fontSize = 14.sp)
+                        }
+                    } else if (selectedSection == null) {
                         MainSectionsView(onSectionClick = { name -> selectedSection = name }, modifier = Modifier.weight(1f), firstSectionFocus = firstSectionFocus)
                     } else {
                         val section = selectedSection
                         SectionContentView(
                             sectionName = section ?: "",
                             onBackClick = { selectedSection = null },
-                            config = config,
-                            prefs = prefs,
+                            config = draftConfig,
+                            prefs = draftPrefs,
                             scope = scope,
                             context = context,
                             searchQuery = searchQuery,
@@ -315,20 +329,15 @@ fun MainSectionsView(onSectionClick: (String) -> Unit, modifier: Modifier = Modi
                 val interactionSource = remember { MutableInteractionSource() }
                 val isSectionFocused by interactionSource.collectIsFocusedAsState()
                 val scale = if (isSectionFocused) 1.04f else 1f
-                val focusRequester = if (title == sections.first().first) firstSectionFocus else null
+                val itemFocusRequester = remember(title) { FocusRequester() }
+                val focusRequester = if (title == sections.first().first) (firstSectionFocus ?: itemFocusRequester) else itemFocusRequester
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(72.dp)
-                        .focusRequester(focusRequester ?: FocusRequester())
+                        .focusRequester(focusRequester)
                         .clickable(interactionSource = interactionSource, indication = null, onClick = { onSectionClick(title) })
-                        .graphicsLayer { scaleX = scale; scaleY = scale }
-                        .shadow(
-                            elevation = if (isSectionFocused) 10.dp else 0.dp,
-                            shape = RoundedCornerShape(16.dp),
-                            ambientColor = focusBorderGold,
-                            spotColor = focusBorderGold
-                        ),
+                        .graphicsLayer { scaleX = scale; scaleY = scale },
                     shape = RoundedCornerShape(16.dp),
                     color = settingsCardBg,
                     border = BorderStroke(

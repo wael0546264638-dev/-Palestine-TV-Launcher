@@ -70,7 +70,9 @@ import android.content.Intent
 import android.net.Uri
 import java.util.*
 import android.icu.util.IslamicCalendar
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun AppDockRow(
@@ -145,11 +147,27 @@ private fun TvAppTile(
         )
     }
 
-    val cachedBitmap: ImageBitmap? = remember(app.packageName) {
-        try {
-            app.bannerOrIcon.toBitmap(width = 160, height = 100).asImageBitmap()
-        } catch (_: Exception) {
-            null
+    // تدرج التوهج ثابت بـ remember لتجنّب إعادة تخصيصه مع كل إعادة تركيب
+    val density = LocalDensity.current
+    val glowBrush = remember(effectiveGlowColor, glowAlpha, tileW, density) {
+        Brush.radialGradient(
+            colors = listOf(
+                effectiveGlowColor.copy(alpha = glowAlpha * 0.35f),
+                Color.Transparent
+            ),
+            radius = with(density) { tileW.toPx() * 0.75f }
+        )
+    }
+
+    // تحويل أيقونة التطبيق إلى Bitmap على خيط IO حتى لا يُثقل الخيط الرئيسي
+    var cachedBitmap by remember(app.packageName) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(app.packageName) {
+        cachedBitmap = withContext(Dispatchers.IO) {
+            try {
+                app.bannerOrIcon.toBitmap(width = 160, height = 100).asImageBitmap()
+            } catch (_: Exception) {
+                null
+            }
         }
     }
 
@@ -183,15 +201,7 @@ private fun TvAppTile(
                 .size(tileW, tileH)
                 .then(
                     if (isFocused && glowAlpha > 0f) Modifier
-                        .background(
-                            Brush.radialGradient(
-                                colors = listOf(
-                                    effectiveGlowColor.copy(alpha = glowAlpha * 0.35f),
-                                    Color.Transparent
-                                ),
-                                radius = with(LocalDensity.current) { tileW.toPx() * 0.75f }
-                            )
-                        )
+                        .background(glowBrush)
                     else Modifier
                 )
                 .clip(shape)
