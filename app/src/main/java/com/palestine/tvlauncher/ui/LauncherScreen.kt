@@ -398,6 +398,7 @@ private fun RowScope.MainCardSlot(
         modifier = Modifier
             .weight(0.54f)
             .wrapContentHeight()
+            .padding(horizontal = 24.dp)
             .graphicsLayer {
                 translationX = config.cardOffsetX
                 translationY = config.cardOffsetY
@@ -1308,7 +1309,7 @@ val mediaPlayer = remember { MediaPlayer() }
                              } else false
                          },
                      horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.Top
                 ) {
                     // التبديل بين موضع الساعة والبطاقة: الافتراضي (البطاقة يميناً) أو المعكوس (البطاقة يساراً)
                     if (config.swapClockCard) {

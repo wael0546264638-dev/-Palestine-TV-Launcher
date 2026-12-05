@@ -32,12 +32,15 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalTextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -80,7 +83,7 @@ private val DefaultCardDominant = Color(0xFF9DB8F2)
 
 @Composable
 private fun RowDivider(accent: Color) {
-    HorizontalDivider(color = accent.copy(alpha = 0.12f), thickness = 1.dp)
+    HorizontalDivider(color = accent.copy(alpha = 0.30f), thickness = 1.dp)
 }
 
 @Composable
@@ -152,6 +155,12 @@ fun InteractiveTabsCard(
 
     // اللون المتكيّف مع خلفية الشاشة السائدة (لون العنوان والخطوط الداخلية والإطار المحدّد)
     val accent = remember(dominantColor) { dominantColor.copy(alpha = 0.85f) }
+    // لون التحديد/الوهج المتكيّف: مشتق من اللون السائد عند تفعيل التوهج، وإلا يبقى لون الإعدادات
+    val glow = remember(dominantColor, config.focusGlowEnabled, config.focusGlowColor) {
+        if (config.focusGlowEnabled) accent else Color(config.focusGlowColor)
+    }
+    // ظل نصي خفيف يفصل النصوص والأرقام عن الخلفيات الفاتحة عند أقصى شفافية
+    val cardTextShadow = remember { Shadow(color = Color.Black.copy(alpha = 0.55f), offset = Offset(0f, 1f), blurRadius = 2f) }
     val glassAlpha = config.cardBgOpacity.coerceIn(0.08f, 0.92f)
     // زجاج فحمي ناعم محايد: مزج 70% قاعدة فحمية + 30% لون سائد (بدون أزرق مشبع)
     val glassBase = remember(dominantColor, glassAlpha) {
@@ -163,8 +172,8 @@ fun InteractiveTabsCard(
             alpha = glassAlpha
         )
     }
-    // حدّ رفيع خافت متكيّف مع اللون السائد (شفافية 16%)
-    val faintBorder = remember(dominantColor) { dominantColor.copy(alpha = 0.16f) }
+    // حدّ رفيع خافت متكيّف مع اللون السائد (شفافية 30% لتبقى الحدود ظاهرة عند أقصى شفافية)
+    val faintBorder = remember(dominantColor) { dominantColor.copy(alpha = 0.30f) }
     // خط أفقي متدرّج رفيع تحت عنوان التبويب (مستوحى من .week .hd::after في saudi-tv.html)
     val headerGradient = remember(accent) {
         Brush.horizontalGradient(listOf(accent.copy(alpha = 0.5f), Color.Transparent))
@@ -228,17 +237,17 @@ fun InteractiveTabsCard(
         else -> 1.dp
     }
     val cardBorderColor = when {
-        isCardEntered -> Color(config.focusGlowColor)
+        isCardEntered -> glow
         cardHasFocus -> accent
         else -> faintBorder
     }
     val cardOuterGlowColor = when {
-        isCardEntered && config.focusGlowEnabled -> Color(config.focusGlowColor).copy(alpha = 0.35f)
-        cardHasFocus && config.focusGlowEnabled -> Color(config.focusGlowColor).copy(alpha = 0.22f)
+        isCardEntered && config.focusGlowEnabled -> glow.copy(alpha = 0.35f)
+        cardHasFocus && config.focusGlowEnabled -> glow.copy(alpha = 0.22f)
         else -> Color.Transparent
     }
     // إطار داخلي مزدوج (توهّج داخلي مميز) يظهر فقط عند الدخول إلى البطاقة
-    val innerFrameColor = if (isCardEntered) Color(config.focusGlowColor).copy(alpha = 0.55f) else Color.Transparent
+    val innerFrameColor = if (isCardEntered) glow.copy(alpha = 0.55f) else Color.Transparent
 
     Surface(
         modifier = modifier
@@ -303,6 +312,7 @@ fun InteractiveTabsCard(
             color = cardBorderColor
         )
     ) {
+        CompositionLocalProvider(LocalTextStyle provides LocalTextStyle.current.copy(shadow = cardTextShadow)) {
         Column(
             modifier = Modifier
                 .then(if (expanded) Modifier.fillMaxSize() else Modifier.wrapContentHeight())
@@ -366,11 +376,11 @@ fun InteractiveTabsCard(
                 modifier = if (expanded)
                     Modifier.weight(1f).fillMaxWidth()
                 else
-                    Modifier.wrapContentHeight().fillMaxWidth().heightIn(max = 460.dp)
+                    Modifier.wrapContentHeight().fillMaxWidth()
             ) {
                 val currentTab = effectiveTabs.getOrElse(selectedTab) { null }
                 when (currentTab?.key) {
-                     "prayer" -> Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                     "prayer" -> Column(modifier = Modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             // العدّ التنازلي معزول هنا حتى لا يُعاد رسم الشاشة الرئيسية كل دقيقة
                             var prayerTick by remember(prayerInfo, config.cityTimeZone) { mutableStateOf(prayerInfo) }
                             LaunchedEffect(prayerInfo, config.cityTimeZone) {
@@ -451,7 +461,7 @@ fun InteractiveTabsCard(
                                if (index < rows.lastIndex) RowDivider(accent)
                            }
                       }
-                      "weather" -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                       "weather" -> Column(modifier = Modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                           val detail = weatherDetail
                           if (detail != null) {
                                Text(
@@ -503,7 +513,7 @@ fun InteractiveTabsCard(
                               }
                           }
                       }
-                      "matches" -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                       "matches" -> Column(modifier = Modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                            Text("جدول ترتيب الدوري", color = accent, fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = AppFontCache.thmanyah)
                           LazyColumn {
                               itemsIndexed(espnStandings) { index, standing ->
@@ -536,21 +546,21 @@ fun InteractiveTabsCard(
                               Text("لا توجد مباريات متاحة للفريق في الوقت الحالي", color = Color(0xFF94A3B8), fontSize = 14.sp, fontFamily = AppFontCache.thmanyah)
                           }
                       }
-                      "date" -> Column(
-                          modifier = Modifier.fillMaxSize(),
-                          verticalArrangement = Arrangement.Center,
-                          horizontalAlignment = Alignment.CenterHorizontally
-                      ) {
+                       "date" -> Column(
+                           modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
+                           verticalArrangement = Arrangement.Center,
+                           horizontalAlignment = Alignment.CenterHorizontally
+                       ) {
                            Text("التقويم الهجري", color = accent, fontSize = 14.sp, fontFamily = AppFontCache.thmanyah)
                            Text(hijriDate, color = Color.White, fontSize = 22.sp, fontFamily = AppFontCache.thmanyah)
                            Spacer(modifier = Modifier.height(12.dp))
                            Text("التقويم الميلادي", color = accent, fontSize = 14.sp, fontFamily = AppFontCache.thmanyah)
                            Text(gregorianDate, color = Color.White, fontSize = 20.sp, fontFamily = AppFontCache.thmanyah)
                       }
-                       "verse" -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                       "verse" -> Box(Modifier.fillMaxSize().padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
                            Text("﴿وَلَقَدْ يَسَّرْنَا الْقُرْآنَ لِلذِّكْرِ فَهَلْ مِنْ مُدَّكِرٍ﴾", color = Color.White, fontSize = 18.sp, textAlign = TextAlign.Center, fontFamily = AppFontCache.amiriQuran)
                        }
-                      "hadith" -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                       "hadith" -> Column(modifier = Modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                           val hadith = todaysHadith
                           if (hadith != null) {
                                Text("حديث اليوم", color = accent, fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = AppFontCache.thmanyah)
@@ -562,11 +572,11 @@ fun InteractiveTabsCard(
                                Text("المصدر: ${hadith.source.ifBlank { "مستنبط" }}", color = Color(0xFF94A3B8), fontSize = 13.sp, fontFamily = AppFontCache.thmanyah)
                           } else {
                               Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                  Text("جاري تحميل حديث اليوم...", color = accent, fontSize = 16.sp)
+                                  Text("جاري تحميل حديث اليوم...", color = accent, fontSize = 16.sp, fontFamily = AppFontCache.thmanyah)
                               }
                           }
                       }
-                      "adhkar" -> LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                       "adhkar" -> LazyColumn(modifier = Modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                           item {
                               Surface(
                                   modifier = Modifier.fillMaxWidth().clickable { onOpenAthkar() },
@@ -590,7 +600,7 @@ fun InteractiveTabsCard(
                                if (index < PalestineData.adhkarList.lastIndex) RowDivider(accent)
                            }
                        }
-                       "news" -> LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                       "news" -> LazyColumn(modifier = Modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             itemsIndexed(newsArticles) { index, article ->
                                 val cleanTitle = exStripHtml(article.title)
                                 val cleanDesc = exStripHtml(article.description)
@@ -648,16 +658,18 @@ fun InteractiveTabsCard(
                                 }
                             }
 
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            LazyColumn(modifier = Modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 if (rows.isEmpty()) {
-                                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                        Text("جاري تحميل أسعار الأسواق من المصادر المباشرة...", color = accent, fontSize = 15.sp)
+                                    item {
+                                        Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) {
+                                            Text("جاري تحميل أسعار الأسواق من المصادر المباشرة...", color = accent, fontSize = 15.sp, fontFamily = AppFontCache.thmanyah)
+                                        }
                                     }
                                 } else {
-                                    rows.forEachIndexed { index, (pair, value, isUp) ->
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    itemsIndexed(rows) { index, (pair, value, isUp) ->
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                             Text(tickerArabicName(pair), color = Color.White, fontFamily = AppFontCache.thmanyah)
-                                            Text("$value ${if (isUp) "▲" else "▼"}", color = if (isUp) Color(0xFF34D399) else Color(0xFFF87171), fontFamily = AppFontCache.thmanyah)
+                                            Text("$value ${if (isUp) "▲" else "▼"}", color = if (isUp) Color(0xFF34D399) else Color(0xFFF87171), fontFamily = AppFontCache.thmanyah, textAlign = TextAlign.End, modifier = Modifier.width(120.dp))
                                         }
                                         if (index < rows.lastIndex) RowDivider(accent)
                                     }
@@ -666,7 +678,7 @@ fun InteractiveTabsCard(
                         }
                         "occasions" -> {
                             val daysToRamadan = remember { PalestineData.getDaysUntilRamadan() }
-                          Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                          Column(modifier = Modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                               Text("المناسبات الإسلامية:", color = accent, fontFamily = AppFontCache.thmanyah)
                               Text(PalestineData.toArabicDigits("• رمضان المبارك: بعد $daysToRamadan يوم"), color = Color.White, fontFamily = AppFontCache.thmanyah)
                               RowDivider(accent)
@@ -695,7 +707,7 @@ fun InteractiveTabsCard(
                                    }
                                }
                            }
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Column(modifier = Modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text("حالة جهاز TV Box:", color = accent, fontFamily = AppFontCache.thmanyah)
                                 Text(PalestineData.toArabicDigits("الذاكرة المتاحة: $avail MB / $total MB"), color = Color.White, fontFamily = AppFontCache.thmanyah)
                                 RowDivider(accent)
@@ -706,10 +718,10 @@ fun InteractiveTabsCard(
                            var taskInput by remember { mutableStateOf("") }
                            var taskEditing by remember { mutableStateOf(false) }
                            val taskFocusRequester = remember { FocusRequester() }
-                          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                              Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                  OutlinedTextField(
-                                      value = taskInput,
+                           Column(modifier = Modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                               Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                   OutlinedTextField(
+                                       value = taskInput,
                                       onValueChange = { taskInput = it },
                                       placeholder = { Text("أضف مهمة...", color = Color.Gray) },
                                       modifier = Modifier
@@ -744,7 +756,7 @@ fun InteractiveTabsCard(
                                   )
                                   Button(onClick = {
                                       if (taskInput.isNotBlank()) { onAddTask(taskInput.trim()); taskInput = "" }
-                                  }) { Text("إضافة") }
+                                   }) { Text("إضافة", fontFamily = AppFontCache.notoNaskh) }
                               }
                                LazyColumn {
                                    itemsIndexed(config.tasks) { index, t ->
@@ -767,7 +779,7 @@ fun InteractiveTabsCard(
                            val nameFocusRequester = remember { FocusRequester() }
                            val dayFocusRequester = remember { FocusRequester() }
                            val monthFocusRequester = remember { FocusRequester() }
-                          Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                          Column(modifier = Modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                               Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                   OutlinedTextField(value = nameIn, onValueChange = { nameIn = it }, placeholder = { Text("الاسم", color = Color.Gray) }, modifier = Modifier.weight(1.4f).focusRequester(nameFocusRequester).onFocusChanged { textFieldFocused = it.isFocused }.onPreviewKeyEvent { event ->
                                       if (event.type == KeyEventType.KeyDown) {
@@ -802,7 +814,7 @@ fun InteractiveTabsCard(
                                           onAddReminder(FamilyReminder(UUID.randomUUID().toString(), nameIn.trim(), m, d))
                                           nameIn = ""; dayIn = ""; monthIn = ""
                                       }
-                                  }) { Text("حفظ") }
+                                   }) { Text("حفظ", fontFamily = AppFontCache.notoNaskh) }
                               }
                                LazyColumn {
                                    itemsIndexed(config.reminders) { index, r ->
@@ -813,7 +825,7 @@ fun InteractiveTabsCard(
                                }
                           }
                        }
-                       "all" -> LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                       "all" -> LazyColumn(modifier = Modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             item { Text("نظرة شاملة", color = accent, fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = AppFontCache.thmanyah) }
                             item {
                                 var allTick by remember(prayerInfo, config.cityTimeZone) { mutableStateOf(prayerInfo) }
@@ -845,7 +857,7 @@ fun InteractiveTabsCard(
                   }
             }
 
-            HorizontalDivider(color = accent.copy(alpha = 0.14f))
+            HorizontalDivider(color = accent.copy(alpha = 0.30f))
 
             Row(
                 modifier = Modifier
@@ -893,6 +905,7 @@ fun InteractiveTabsCard(
                 onFlip = onAutoFlip
             )
         }
+        }
 
         // إطار داخلي مزدوج (توهّج داخلي مميز) عند الدخول إلى البطاقة فقط
         if (isCardEntered) {
@@ -907,8 +920,8 @@ fun InteractiveTabsCard(
 
         // حدّ وهج دخول خفيف (1–2dp) عند التركيز/الدخول دون ظلال ثقيلة
         val focusGlowOverlay = when {
-            isCardEntered -> Color(config.focusGlowColor).copy(alpha = 0.30f)
-            cardHasFocus -> Color(config.focusGlowColor).copy(alpha = 0.18f)
+            isCardEntered -> glow.copy(alpha = 0.30f)
+            cardHasFocus -> glow.copy(alpha = 0.18f)
             else -> Color.Transparent
         }
         if (focusGlowOverlay != Color.Transparent) {
@@ -970,12 +983,14 @@ private fun CardFlipProgress(
             .fillMaxWidth()
             .height(3.dp)
             .clip(RoundedCornerShape(50))
-            .background(accent.copy(alpha = 0.15f))
+            .background(accent.copy(alpha = 0.15f)),
+        contentAlignment = Alignment.TopStart
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth(progress.coerceIn(0f, 1f))
                 .height(3.dp)
+                .align(Alignment.TopEnd)
                 .clip(RoundedCornerShape(50))
                 .background(accent)
         )
