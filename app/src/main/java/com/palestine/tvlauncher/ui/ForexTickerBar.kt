@@ -22,10 +22,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -235,27 +235,35 @@ fun ForexTickerBar(
 
     // المجموعة الواحدة (tape-set) تنتهي بنقطة لتكون الحلقة سلسة
     val segmentText = remember(tickerLine) { tickerLine }
-    val segmentWidthPx = remember(textMeasurer, segmentText, baseFontSize) {
+    // قياس العرض على AnnotatedString نفسه ليطابق العرض المرسوم فعلياً (بأنماط span)
+    val segmentWidthPx = remember(textMeasurer, segmentText) {
         textMeasurer.measure(
             text = segmentText,
-            style = TextStyle(fontSize = baseFontSize, fontFamily = AppFontCache.thmanyah, fontWeight = FontWeight.Bold),
             maxLines = 1,
             softWrap = false
         ).size.width
     }
 
-    // تكرار المجموعة لملء الشاشة (wrap seamless loop) — 3 نسخ فقط لتقليل القراءة والقياس
-    val repeatedText = remember(segmentText) {
-        buildAnnotatedString { repeat(3) { append(segmentText) } }
+    // عدد النسخ ديناميكياً: ceil(عرض الشاشة / عرض المجموعة) + 2 لضمان تغطية الشاشة بلا فراغ
+    val density = LocalDensity.current
+    val screenWidthPx = with(density) {
+        LocalConfiguration.current.screenWidthDp.dp.toPx()
+    }.toInt()
+    val repeatCount = remember(segmentWidthPx, screenWidthPx) {
+        if (segmentWidthPx <= 0) 1
+        else ((screenWidthPx + segmentWidthPx - 1) / segmentWidthPx) + 2
+    }
+    val repeatedText = remember(segmentText, repeatCount) {
+        buildAnnotatedString { repeat(repeatCount) { append(segmentText) } }
     }
 
-    // خلفية زجاجية داكنة عميقة متكيفة: اللون السائد بإعتام 60% مدمجاً مع طبقة تعتيم داكنة 0xE6070B12 (بلا أي أزرق ثابت)
+    // خلفية صلبة غير شفافة تُظهر نسبة واضحة من اللون السائد (dim=0.85) مع طبقة تعتيم خفيفة 0x2E121417
     val adaptiveBg = remember(dominantColor) {
-        val dim = 0.60f
+        val dim = 0.85f
         val dr = (dominantColor.red * dim).coerceIn(0f, 1f)
         val dg = (dominantColor.green * dim).coerceIn(0f, 1f)
         val db = (dominantColor.blue * dim).coerceIn(0f, 1f)
-        val overlay = Color(0xE6070B12)
+        val overlay = Color(0x2E121417)
         val oa = overlay.alpha
         Color(
             (dr * (1f - oa) + overlay.red * oa).coerceIn(0f, 1f),
@@ -300,22 +308,19 @@ private fun ForexTickerStrip(
         return
     }
 
-    val density = LocalDensity.current
-    val speedPxPerMs = remember(density) { with(density) { 35.dp.toPx() } / 1000f }
-    val durationMs = remember(segmentWidthPx, speedPxPerMs) {
-        if (segmentWidthPx <= 0 || speedPxPerMs <= 0f) 1 else (segmentWidthPx / speedPxPerMs).toInt().coerceAtLeast(1)
-    }
+    // مدة ثابتة (لا تتغيّر بتغيّر عرض المجموعة) لتفادي إعادة تشغيل الأنيميشن = حركة ناعمة بلا قفزات
     val transition = rememberInfiniteTransition(label = "tickerScroll")
-    // من -segmentWidth إلى 0: العناصر تتحرك من اليسار إلى اليمين
-    val scrollPx by transition.animateFloat(
-        initialValue = segmentWidthPx.toFloat().coerceAtLeast(1f),
-        targetValue = 0f,
+    val progress by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = durationMs, easing = LinearEasing),
+            animation = tween(durationMillis = TICKER_LOOP_DURATION_MS, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
-        label = "tickerScrollValue"
+        label = "tickerProgress"
     )
+    // translationX = -progress * segmentWidthPx: عند تحديث البيانات يتغيّر المضاعف باستمرار دون إعادة تشغيل
+    val scrollPx = progress * segmentWidthPx
 
     TickerFrame(
         repeatedText = repeatedText,
@@ -325,6 +330,9 @@ private fun ForexTickerStrip(
         scrollPx = scrollPx
     )
 }
+
+// مدة دورة واحدة ثابتة (مللي ثانية) — تُبقي السرعة ثابتة بصرياً وتمنع إعادة التشغيل عند تغيّر العرض
+private const val TICKER_LOOP_DURATION_MS = 40_000
 
 // إطار الشريط الثابت (مشترك بين الحالة المتحركة والمتوقفة)
 @Composable

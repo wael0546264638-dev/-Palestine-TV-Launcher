@@ -22,6 +22,7 @@ import com.palestine.tvlauncher.data.LauncherConfig
 import com.palestine.tvlauncher.data.PalestineData
 import com.palestine.tvlauncher.data.CustomEvent
 import com.palestine.tvlauncher.data.Birthday
+import com.palestine.tvlauncher.data.FamilyReminder
 import android.icu.util.IslamicCalendar
 import java.util.Calendar
 import java.util.TimeZone
@@ -205,20 +206,87 @@ private val builtInNationalOccasions: List<Triple<String, Int, Int>> = listOf(
     Triple("عيد الميلاد المجيد", 12, 25)
 )
 
-fun getBuiltInNationalEvents(): List<NationalEvent> {
+// المناسبات الوطنية حسب الدولة المختارة (افتراضياً فلسطين)
+private val nationalOccasionsByCountry: Map<String, List<Triple<String, Int, Int>>> = mapOf(
+    "PS" to builtInNationalOccasions,
+    "SA" to listOf(
+        Triple("رأس السنة الميلادية", 1, 1),
+        Triple("يوم التأسيس السعودي", 2, 22),
+        Triple("اليوم الوطني السعودي", 9, 23)
+    ),
+    "JO" to listOf(
+        Triple("رأس السنة الميلادية", 1, 1),
+        Triple("عيد العمال", 5, 1),
+        Triple("اليوم الوطني الأردني", 5, 25)
+    ),
+    "EG" to listOf(
+        Triple("رأس السنة الميلادية", 1, 1),
+        Triple("عيد الشرطة", 1, 25),
+        Triple("عيد العمال", 5, 1),
+        Triple("ثورة 30 يونيو", 6, 30),
+        Triple("اليوم الوطني المصري", 7, 23)
+    )
+)
+
+fun nationalOccasionsFor(countryCode: String): List<Triple<String, Int, Int>> =
+    nationalOccasionsByCountry[countryCode] ?: builtInNationalOccasions
+
+fun getBuiltInNationalEvents(countryCode: String = "PS"): List<NationalEvent> {
     return runCatching {
-        builtInNationalOccasions.map { (name, m, d) ->
+        nationalOccasionsFor(countryCode).map { (name, m, d) ->
             NationalEvent(name, m, d, calculateDaysUntilDate(m, d))
         }.sortedBy { it.daysUntil }
     }.getOrElse { emptyList() }
 }
 
-fun getUpcomingNationalEvents(): List<NationalEvent> = getBuiltInNationalEvents()
+fun getUpcomingNationalEvents(countryCode: String = "PS"): List<NationalEvent> = getBuiltInNationalEvents(countryCode)
 
-fun getNextNationalEvent(): Pair<NationalEvent, Int>? {
+fun getNextNationalEvent(countryCode: String = "PS"): Pair<NationalEvent, Int>? {
     return runCatching {
-        getBuiltInNationalEvents().firstOrNull { it.daysUntil >= 0 }?.let { it to it.daysUntil }
+        getBuiltInNationalEvents(countryCode).firstOrNull { it.daysUntil >= 0 }?.let { it to it.daysUntil }
     }.getOrNull()
+}
+
+data class GlobalEvent(val name: String, val month: Int, val day: Int, val daysUntil: Int)
+
+// قاعدة عامة للمناسبات العالمية المعتمدة (تُحسب تلقائياً حسب التاريخ الميلادي)
+private val builtInGlobalOccasions: List<Triple<String, Int, Int>> = listOf(
+    Triple("رأس السنة الميلادية", 1, 1),
+    Triple("عيد الحب", 2, 14),
+    Triple("يوم المرأة العالمي", 3, 8),
+    Triple("يوم الصحة العالمي", 4, 7),
+    Triple("يوم الأرض العالمي", 4, 22),
+    Triple("يوم العمل العالمي", 5, 1),
+    Triple("يوم البيئة العالمي", 6, 5),
+    Triple("اليوم العالمي للسلام", 9, 21),
+    Triple("اليوم العالمي للغذاء", 10, 16),
+    Triple("اليوم العالمي لحقوق الإنسان", 12, 10),
+    Triple("ليلة رأس السنة", 12, 31)
+)
+
+fun getBuiltInGlobalEvents(): List<GlobalEvent> {
+    return runCatching {
+        builtInGlobalOccasions.map { (name, m, d) ->
+            GlobalEvent(name, m, d, calculateDaysUntilDate(m, d))
+        }.sortedBy { it.daysUntil }
+    }.getOrElse { emptyList() }
+}
+
+fun getNextGlobalEvent(): Pair<GlobalEvent, Int>? {
+    return runCatching {
+        getBuiltInGlobalEvents().firstOrNull { it.daysUntil >= 0 }?.let { it to it.daysUntil }
+    }.getOrNull()
+}
+
+fun getNextReminder(reminders: List<FamilyReminder>): Pair<FamilyReminder, Int>? {
+    return runCatching {
+        reminders
+            .mapNotNull { r ->
+                val days = calculateDaysUntilDate(r.month, r.day)
+                if (days >= 0) r to days else null
+            }
+            .minByOrNull { it.second }
+    }.getOrElse { null }
 }
 
 fun getNextBirthday(birthdays: List<Birthday>): Pair<Birthday, Int>? {
@@ -242,7 +310,8 @@ fun BottomEventsBar(
     val nowMillis = remember { mutableStateOf(System.currentTimeMillis()) }
     startMinuteTicker(nowMillis)
 
-    val prayerText = if (config.bottomBarShowNextPrayer) {
+    // 1) الصلاة القادمة
+    val prayerDetail = if (config.bottomBarShowNextPrayer) {
         val next = remember(prayerInfo, nowMillis.value, config.cityTimeZone) {
             computeNextPrayerRemaining(prayerInfo, nowMillis.value, config.cityTimeZone)
         }
@@ -250,44 +319,68 @@ fun BottomEventsBar(
             val h = minutes / 60
             val m = minutes % 60
             PalestineData.toArabicDigits("$name • ${h}س و ${m}د")
-        } ?: ""
+        } ?: PalestineData.toArabicDigits("لا توجد مواقيت")
     } else ""
 
+    // 2) المناسبات الدينية الهجرية
     val nextReligious = remember(config.customEvents) {
         getUpcomingIslamicEvents(config.customEvents).firstOrNull()
     }
-    val religiousText = nextReligious?.let { info ->
+    val religiousDetail = nextReligious?.let { info ->
         val event = info.event
         val label = if (info.isCustom) "📌 ${event.name}" else "🕌 ${event.name}"
         PalestineData.toArabicDigits("$label: بعد ${event.daysUntil} يوم")
     } ?: PalestineData.toArabicDigits("لا توجد مناسبات دينية قادمة")
 
-    val nextNational = remember {
-        getNextNationalEvent()
+    // 3) المناسبات الوطنية (تابعة للدولة المختارة)
+    val nextNational = remember(config.countryCode) {
+        getNextNationalEvent(config.countryCode)
     }
-    val nationalText = nextNational?.let { (e, days) ->
-        PalestineData.toArabicDigits("🇵🇸 ${e.name}: بعد $days يوم")
+    val nationalDetail = nextNational?.let { (e, days) ->
+        PalestineData.toArabicDigits("${e.name}: بعد $days يوم")
     } ?: PalestineData.toArabicDigits("لا توجد مناسبات وطنية قادمة")
 
+    // 4) المناسبات العالمية المعتمدة
+    val nextGlobal = remember {
+        getNextGlobalEvent()
+    }
+    val globalDetail = nextGlobal?.let { (e, days) ->
+        PalestineData.toArabicDigits("${e.name}: بعد $days يوم")
+    } ?: PalestineData.toArabicDigits("لا توجد مناسبات عالمية قادمة")
+
+    // 5) أعياد الميلاد المضافة يدوياً
     val nextBirthday = remember(config.birthdays) {
         getNextBirthday(config.birthdays)
     }
-    val birthdayText = nextBirthday?.let { (b, days) ->
-        PalestineData.toArabicDigits("🎂 ${b.name}: بعد $days يوم")
+    val birthdayDetail = nextBirthday?.let { (b, days) ->
+        PalestineData.toArabicDigits("${b.name}: بعد $days يوم")
     } ?: PalestineData.toArabicDigits("لا توجد أعياد ميلاد قادمة")
 
-    val elements = mapOf(
-        "prayer" to Pair(config.bottomBarShowNextPrayer && prayerText.isNotBlank(), prayerText),
-        "religious" to Pair(config.bottomBarShowReligiousEvents && nextReligious != null, religiousText),
-        "national" to Pair(config.bottomBarShowNationalEvents && nextNational != null, nationalText),
-        "birthday" to Pair(config.bottomBarShowBirthdayCounter && nextBirthday != null, birthdayText)
+    // 6) المهام والتذكيرات المضافة يدوياً
+    val nextReminder = remember(config.reminders) {
+        getNextReminder(config.reminders)
+    }
+    val tasksDetail = when {
+        nextReminder != null -> PalestineData.toArabicDigits("🗓 ${nextReminder.first.name}: بعد ${nextReminder.second} يوم")
+        config.tasks.isNotEmpty() -> PalestineData.toArabicDigits("📝 ${config.tasks.size} مهمة")
+        else -> PalestineData.toArabicDigits("لا توجد مهام أو تذكيرات")
+    }
+
+    // (مفتاح) -> (مُفعّل، العنوان، التفصيل)
+    val elements: Map<String, Triple<Boolean, String, String>> = linkedMapOf(
+        "prayer" to Triple(config.bottomBarShowNextPrayer && prayerDetail.isNotBlank(), "الصلاة القادمة", prayerDetail),
+        "religious" to Triple(config.bottomBarShowReligiousEvents, "المناسبة الدينية", religiousDetail),
+        "national" to Triple(config.bottomBarShowNationalEvents, "المناسبة الوطنية", nationalDetail),
+        "global" to Triple(config.bottomBarShowGlobalEvents, "المناسبة العالمية", globalDetail),
+        "birthday" to Triple(config.bottomBarShowBirthdayCounter, "عيد الميلاد", birthdayDetail),
+        "tasks" to Triple(config.bottomBarShowTasks, "المهام والتذكيرات", tasksDetail)
     )
 
     val orderedElements = config.bottomBarElementOrder
-        .mapNotNull { key -> elements[key]?.let { if (it.first) it.second else null } }
+        .mapNotNull { key -> elements[key]?.takeIf { it.first } }
 
-    val barHeight = config.bottomBarHeight.dp
     val barFontSize = config.bottomBarFontSize.sp
+    val titleFontSize = (barFontSize.value * 0.85f).sp
     val barOpacity = config.bottomBarOpacity
 
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -299,52 +392,53 @@ fun BottomEventsBar(
             color = Color.Black.copy(alpha = barOpacity),
             border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.1f))
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(20.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                orderedElements.forEachIndexed { index, text ->
-                    val color = when {
-                        text.contains("باقي") || text.contains("•") -> Color(0xFF38BDF8)
-                        text.contains("🕌") || text.contains("📌") -> Color.White
-                        text.contains("🇵🇸") -> Color(0xFF34D399)
-                        text.contains("🎂") -> Color(0xFFFBBF24)
-                        else -> Color.White
-                    }
-                    Text(
-                        text = text,
-                        color = color,
-                        fontSize = barFontSize,
-                        fontWeight = if (text.contains("باقي") || text.contains("•") || text.contains("🎂")) FontWeight.Bold else FontWeight.Normal,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    if (index < orderedElements.lastIndex) {
-                        Text(
-                            text = "•",
-                            color = Color.White.copy(alpha = 0.4f),
-                            fontSize = barFontSize,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Clip
-                        )
-                    }
-                }
-                if (orderedElements.isEmpty()) {
+            if (orderedElements.isEmpty()) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(
                         text = PalestineData.toArabicDigits("لا توجد عناصر للعرض"),
                         color = Color(0xFF94A3B8),
                         fontSize = barFontSize,
                         maxLines = 1,
                         softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
+                        overflow = TextOverflow.Ellipsis
                     )
+                }
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    orderedElements.forEach { (_, title, detail) ->
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Text(
+                                text = title,
+                                color = Color(0xFF38BDF8),
+                                fontSize = titleFontSize,
+                                fontFamily = AppFontCache.thmanyah,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = detail,
+                                color = Color.White,
+                                fontSize = barFontSize,
+                                fontFamily = AppFontCache.notoNaskh,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                 }
             }
         }

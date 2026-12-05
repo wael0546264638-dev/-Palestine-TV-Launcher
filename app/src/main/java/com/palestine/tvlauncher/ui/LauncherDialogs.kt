@@ -1215,6 +1215,91 @@ fun BottomBarSection(
         }
     }
 
+    // تخصيص أعمدة شريط المعلومات: إظهار/إخفاء، محتوى، وإعادة ترتيب
+    SettingsCategoryBox("تخصيص أعمدة شريط المعلومات (إظهار/إخفاء وترتيب)") {
+        val elementLabels = mapOf(
+            "prayer" to "الصلاة القادمة",
+            "religious" to "المناسبات الدينية الهجرية",
+            "national" to "المناسبات الوطنية (الدولة المختارة)",
+            "global" to "المناسبات العالمية",
+            "birthday" to "أعياد الميلاد",
+            "tasks" to "المهام والتذكيرات"
+        )
+        val isVisible: (String) -> Boolean = { key ->
+            when (key) {
+                "prayer" -> config.bottomBarShowNextPrayer
+                "religious" -> config.bottomBarShowReligiousEvents
+                "national" -> config.bottomBarShowNationalEvents
+                "global" -> config.bottomBarShowGlobalEvents
+                "birthday" -> config.bottomBarShowBirthdayCounter
+                "tasks" -> config.bottomBarShowTasks
+                else -> true
+            }
+        }
+        val toggleVisibility: (String) -> Unit = { key ->
+            val target = !isVisible(key)
+            scope.launch {
+                prefs.updateConfig { p ->
+                    when (key) {
+                        "prayer" -> p[LauncherPreferences.BOTTOM_BAR_SHOW_NEXT_PRAYER] = target
+                        "religious" -> p[LauncherPreferences.BOTTOM_BAR_SHOW_RELIGIOUS_EVENTS] = target
+                        "national" -> p[LauncherPreferences.BOTTOM_BAR_SHOW_NATIONAL_EVENTS] = target
+                        "global" -> p[LauncherPreferences.BOTTOM_BAR_SHOW_GLOBAL_EVENTS] = target
+                        "birthday" -> p[LauncherPreferences.BOTTOM_BAR_SHOW_BIRTHDAY_COUNTER] = target
+                        "tasks" -> p[LauncherPreferences.BOTTOM_BAR_SHOW_TASKS] = target
+                    }
+                }
+            }
+        }
+        val order = config.bottomBarElementOrder
+        order.forEachIndexed { i, key ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    SettingOptionPill(if (isVisible(key)) "إخفاء" else "إظهار", !isVisible(key)) {
+                        toggleVisibility(key)
+                    }
+                    Text("${i + 1}. ${elementLabels[key] ?: key}", color = Color.White, fontSize = 14.sp)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (i > 0) {
+                        SettingOptionPill("↑", false) {
+                            scope.launch {
+                                prefs.updateConfig { p ->
+                                    val n = order.toMutableList()
+                                    val t = n[i]; n[i] = n[i - 1]; n[i - 1] = t
+                                    p[LauncherPreferences.BOTTOM_BAR_ELEMENT_ORDER] = n.joinToString("::")
+                                }
+                            }
+                        }
+                    }
+                    if (i < order.size - 1) {
+                        SettingOptionPill("↓", false) {
+                            scope.launch {
+                                prefs.updateConfig { p ->
+                                    val n = order.toMutableList()
+                                    val t = n[i]; n[i] = n[i + 1]; n[i + 1] = t
+                                    p[LauncherPreferences.BOTTOM_BAR_ELEMENT_ORDER] = n.joinToString("::")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Text(
+            "يمكنك إظهار/إخفاء أي عمود وإعادة ترتيبه؛ الأعمدة المخفية تُعتبر فارغة ولا تُعرض.",
+            color = Color(0xFF94A3B8),
+            fontSize = 12.sp
+        )
+    }
+
     // Custom Events Management
     SettingsCategoryBox("المناسبات المخصصة (التاريخ الهجري)") {
         var eventName by remember { mutableStateOf("") }

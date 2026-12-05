@@ -243,7 +243,9 @@ data class LauncherConfig(
     val bottomBarShowReligiousEvents: Boolean = true,
     val bottomBarShowNationalEvents: Boolean = true,
     val bottomBarShowNextPrayer: Boolean = true,
-    val bottomBarElementOrder: List<String> = listOf("prayer", "religious", "national", "birthday"),
+    val bottomBarShowGlobalEvents: Boolean = true,
+    val bottomBarShowTasks: Boolean = true,
+    val bottomBarElementOrder: List<String> = listOf("prayer", "religious", "national", "global", "birthday", "tasks"),
 
     // الشريطين السفليين المستقلين (الأخبار والمناسبات)
     val showBottomTicker: Boolean = true,
@@ -431,6 +433,8 @@ open class LauncherPreferences(private val context: Context) {
         val BOTTOM_BAR_SHOW_RELIGIOUS_EVENTS = booleanPreferencesKey("bottom_bar_show_religious_events")
         val BOTTOM_BAR_SHOW_NATIONAL_EVENTS = booleanPreferencesKey("bottom_bar_show_national_events")
         val BOTTOM_BAR_SHOW_NEXT_PRAYER = booleanPreferencesKey("bottom_bar_show_next_prayer")
+        val BOTTOM_BAR_SHOW_GLOBAL_EVENTS = booleanPreferencesKey("bottom_bar_show_global_events")
+        val BOTTOM_BAR_SHOW_TASKS = booleanPreferencesKey("bottom_bar_show_tasks")
         val BOTTOM_BAR_ELEMENT_ORDER = stringPreferencesKey("bottom_bar_element_order")
         val SHOW_BOTTOM_TICKER = booleanPreferencesKey("show_bottom_ticker")
         val SHOW_BOTTOM_EVENTS = booleanPreferencesKey("show_bottom_events")
@@ -584,7 +588,16 @@ open class LauncherPreferences(private val context: Context) {
             bottomBarShowReligiousEvents = p[BOTTOM_BAR_SHOW_RELIGIOUS_EVENTS] ?: true,
             bottomBarShowNationalEvents = p[BOTTOM_BAR_SHOW_NATIONAL_EVENTS] ?: true,
             bottomBarShowNextPrayer = p[BOTTOM_BAR_SHOW_NEXT_PRAYER] ?: true,
-            bottomBarElementOrder = if (p[BOTTOM_BAR_ELEMENT_ORDER]?.isBlank() == true) listOf("prayer", "religious", "national", "birthday") else p[BOTTOM_BAR_ELEMENT_ORDER]?.split("::")?.filter { it.isNotBlank() } ?: listOf("prayer", "religious", "national", "birthday"),
+            bottomBarShowGlobalEvents = p[BOTTOM_BAR_SHOW_GLOBAL_EVENTS] ?: true,
+            bottomBarShowTasks = p[BOTTOM_BAR_SHOW_TASKS] ?: true,
+            bottomBarElementOrder = run {
+                val stored = p[BOTTOM_BAR_ELEMENT_ORDER]?.split("::")?.filter { it.isNotBlank() }?.toMutableList()
+                    ?: mutableListOf()
+                listOf("prayer", "religious", "national", "global", "birthday", "tasks").forEach {
+                    if (it !in stored) stored.add(it)
+                }
+                stored
+            },
             showBottomTicker = p[SHOW_BOTTOM_TICKER] ?: true,
             showBottomEvents = p[SHOW_BOTTOM_EVENTS] ?: true,
             bottomBarsSwapped = p[BOTTOM_BARS_SWAPPED] ?: false,

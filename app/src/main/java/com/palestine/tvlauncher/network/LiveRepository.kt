@@ -1072,6 +1072,13 @@ object LiveRepository {
         fetchYahooChart("EURUSD=X")?.let { if (it.price > 0.0) rates.put("EUR", 1.0 / it.price) }
         fetchYahooChart("SAR=X")?.let { if (it.price > 0.0) rates.put("SAR", it.price) }
         fetchYahooChart("ILS=X")?.let { if (it.price > 0.0) rates.put("ILS", it.price) }
+        // العملات الناقصة لإكمال جميع أزواج الشيكل (ILS) — XXX=X = وحدة لكل دولار
+        fetchYahooChart("JOD=X")?.let { if (it.price > 0.0) rates.put("JOD", it.price) }
+        fetchYahooChart("GBPUSD=X")?.let { if (it.price > 0.0) rates.put("GBP", 1.0 / it.price) }
+        fetchYahooChart("AED=X")?.let { if (it.price > 0.0) rates.put("AED", it.price) }
+        fetchYahooChart("EGP=X")?.let { if (it.price > 0.0) rates.put("EGP", it.price) }
+        fetchYahooChart("KWD=X")?.let { if (it.price > 0.0) rates.put("KWD", it.price) }
+        fetchYahooChart("TRY=X")?.let { if (it.price > 0.0) rates.put("TRY", it.price) }
 
         val out = JSONObject()
         out.put("rates", rates)
