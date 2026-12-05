@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -124,8 +125,22 @@ private val TAPE_MARKET_ORDER = listOf(
     "TASI", "SPX", "NASDAQ", "DJI"
 )
 
+// الحدود القصوى لعناصر الشريط: أقصى طول للعنوان الواحد وأقصى عدد عناصر.
+// تمنع هذه الحدود عرض المجموعة الواحدة من تجاوز 262,143px (سبب IllegalArgumentException).
+private const val TICKER_MAX_ITEM_CHARS = 42
+private const val TICKER_MAX_ITEMS = 12
+
+// اختصار النص الطويل وإضافة «…» عند تجاوز الحد الأقصى للطول
+private fun shortenTicker(s: String, maxChars: Int = TICKER_MAX_ITEM_CHARS): String {
+    val t = s.trim()
+    return if (t.length <= maxChars) t else t.take(maxChars - 1).trimEnd() + "…"
+}
+
 private fun androidx.compose.ui.text.AnnotatedString.Builder.appendBarTexts(items: List<String>) {
-    val valid = items.filter { it.isNotBlank() }
+    val valid = items
+        .map { shortenTicker(it) }
+        .filter { it.isNotBlank() }
+        .take(TICKER_MAX_ITEMS)
     if (valid.isEmpty()) {
         append(" ")
         return
@@ -193,7 +208,7 @@ fun ForexTickerBar(
                     TAPE_MARKET_ORDER.forEach { if (selected(it)) orderedKeys.add(it) }
                     cryptoPrices.forEach { (symbol, _, _) -> if (selected(symbol)) orderedKeys.add(symbol) }
 
-                    orderedKeys.forEach { pair ->
+                    orderedKeys.take(TICKER_MAX_ITEMS).forEach { pair ->
                         val info: Pair<String, Boolean>? = when {
                             forexRates.containsKey(pair) -> {
                                 val (rate, isUp) = forexRates[pair]!!
@@ -212,7 +227,7 @@ fun ForexTickerBar(
                             val (value, isUp) = info
                             // بنية SaudiTV: tape-n (الاسم) ثم tape-v (القيمة) ثم tape-c (التغيير/السهم) ثم tape-dot
                             withStyle(nameStyle) {
-                                append("   ${tickerArabicName(pair)}")
+                                append("   ${shortenTicker(tickerArabicName(pair))}")
                             }
                             withStyle(valueStyle) {
                                 append(" $value")
@@ -226,7 +241,7 @@ fun ForexTickerBar(
                         } else {
                             // زوج مختار بلا سعر لحظي: نُظهره بعلامة — بدل تجاهله
                             withStyle(nameStyle) {
-                                append("   ${tickerArabicName(pair)}")
+                                append("   ${shortenTicker(tickerArabicName(pair))}")
                             }
                             withStyle(valueStyle) {
                                 append(" —")
@@ -256,22 +271,20 @@ fun ForexTickerBar(
         ).size.width
     }
 
-    // عدد النسخ ديناميكياً: ceil(عرض الشاشة / عرض المجموعة) + 2 لضمان تغطية الشاشة بلا فراغ
     val density = LocalDensity.current
     val screenWidthPx = with(density) {
         LocalConfiguration.current.screenWidthDp.dp.toPx()
     }.toInt()
+    // نسختان فقط للالتفاف المستمر (كحد أدنى)، مع زيادة النسخ عند الحاجة لتغطية الشاشة.
+    // عرض المجموعة الواحدة محدود أصلاً عبر shortenTicker/الحد الأقصى للعناصر، فلا يتجاوز 262,143px.
     val repeatCount = remember(segmentWidthPx, screenWidthPx) {
         if (segmentWidthPx <= 0) 1
-        else ((screenWidthPx + segmentWidthPx - 1) / segmentWidthPx) + 2
-    }
-    val repeatedText = remember(segmentText, repeatCount) {
-        buildAnnotatedString { repeat(repeatCount) { append(segmentText) } }
+        else maxOf(2, ((screenWidthPx + segmentWidthPx - 1) / segmentWidthPx) + 1)
     }
 
-    // خلفية داكنة عميقة أصلية Base(0xFF070B12) ممزوجة بنسبة 27% هادئة من اللون السائد
+    // خلفية داكنة عميقة أصلية Base(0xFF070B12) ممزوجة بنسبة 36% هادئة من اللون السائد
     val adaptiveBg = remember(dominantColor) {
-        val mix = 0.27f
+        val mix = 0.36f
         val base = Color(0xFF070B12)
         Color(
             (base.red * (1f - mix) + dominantColor.red * mix).coerceIn(0f, 1f),
@@ -284,7 +297,8 @@ fun ForexTickerBar(
     val adaptiveTopBorder = Color.White.copy(alpha = 0.06f)
 
     ForexTickerStrip(
-        repeatedText = repeatedText,
+        segmentText = segmentText,
+        repeatCount = repeatCount,
         segmentWidthPx = segmentWidthPx,
         barFontSize = baseFontSize,
         backgroundColor = adaptiveBg,
@@ -297,7 +311,8 @@ fun ForexTickerBar(
 // الحركة من اليسار إلى اليمين (العناصر تتحرك يميناً) بسرعة هادئة في حلقة دائرية مستمرة.
 @Composable
 private fun ForexTickerStrip(
-    repeatedText: AnnotatedString,
+    segmentText: AnnotatedString,
+    repeatCount: Int,
     segmentWidthPx: Int,
     barFontSize: TextUnit,
     backgroundColor: Color,
@@ -307,7 +322,8 @@ private fun ForexTickerStrip(
     // عند فتح أي نافذة/إعدادات فوق الشاشة: نوقف الأنيميشن تماماً (لا انتقال ولا إعادة رسم)
     if (paused) {
         TickerFrame(
-            repeatedText = repeatedText,
+            segmentText = segmentText,
+            repeatCount = repeatCount,
             segmentWidthPx = segmentWidthPx,
             barFontSize = barFontSize,
             backgroundColor = backgroundColor,
@@ -337,7 +353,8 @@ private fun ForexTickerStrip(
     val scrollPx = offsetPx
 
     TickerFrame(
-        repeatedText = repeatedText,
+        segmentText = segmentText,
+        repeatCount = repeatCount,
         segmentWidthPx = segmentWidthPx,
         barFontSize = barFontSize,
         backgroundColor = backgroundColor,
@@ -352,7 +369,8 @@ private const val TICKER_SPEED_PX_PER_MS = 0.03f
 // إطار الشريط الثابت (مشترك بين الحالة المتحركة والمتوقفة)
 @Composable
 private fun TickerFrame(
-    repeatedText: AnnotatedString,
+    segmentText: AnnotatedString,
+    repeatCount: Int,
     segmentWidthPx: Int,
     barFontSize: TextUnit,
     backgroundColor: Color,
@@ -379,17 +397,23 @@ private fun TickerFrame(
                     .clipToBounds(),
                 contentAlignment = Alignment.CenterStart
             ) {
-                Text(
-                    text = repeatedText,
-                    color = Color.White,
-                    fontFamily = AppFontCache.thmanyah,
-                    fontSize = barFontSize,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Clip,
+                // عناصر المجموعة داخل Row مستقل، بنسختين (repeatCount) للالتفاف المستمر
+                Row(
                     modifier = Modifier.graphicsLayer { translationX = scrollPx - segmentWidthPx }
-                )
+                ) {
+                    repeat(repeatCount) {
+                        Text(
+                            text = segmentText,
+                            color = Color.White,
+                            fontFamily = AppFontCache.thmanyah,
+                            fontSize = barFontSize,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Clip
+                        )
+                    }
+                }
             }
         }
     }
