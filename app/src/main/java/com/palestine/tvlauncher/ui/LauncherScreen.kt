@@ -31,6 +31,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -402,7 +403,7 @@ private fun RowScope.MainCardSlot(
             .absolutePadding(right = 24.dp)
             .width(cardWidthDp.dp)
             .fillMaxHeight(),
-        contentAlignment = Alignment.AbsoluteAlignment.CenterRight
+        contentAlignment = AbsoluteAlignment.CenterRight
     ) {
         InteractiveTabsCard(
             modifier = Modifier
