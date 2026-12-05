@@ -687,10 +687,10 @@ fun PrayerExpandedDialog(
         "رجب", "شعبان", "رمضان", "شوال", "ذو القعدة", "ذو الحجة"
     )
     fun hijriOf(c: Calendar): String {
-        val ic = android.icu.util.ICUCalendar.getInstance(android.icu.util.ULocale("ar_SA@calendar=islamic"))
+        val ic = android.icu.util.IslamicCalendar()
         ic.time = c.time
-        val d = ic.get(android.icu.util.ICUCalendar.DAY_OF_MONTH)
-        val mo = ic.get(android.icu.util.ICUCalendar.MONTH)
+        val d = ic.get(android.icu.util.IslamicCalendar.DAY_OF_MONTH)
+        val mo = ic.get(android.icu.util.IslamicCalendar.MONTH)
         return PalestineData.toArabicDigits("$d ${hijriMonths.getOrElse(mo) { "" }}")
     }
 
