@@ -70,6 +70,7 @@ import android.content.Intent
 import android.net.Uri
 import java.util.*
 import android.icu.util.IslamicCalendar
+import kotlinx.coroutines.launch
 
 @Composable
 fun AppDockRow(
