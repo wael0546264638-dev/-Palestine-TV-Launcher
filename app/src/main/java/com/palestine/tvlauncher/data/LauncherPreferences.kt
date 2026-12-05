@@ -207,7 +207,7 @@ data class LauncherConfig(
     // Ticker bar customization
     val tickerBarPosition: Int = 0,
     val tickerBarHeight: Int = 56,
-    val tickerBarFontSize: Int = 13,
+    val tickerBarFontSize: Int = 15,
     val tickerBarOpacity: Float = 0.65f,
     val tickerShowNextPrayer: Boolean = true,
     val tickerShowRamadan: Boolean = true,
@@ -558,7 +558,7 @@ open class LauncherPreferences(protected open val context: Context) {
 
             tickerBarPosition = p[TICKER_BAR_POSITION] ?: 0,
             tickerBarHeight = p[TICKER_BAR_HEIGHT] ?: 56,
-            tickerBarFontSize = p[TICKER_BAR_FONT_SIZE] ?: 13,
+            tickerBarFontSize = p[TICKER_BAR_FONT_SIZE] ?: 15,
             tickerBarOpacity = p[TICKER_BAR_OPACITY] ?: 0.65f,
             tickerShowNextPrayer = p[TICKER_SHOW_NEXT_PRAYER] ?: true,
             tickerShowRamadan = p[TICKER_SHOW_RAMADAN] ?: true,

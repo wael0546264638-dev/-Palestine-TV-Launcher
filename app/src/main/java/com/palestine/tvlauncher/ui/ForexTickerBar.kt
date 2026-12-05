@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -167,15 +168,15 @@ fun ForexTickerBar(
     if (mode == 5) return
 
     val baseFontSize = config.tickerBarFontSize.sp
-    val nameSize: TextUnit = remember(baseFontSize) { baseFontSize * 0.95f }
-    val valueSize: TextUnit = remember(baseFontSize) { baseFontSize }
-    val changeSize: TextUnit = remember(baseFontSize) { baseFontSize * 0.89f }
+    val nameSize: TextUnit = remember(baseFontSize) { baseFontSize * 1.05f }
+    val valueSize: TextUnit = remember(baseFontSize) { baseFontSize * 1.15f }
+    val changeSize: TextUnit = remember(baseFontSize) { baseFontSize * 1.0f }
     // أنماط النص محسوبة مرة واحدة لتقليل التخصيص أثناء حركة الشريط
-    val nameStyle = remember(nameSize) { SpanStyle(color = TAPE_NAME_COLOR, fontSize = nameSize, fontWeight = FontWeight.Normal) }
-    val valueStyle = remember(valueSize) { SpanStyle(color = TAPE_VALUE_COLOR, fontSize = valueSize, fontWeight = FontWeight.Bold) }
-    val upStyle = remember(changeSize) { SpanStyle(color = TAPE_UP_COLOR, fontSize = changeSize, fontWeight = FontWeight.Bold) }
-    val downStyle = remember(changeSize) { SpanStyle(color = TAPE_DOWN_COLOR, fontSize = changeSize, fontWeight = FontWeight.Bold) }
-    val dotStyle = remember { SpanStyle(color = TAPE_DOT_COLOR, fontWeight = FontWeight.Bold) }
+    val nameStyle = remember(nameSize) { SpanStyle(color = TAPE_NAME_COLOR, fontSize = nameSize, fontFamily = AppFontCache.thmanyah, fontWeight = FontWeight.Normal) }
+    val valueStyle = remember(valueSize) { SpanStyle(color = TAPE_VALUE_COLOR, fontSize = valueSize, fontFamily = AppFontCache.thmanyah, fontWeight = FontWeight.Bold) }
+    val upStyle = remember(changeSize) { SpanStyle(color = TAPE_UP_COLOR, fontSize = changeSize, fontFamily = AppFontCache.thmanyah, fontWeight = FontWeight.Bold) }
+    val downStyle = remember(changeSize) { SpanStyle(color = TAPE_DOWN_COLOR, fontSize = changeSize, fontFamily = AppFontCache.thmanyah, fontWeight = FontWeight.Bold) }
+    val dotStyle = remember { SpanStyle(color = TAPE_DOT_COLOR, fontFamily = AppFontCache.thmanyah, fontWeight = FontWeight.Bold) }
 
     val tickerLine = remember(mode, forexRates, cryptoPrices, liveFeed.prices, config.forexPairs, newsTitles, hadithText) {
         val built = buildAnnotatedString {
@@ -209,7 +210,8 @@ fun ForexTickerBar(
                             else -> null
                         }
 
-                        info?.let { (value, isUp) ->
+                        if (info != null) {
+                            val (value, isUp) = info
                             // بنية SaudiTV: tape-n (الاسم) ثم tape-v (القيمة) ثم tape-c (التغيير/السهم) ثم tape-dot
                             withStyle(nameStyle) {
                                 append("   ${tickerArabicName(pair)}")
@@ -219,6 +221,17 @@ fun ForexTickerBar(
                             }
                             withStyle(if (isUp) upStyle else downStyle) {
                                 append(if (isUp) " ▲" else " ▼")
+                            }
+                            withStyle(dotStyle) {
+                                append("   •   ")
+                            }
+                        } else {
+                            // زوج مختار بلا سعر لحظي: نُظهره بعلامة — بدل تجاهله
+                            withStyle(nameStyle) {
+                                append("   ${tickerArabicName(pair)}")
+                            }
+                            withStyle(valueStyle) {
+                                append(" —")
                             }
                             withStyle(dotStyle) {
                                 append("   •   ")
@@ -236,9 +249,10 @@ fun ForexTickerBar(
     // المجموعة الواحدة (tape-set) تنتهي بنقطة لتكون الحلقة سلسة
     val segmentText = remember(tickerLine) { tickerLine }
     // قياس العرض على AnnotatedString نفسه ليطابق العرض المرسوم فعلياً (بأنماط span)
-    val segmentWidthPx = remember(textMeasurer, segmentText) {
+    val segmentWidthPx = remember(textMeasurer, segmentText, baseFontSize) {
         textMeasurer.measure(
             text = segmentText,
+            style = TextStyle(fontFamily = AppFontCache.thmanyah, fontSize = baseFontSize, fontWeight = FontWeight.Bold),
             maxLines = 1,
             softWrap = false
         ).size.width
@@ -257,18 +271,14 @@ fun ForexTickerBar(
         buildAnnotatedString { repeat(repeatCount) { append(segmentText) } }
     }
 
-    // خلفية صلبة غير شفافة تُظهر نسبة واضحة من اللون السائد (dim=0.85) مع طبقة تعتيم خفيفة 0x2E121417
+    // خلفية داكنة عميقة أصلية Base(0xFF070B12) ممزوجة بنسبة 18% هادئة فقط من اللون السائد
     val adaptiveBg = remember(dominantColor) {
-        val dim = 0.85f
-        val dr = (dominantColor.red * dim).coerceIn(0f, 1f)
-        val dg = (dominantColor.green * dim).coerceIn(0f, 1f)
-        val db = (dominantColor.blue * dim).coerceIn(0f, 1f)
-        val overlay = Color(0x2E121417)
-        val oa = overlay.alpha
+        val mix = 0.18f
+        val base = Color(0xFF070B12)
         Color(
-            (dr * (1f - oa) + overlay.red * oa).coerceIn(0f, 1f),
-            (dg * (1f - oa) + overlay.green * oa).coerceIn(0f, 1f),
-            (db * (1f - oa) + overlay.blue * oa).coerceIn(0f, 1f),
+            (base.red * (1f - mix) + dominantColor.red * mix).coerceIn(0f, 1f),
+            (base.green * (1f - mix) + dominantColor.green * mix).coerceIn(0f, 1f),
+            (base.blue * (1f - mix) + dominantColor.blue * mix).coerceIn(0f, 1f),
             1f
         )
     }
@@ -286,7 +296,7 @@ fun ForexTickerBar(
 }
 
 // شريط الفوركس المتحرك — مكوّن مستقل يحوي الأنيميشن فقط (تصميم SaudiTV الحرفي).
-// الحركة من اليسار إلى اليمين (العناصر تتحرك يميناً) بسرعة 35dp/ثانية في حلقة دائرية مستمرة.
+// الحركة من اليسار إلى اليمين (العناصر تتحرك يميناً) بسرعة هادئة في حلقة دائرية مستمرة.
 @Composable
 private fun ForexTickerStrip(
     repeatedText: AnnotatedString,
@@ -300,6 +310,7 @@ private fun ForexTickerStrip(
     if (paused) {
         TickerFrame(
             repeatedText = repeatedText,
+            segmentWidthPx = segmentWidthPx,
             barFontSize = barFontSize,
             backgroundColor = backgroundColor,
             topBorderColor = topBorderColor,
@@ -319,11 +330,12 @@ private fun ForexTickerStrip(
         ),
         label = "tickerProgress"
     )
-    // translationX = -progress * segmentWidthPx: عند تحديث البيانات يتغيّر المضاعف باستمرار دون إعادة تشغيل
+    // translationX = scrollPx - segmentWidthPx: من -segmentWidth إلى 0 → العناصر تتحرك من اليسار إلى اليمين
     val scrollPx = progress * segmentWidthPx
 
     TickerFrame(
         repeatedText = repeatedText,
+        segmentWidthPx = segmentWidthPx,
         barFontSize = barFontSize,
         backgroundColor = backgroundColor,
         topBorderColor = topBorderColor,
@@ -332,12 +344,13 @@ private fun ForexTickerStrip(
 }
 
 // مدة دورة واحدة ثابتة (مللي ثانية) — تُبقي السرعة ثابتة بصرياً وتمنع إعادة التشغيل عند تغيّر العرض
-private const val TICKER_LOOP_DURATION_MS = 40_000
+private const val TICKER_LOOP_DURATION_MS = 80_000
 
 // إطار الشريط الثابت (مشترك بين الحالة المتحركة والمتوقفة)
 @Composable
 private fun TickerFrame(
     repeatedText: AnnotatedString,
+    segmentWidthPx: Int,
     barFontSize: TextUnit,
     backgroundColor: Color,
     topBorderColor: Color,
@@ -372,7 +385,7 @@ private fun TickerFrame(
                     maxLines = 1,
                     softWrap = false,
                     overflow = TextOverflow.Clip,
-                    modifier = Modifier.graphicsLayer { translationX = -scrollPx }
+                    modifier = Modifier.graphicsLayer { translationX = scrollPx - segmentWidthPx }
                 )
             }
         }

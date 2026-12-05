@@ -1087,20 +1087,20 @@ object LiveRepository {
     }
 
     suspend fun fetchForex(): Map<String, Pair<Double, Boolean>> = withContext(Dispatchers.IO) {
-        readCachedString("forex", MARKETS_TTL)?.let { cached ->
+        readCachedString("forex_v2", MARKETS_TTL)?.let { cached ->
             try { return@withContext parseForex(cached) } catch (_: Exception) {}
         }
-        if (gateDue("forex", MARKETS_FETCH_GAP)) {
+        if (gateDue("forex_v2", MARKETS_FETCH_GAP)) {
             val combined = buildForexJsonLive()
             val ratesObj = combined.optJSONObject("rates")
             if (ratesObj != null && ratesObj.length() > 0) {
-                cacheString("forex", combined.toString())
+                cacheString("forex_v2", combined.toString())
                 return@withContext parseForex(combined.toString())
             } else {
-                markAttempted("forex")
+                markAttempted("forex_v2")
             }
         }
-        readStale("forex")?.let { cached -> try { return@withContext parseForex(cached) } catch (_: Exception) {} }
+        readStale("forex_v2")?.let { cached -> try { return@withContext parseForex(cached) } catch (_: Exception) {} }
         emptyMap()
     }
 
