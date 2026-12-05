@@ -213,9 +213,10 @@ private fun TvAppTile(
                 ),
             contentAlignment = Alignment.Center
         ) {
-            if (cachedBitmap != null) {
+            val bmp = cachedBitmap
+            if (bmp != null) {
                 Image(
-                    bitmap = cachedBitmap,
+                    bitmap = bmp,
                     contentDescription = app.label,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier

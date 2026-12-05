@@ -474,7 +474,7 @@ open class LauncherPreferences(private val context: Context) {
             } else null
         }
 
-        LauncherConfig(
+        return LauncherConfig(
             cityName = p[CITY_NAME] ?: "أريحا (الزبيدات)",
             cityLat = p[CITY_LAT] ?: 32.1642,
             cityLon = p[CITY_LON] ?: 35.5397,
