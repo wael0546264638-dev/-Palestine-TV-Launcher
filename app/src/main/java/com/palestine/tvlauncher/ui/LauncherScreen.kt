@@ -399,9 +399,10 @@ private fun RowScope.MainCardSlot(
     val cardWidthDp = (LocalConfiguration.current.screenWidthDp * 0.48f).coerceAtMost(760f)
     Box(
         modifier = Modifier
+            .absolutePadding(right = 24.dp)
             .width(cardWidthDp.dp)
             .fillMaxHeight(),
-        contentAlignment = Alignment.Center
+        contentAlignment = Alignment.AbsoluteAlignment.CenterRight
     ) {
         InteractiveTabsCard(
             modifier = Modifier
