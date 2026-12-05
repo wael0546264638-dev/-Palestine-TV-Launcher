@@ -96,7 +96,7 @@ fun AppDockRow(
         ) {
             itemsIndexed(apps, key = { _, app -> app.packageName }, contentType = { _, app -> app.packageName }) { _, app ->
                 val tapOnClick = remember(app.packageName, onLaunchApp) { { try { onLaunchApp(app) } catch (_: Exception) {} } }
-                val tapOnLong = remember(app.packageName, onLongPress) { { onLongPress?.invoke(app) } }
+                val tapOnLong = remember(app.packageName, onLongPress) { { onLongPress?.invoke(app) ?: Unit } }
                 TvAppTile(
                     app = app,
                     config = config,
