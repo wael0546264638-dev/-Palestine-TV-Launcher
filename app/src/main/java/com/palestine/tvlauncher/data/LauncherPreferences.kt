@@ -4,8 +4,14 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.*
 import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 val Context.dataStore by preferencesDataStore(name = "palestine_launcher_prefs")
 
@@ -731,5 +737,71 @@ open class DraftLauncherPreferences(
 
     suspend fun persist(dataStore: DataStore<Preferences>) {
         dataStore.updateData { snapshot }
+    }
+}
+
+/**
+ * تفضيلات تُحدّث الذاكرة فوراً (لاستجابة فورية داخل القسم الفرعي) ثم تكتب في DataStore
+ * تلقائياً في الخلفية بعد تأخير [debounceMs] (افتراضياً 400ms). هذا يضمن وصول
+ * config.imageSources فوراً إلى الواجهة وتشغيل الصور المرفقة والمصادر الخارجية مباشرةً،
+ * دون إعادة رسم بقية الشاشة أو انتظار زر «حفظ».
+ */
+open class AutoSaveLauncherPreferences(
+    context: Context,
+    private val debounceMs: Long = 400L,
+    private val onSnapshot: (Preferences) -> Unit = {}
+) : LauncherPreferences(context) {
+
+    // نطاق مستقل عن دورة حياة التركيب حتى تكتمل الكتابة المؤجلة حتى لو أُغلق القسم
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    @Volatile
+    var snapshot: Preferences = emptyPreferences()
+        private set
+
+    private var persistJob: Job? = null
+
+    fun seed(initial: Preferences) {
+        snapshot = initial
+        onSnapshot(initial)
+    }
+
+    override suspend fun updateConfig(transform: (MutablePreferences) -> Unit) {
+        val draft = snapshot.toMutablePreferences()
+        transform(draft)
+        snapshot = draft
+        onSnapshot(draft)
+        schedulePersist()
+    }
+
+    override suspend fun setLocation(city: PalestinianCity) {
+        updateConfig {
+            it[CITY_NAME] = city.name
+            it[CITY_LAT] = city.lat
+            it[CITY_LON] = city.lon
+            it[CITY_TZ] = city.timeZoneId
+            it[COUNTRY_CODE] = countryCodeFor(city)
+        }
+    }
+
+    override suspend fun saveCustomEvents(events: List<CustomEvent>) {
+        updateConfig {
+            it[CUSTOM_EVENTS_RAW] = events.joinToString("||") { e -> "${e.id}::${e.name}::${e.hijriMonth}::${e.hijriDay}::${e.isRecurring}" }
+        }
+    }
+
+    override suspend fun saveBirthdays(birthdays: List<Birthday>) {
+        updateConfig {
+            it[BIRTHDAYS_RAW] = birthdays.joinToString("||") { b -> "${b.id}::${b.name}::${b.month}::${b.day}" }
+        }
+    }
+
+    private fun schedulePersist() {
+        persistJob?.cancel()
+        persistJob = scope.launch {
+            delay(debounceMs)
+            val s = snapshot
+            runCatching { context.dataStore.updateData { s } }
+        }
     }
 }

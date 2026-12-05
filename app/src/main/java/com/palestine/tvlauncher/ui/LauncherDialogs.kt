@@ -51,7 +51,7 @@ import com.palestine.tvlauncher.data.AdhanManager
 import com.palestine.tvlauncher.data.FamilyReminder
 import com.palestine.tvlauncher.data.LauncherConfig
 import com.palestine.tvlauncher.data.LauncherPreferences
-import com.palestine.tvlauncher.data.DraftLauncherPreferences
+import com.palestine.tvlauncher.data.AutoSaveLauncherPreferences
 import com.palestine.tvlauncher.data.dataStore
 import com.palestine.tvlauncher.data.topBarToolKeys
 import com.palestine.tvlauncher.data.customNewsFromRaw
@@ -77,6 +77,9 @@ import java.util.UUID
 private val settingsMainBg = Color(0xF0090D16)
 private val settingsCardBg = Color(0xFF131B2E)
 private val settingsGlassBorder = Color(0x3394A3B8)
+// إطار ناعم خفيف (أبيض/سماوي شبه شفاف) بدل الأصفر العريض، مع توهّج خلفي خفيف
+internal val focusBorderSoft = Color(0x7A9CC7E8)
+private val focusSurfaceSoft = Color(0xFF17263F)
 val focusBorderGold = Color(0xFFFACC15)
 private val activeOptionFill = Color(0xFF0284C7)
 private val softAccentText = Color(0xFFE2E8F0)
@@ -115,16 +118,13 @@ fun SettingOptionPill(
                 },
             shape = RoundedCornerShape(12.dp),
             color = when {
-                isFocused -> settingsCardBg
+                isFocused -> focusSurfaceSoft
                 selected -> activeOptionFill
                 else -> settingsCardBg
             },
             border = BorderStroke(
-                width = if (isFocused) 3.dp else 1.dp,
-                color = when {
-                    isFocused -> focusBorderGold
-                    else -> settingsGlassBorder
-                }
+                width = 1.dp,
+                color = if (isFocused) focusBorderSoft else settingsGlassBorder
             )
         ) {
             Row(
@@ -216,25 +216,6 @@ fun SettingsModalDrawer(
     val firstSectionFocus = remember { FocusRequester() }
     var selectedSection by remember { mutableStateOf<String?>(null) }
 
-    // مسودة محلية للتعديلات: لا نكتب في DataStore إلا عند الضغط على «حفظ التغييرات»
-    var draftSnapshot by remember { mutableStateOf<Preferences?>(null) }
-    val draftPrefs = remember {
-        DraftLauncherPreferences(context) { snapshot -> draftSnapshot = snapshot }
-    }
-    LaunchedEffect(Unit) {
-        draftPrefs.seed(context.dataStore.data.first())
-    }
-    val draftConfig = remember(draftSnapshot) {
-        draftSnapshot?.let { draftPrefs.buildConfig(it) } ?: config
-    }
-    val isDraftReady = draftSnapshot != null
-    fun saveDraftAndClose() {
-        scope.launch {
-            draftPrefs.persist(context.dataStore)
-            onDismiss()
-        }
-    }
-
     LaunchedEffect(Unit) {
         delay(100)
         runCatching { firstSectionFocus.requestFocus() }
@@ -265,29 +246,21 @@ fun SettingsModalDrawer(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text("إعدادات اللانشر", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            SettingOptionPill("حفظ التغييرات", false) {
-                                saveDraftAndClose()
-                            }
-                            SettingOptionPill("إغلاق", false, onClick = onDismiss)
-                        }
+                        SettingOptionPill("إغلاق", false, onClick = onDismiss)
                     }
 
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    if (!isDraftReady) {
-                        Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            Text("جارٍ تحميل الإعدادات...", color = Color(0xFF94A3B8), fontSize = 14.sp)
-                        }
-                    } else if (selectedSection == null) {
+                    if (selectedSection == null) {
+                        // القائمة الرئيسية: تنقّل خفيف فقط، بلا قراءة/كتابة DataStore
                         MainSectionsView(onSectionClick = { name -> selectedSection = name }, modifier = Modifier.weight(1f), firstSectionFocus = firstSectionFocus)
                     } else {
                         val section = selectedSection
-                        SectionContentView(
+                        SectionHost(
                             sectionName = section ?: "",
                             onBackClick = { selectedSection = null },
-                            config = draftConfig,
-                            prefs = draftPrefs,
+                            baseConfig = config,
+                            prefs = prefs,
                             scope = scope,
                             context = context,
                             searchQuery = searchQuery,
@@ -306,6 +279,60 @@ fun SettingsModalDrawer(
             }
         }
     }
+}
+
+/**
+ * مضيف قسم فرعي: يملك حالة التعديل (snapshot) معزولة، ويحفظ تلقائياً في DataStore
+ * بعد 400ms، فتستجيب التغييرات فوراً وتصل config.imageSources للواجهة مباشرةً.
+ */
+@Composable
+private fun SectionHost(
+    sectionName: String,
+    onBackClick: () -> Unit,
+    baseConfig: LauncherConfig,
+    prefs: LauncherPreferences,
+    scope: kotlinx.coroutines.CoroutineScope,
+    context: Context,
+    searchQuery: String,
+    onSearchQueryChange: (String) -> Unit,
+    searchResults: List<PalestinianCity>,
+    onSearchResultsChange: (List<PalestinianCity>) -> Unit,
+    locationStatus: String,
+    onLocationStatusChange: (String) -> Unit,
+    onPickDeviceImage: () -> Unit,
+    onOpenLiveEditor: () -> Unit,
+    onOpenScreensaverEditor: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var liveSnapshot by remember { mutableStateOf<Preferences?>(null) }
+    val autoPrefs = remember {
+        AutoSaveLauncherPreferences(context, 400L) { snap -> liveSnapshot = snap }
+    }
+    val liveConfig = remember(liveSnapshot) {
+        liveSnapshot?.let { autoPrefs.buildConfig(it) } ?: baseConfig
+    }
+    LaunchedEffect(Unit) {
+        autoPrefs.seed(context.dataStore.data.first())
+    }
+
+    SectionContentView(
+        sectionName = sectionName,
+        onBackClick = onBackClick,
+        config = liveConfig,
+        prefs = autoPrefs,
+        scope = scope,
+        context = context,
+        searchQuery = searchQuery,
+        onSearchQueryChange = onSearchQueryChange,
+        searchResults = searchResults,
+        onSearchResultsChange = onSearchResultsChange,
+        locationStatus = locationStatus,
+        onLocationStatusChange = onLocationStatusChange,
+        onPickDeviceImage = onPickDeviceImage,
+        onOpenLiveEditor = onOpenLiveEditor,
+        onOpenScreensaverEditor = onOpenScreensaverEditor,
+        modifier = modifier
+    )
 }
 
 @Composable
@@ -341,8 +368,8 @@ fun MainSectionsView(onSectionClick: (String) -> Unit, modifier: Modifier = Modi
                     shape = RoundedCornerShape(16.dp),
                     color = settingsCardBg,
                     border = BorderStroke(
-                        width = if (isSectionFocused) 3.dp else 1.dp,
-                        color = if (isSectionFocused) focusBorderGold else settingsGlassBorder
+                        width = 1.dp,
+                        color = if (isSectionFocused) focusBorderSoft else settingsGlassBorder
                     )
                 ) {
                     Row(
@@ -351,7 +378,7 @@ fun MainSectionsView(onSectionClick: (String) -> Unit, modifier: Modifier = Modi
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(icon, contentDescription = null, tint = if (isSectionFocused) focusBorderGold else softAccentText, modifier = Modifier.size(28.dp))
+                            Icon(icon, contentDescription = null, tint = if (isSectionFocused) focusBorderSoft else softAccentText, modifier = Modifier.size(28.dp))
                             Text(title, color = Color.White, fontSize = 18.sp, fontWeight = if (isSectionFocused) FontWeight.Bold else FontWeight.Medium)
                         }
                         Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Color(0xFF94A3B8), modifier = Modifier.size(24.dp))

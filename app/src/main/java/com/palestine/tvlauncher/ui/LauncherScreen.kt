@@ -981,7 +981,8 @@ val mediaPlayer = remember { MediaPlayer() }
         } else if (curatedWallpapers.isNotEmpty()) {
             curatedWallpapers.getOrElse(config.wallpaperIndex % curatedWallpapers.size) { curatedWallpapers.first() }
         } else {
-            null
+            // صورة محلية جاهزة تُرسم في أول إطار لمنع الشاشة السوداء قبل تحميل الخلفيات
+            R.drawable.ic_banner_hd
         }
     }
 

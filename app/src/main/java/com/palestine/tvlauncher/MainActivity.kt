@@ -16,7 +16,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -51,12 +56,6 @@ class MainActivity : ComponentActivity() {
             exitProcess(0)
         }
 
-        val crashLog = getSharedPreferences("crash_prefs", Context.MODE_PRIVATE)
-            .getString("last_crash_log", null)
-
-        // تهيئة ذاكرة الخطوط مرة واحدة عند بدء التشغيل (تجنّب التقطيع أثناء إعادة الرسم)
-        AppFontCache.init(this)
-
         // محمّل صور مخصّص يضيف ترويسة User-Agent قياسية إلى كل طلبات Coil
         // (خوادم ويكيميديا ترفض الطلبات التي تفتقر إليها، ما كان يوقف صور ويكيميديا والصور المرفقة)
         val wallpaperImageLoader = ImageLoader.Builder(this)
@@ -75,8 +74,16 @@ class MainActivity : ComponentActivity() {
         setContent {
             CompositionLocalProvider(LocalImageLoader provides wallpaperImageLoader) {
                 MaterialTheme(typography = buildAppTypography()) {
-                    if (crashLog != null) {
-                        CrashScreen(crashLog)
+                    // تأجيل قراءة سجل الأعطال وتهيئة الخطوط لما بعد رسم الإطار الأول (windowBackground يتولّى الألوان)
+                    var crash by remember { mutableStateOf<String?>(null) }
+                    LaunchedEffect(Unit) {
+                        withFrameNanos { }
+                        crash = getSharedPreferences("crash_prefs", Context.MODE_PRIVATE)
+                            .getString("last_crash_log", null)
+                        AppFontCache.init(this@MainActivity)
+                    }
+                    if (crash != null) {
+                        CrashScreen(crash)
                     } else {
                         LauncherScreen()
                     }

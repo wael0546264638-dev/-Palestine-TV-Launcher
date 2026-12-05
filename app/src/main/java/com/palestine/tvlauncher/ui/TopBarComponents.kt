@@ -202,8 +202,8 @@ fun ToolsMenuButton(
         shape = CircleShape,
         color = if (highlighted) activeColor else Color.Black.copy(alpha = headerOpacity),
         border = BorderStroke(
-            width = if (highlighted) 3.dp else 1.dp,
-            color = if (highlighted) Color(0xFFFACC15) else activeColor.copy(alpha = 0.5f)
+            width = 1.dp,
+            color = if (highlighted) focusBorderSoft else activeColor.copy(alpha = 0.5f)
         )
     ) {
         Row(
@@ -386,7 +386,7 @@ fun TopPillButton(
         else -> Color.Black.copy(alpha = headerOpacity)
     }
     val borderColor = when {
-        isFocused -> Color(0xFFFACC15)
+        isFocused -> focusBorderSoft
         isHighlighted -> activeColor
         else -> Color.White.copy(alpha = 0.22f)
     }
@@ -400,8 +400,8 @@ fun TopPillButton(
         shape = CircleShape,
         color = bgColor,
         border = BorderStroke(
-            width = if (isFocused) 3.dp else if (isHighlighted) 1.5.dp else 1.dp,
-            color = if (isFocused) Color(0xFFFACC15) else borderColor
+            width = 1.dp,
+            color = borderColor
         )
     ) {
         Row(
@@ -454,8 +454,8 @@ fun PillActionButton(
         shape = CircleShape,
         color = if (isFocused) Color.White else Color.Black.copy(alpha = headerOpacity),
         border = BorderStroke(
-            width = if (isFocused) 3.dp else 1.dp,
-            color = if (isFocused) Color(0xFFFACC15) else Color.White.copy(alpha = 0.22f)
+            width = 1.dp,
+            color = if (isFocused) focusBorderSoft else Color.White.copy(alpha = 0.22f)
         )
     ) {
         Row(
