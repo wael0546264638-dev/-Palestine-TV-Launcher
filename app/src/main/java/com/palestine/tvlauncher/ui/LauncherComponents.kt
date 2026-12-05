@@ -47,7 +47,6 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -95,13 +94,15 @@ fun AppDockRow(
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            itemsIndexed(apps, key = { _, app -> app.packageName }) { _, app ->
+            itemsIndexed(apps, key = { _, app -> app.packageName }, contentType = { _, app -> app.packageName }) { _, app ->
+                val tapOnClick = remember(app.packageName, onLaunchApp) { { try { onLaunchApp(app) } catch (_: Exception) {} } }
+                val tapOnLong = remember(app.packageName, onLongPress) { { onLongPress?.invoke(app) } }
                 TvAppTile(
                     app = app,
                     config = config,
                     displayName = config.appCustomNames[app.packageName] ?: app.label,
-                    onClick = { try { onLaunchApp(app) } catch (_: Exception) {} },
-                    onLongClick = { onLongPress?.invoke(app) }
+                    onClick = tapOnClick,
+                    onLongClick = tapOnLong
                 )
             }
         }
@@ -178,6 +179,7 @@ private fun TvAppTile(
             .graphicsLayer {
                 scaleX = focusScale
                 scaleY = focusScale
+                clip = false
             }
             .focusable(interactionSource = interactionSource)
             .onFocusChanged { if (it.isFocused) onFocused?.invoke() }
@@ -254,7 +256,7 @@ fun DeviceAppsGrid(
             .fillMaxSize()
             .focusRequester(focusRequester ?: remember { FocusRequester() })
             .onKeyEvent { event ->
-                if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionUp && focusedIndex < columns) {
+                if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionUp && focusedIndex in 0 until columns) {
                     onBack?.invoke()
                     true
                 } else {
@@ -264,14 +266,17 @@ fun DeviceAppsGrid(
         verticalArrangement = Arrangement.spacedBy(14.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        gridItemsIndexed(apps, key = { _, app -> app.packageName }) { index, app ->
+        gridItemsIndexed(apps, key = { _, app -> app.packageName }, contentType = { _, app -> app.packageName }) { index, app ->
+            val tapOnClick = remember(app.packageName, onLaunchApp) { { try { onLaunchApp(app) } catch (_: Exception) {} } }
+            val tapOnLong = remember(app.packageName, onLongPress) { { onLongPress(app) } }
+            val tapOnFocused = remember(app.packageName, index) { { focusedIndex = index } }
             TvAppTile(
                 app = app,
                 config = config,
                 displayName = config.appCustomNames[app.packageName] ?: app.label,
-                onClick = { try { onLaunchApp(app) } catch (_: Exception) {} },
-                onLongClick = { onLongPress(app) },
-                onFocused = { focusedIndex = index }
+                onClick = tapOnClick,
+                onLongClick = tapOnLong,
+                onFocused = tapOnFocused
             )
         }
     }

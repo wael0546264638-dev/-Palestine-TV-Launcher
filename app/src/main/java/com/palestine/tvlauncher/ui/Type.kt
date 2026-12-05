@@ -59,7 +59,7 @@ object AppFontCache {
             FontFamily(Typeface.createFromAsset(assets, "fonts/AmiriQuran-Regular.ttf"))
         }.getOrDefault(thmanyah)
         notoNaskh = runCatching {
-            FontFamily(Typeface.createFromAsset(assets, "fonts/NotoNaskhArabic-Marks.woff2"))
+            FontFamily(Typeface.createFromAsset(assets, "fonts/AmiriQuran-Regular.ttf"))
         }.getOrDefault(thmanyah)
     }
 }
