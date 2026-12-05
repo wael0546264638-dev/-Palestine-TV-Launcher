@@ -230,15 +230,67 @@ fun ScreensaverView(
 
 
 // ===================== تصميم نوافذ التوسعة الموحّد (مستوحى من saudi-tv.html) =====================
-private val exBorder = Color(0xFF2E374A)
 private val exLine = Color(0x12E6ECF7)
 private val exText = Color(0xFFE6ECF7)
 private val exMuted = Color(0xFF98A3B8)
-private val exAccent = Color(0xFF9DB8F2)
 private val exHot = Color(0xFFFBBF24)
 private val exGood = Color(0xFF34D399)
 private val exBad = Color(0xFFEF4444)
-private val exCardBg = Color(0x33FFFFFF)
+private val exBaseAccent = Color(0xFF9DB8F2)
+private val exGlassBase = Color(0xFF161C2A)
+
+// ألوان متكيّفة مع اللون السائد في الخلفية (dominantColor) — تُحقن عبر CompositionLocal
+private val LocalExAccent = compositionLocalOf { exBaseAccent }
+private val LocalExBorder = compositionLocalOf { Color(0xFF2E374A) }
+private val LocalExGlass = compositionLocalOf { exGlassBase.copy(alpha = 0.66f) }
+
+//مزج لوني خطّي (0f..1f) لاشتقاق الإطار المتكيّف من اللون السائد
+private fun exLerp(a: Color, b: Color, t: Float): Color = Color(
+    red = a.red + (b.red - a.red) * t,
+    green = a.green + (b.green - a.green) * t,
+    blue = a.blue + (b.blue - a.blue) * t,
+    alpha = a.alpha + (b.alpha - a.alpha) * t
+)
+
+//وقت نسبي عربي (مستوحى من agoAr في saudi-tv.html)
+private fun exAgo(millis: Long): String {
+    val s = millis / 1000L
+    val m = s / 60; val h = m / 60; val d = h / 24
+    return when {
+        d >= 1L -> "منذ $d يوم"
+        h >= 1L -> "منذ $h ساعة"
+        m >= 1L -> "منذ $m دقيقة"
+        else -> "الآن"
+    }
+}
+
+//محاولة تحويل تاريخ RSS إلى زمن نسبي، وإلا عرض التاريخ المختصر
+private fun exPubAgo(pubDate: String): String {
+    if (pubDate.isBlank()) return ""
+    val pats = listOf(
+        "EEE, dd MMM yyyy HH:mm:ss Z",
+        "EEE, dd MMM yyyy HH:mm:ss zzz",
+        "yyyy-MM-dd'T'HH:mm:ss'Z'",
+        "yyyy-MM-dd'T'HH:mm:ssXXX"
+    )
+    for (p in pats) {
+        try {
+            val f = java.text.SimpleDateFormat(p, Locale.ENGLISH)
+            f.isLenient = true
+            val d = f.parse(pubDate) ?: continue
+            return exAgo(System.currentTimeMillis() - d.time)
+        } catch (_: Exception) {}
+    }
+    return pubDate.take(10)
+}
+
+//وصف حالة الطقس مشتقّ من احتمال المطر (لا تتوفر رموز الحالة اليومية في النموذج المخزّن)
+private fun exCond(prob: Int): String = when {
+    prob >= 70 -> "مطر"
+    prob >= 40 -> "غائم جزئياً"
+    prob >= 15 -> "غائم"
+    else -> "صافي"
+}
 
 private val exNavOrder = listOf(
     "prayer", "weather", "matches", "news", "prices", "hadith", "verse",
@@ -306,11 +358,11 @@ private fun ExNavArrow(label: String, onClick: () -> Unit) {
             .onFocusChanged { focused = it.isFocused }
             .clickable { onClick() },
         shape = CircleShape,
-        color = if (focused) exAccent.copy(alpha = 0.22f) else Color.Transparent,
-        border = BorderStroke(1.dp, if (focused) exAccent else exBorder)
+        color = if (focused) LocalExAccent.current.copy(alpha = 0.22f) else Color.Transparent,
+        border = BorderStroke(1.dp, if (focused) LocalExAccent.current else LocalExBorder.current)
     ) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(label, color = if (focused) exAccent else exMuted, fontSize = 14.sp)
+            Text(label, color = if (focused) LocalExAccent.current else exMuted, fontSize = 14.sp)
         }
     }
 }
@@ -322,10 +374,15 @@ private fun ExpandedScaffold(
     onDismiss: () -> Unit,
     flipMode: Int = 0,
     intervalMinutes: Int = 1,
+    dominantColor: Color = exBaseAccent,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
+    //اشتقاق الألوان المتكيّفة من اللون السائد في الخلفية
+    val exAccentC = dominantColor
+    val exBorderC = exLerp(Color(0xFF2E374A), dominantColor, 0.55f)
+    val exGlassC = exGlassBase.copy(alpha = 0.66f)
     val order = exNavOrder
     val index = order.indexOf(pageKey).let { if (it < 0) 0 else it }
     fun go(step: Int) {
@@ -353,12 +410,23 @@ private fun ExpandedScaffold(
             go(1)
         }
     }
+    CompositionLocalProvider(
+        LocalExAccent provides exAccentC,
+        LocalExBorder provides exBorderC,
+        LocalExGlass provides exGlassC
+    ) {
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(
+                //veil متدرّج شبه شفّاف يُظهر صورة الخلفية (مستوحى من html.detail .veil)
                 Brush.verticalGradient(
-                    listOf(Color(0xFF0A0E17), Color(0xFF151B28), Color(0xFF0C111B))
+                    listOf(
+                        Color(0xB8030A07),
+                        Color(0x80030A07),
+                        Color(0x8F030A07),
+                        Color(0xCC020604)
+                    )
                 )
             )
             .focusRequester(focusRequester)
@@ -382,7 +450,7 @@ private fun ExpandedScaffold(
                 .height(220.dp)
                 .background(
                     Brush.radialGradient(
-                        colors = listOf(exAccent.copy(alpha = 0.16f), Color.Transparent)
+                        colors = listOf(LocalExAccent.current.copy(alpha = 0.16f), Color.Transparent)
                     )
                 )
         )
@@ -404,12 +472,12 @@ private fun ExpandedScaffold(
                         Icon(
                             exIconOf(pageKey),
                             contentDescription = null,
-                            tint = exAccent,
+                            tint = LocalExAccent.current,
                             modifier = Modifier.size(30.dp)
                         )
                         Text(
                             exTitleOf(pageKey),
-                            color = exAccent,
+                            color = LocalExAccent.current,
                             fontSize = 34.sp,
                             fontWeight = FontWeight.Bold,
                             fontFamily = AppFontCache.thmanyahBold
@@ -426,7 +494,7 @@ private fun ExpandedScaffold(
                                 modifier = Modifier
                                     .size(if (key == pageKey) 12.dp else 8.dp)
                                     .clip(CircleShape)
-                                    .background(if (key == pageKey) exAccent else exMuted.copy(alpha = 0.4f))
+                                    .background(if (key == pageKey) LocalExAccent.current else exMuted.copy(alpha = 0.4f))
                                     .clickable { onNavigate(key) }
                             )
                         }
@@ -439,7 +507,7 @@ private fun ExpandedScaffold(
                     fontSize = 14.sp
                 )
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(14.dp))
             Column(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 content()
             }
@@ -450,18 +518,19 @@ private fun ExpandedScaffold(
                         .fillMaxWidth()
                         .height(3.dp)
                         .clip(RoundedCornerShape(50))
-                        .background(exAccent.copy(alpha = 0.15f))
+                        .background(LocalExAccent.current.copy(alpha = 0.15f))
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth(progress.coerceIn(0f, 1f))
                             .height(3.dp)
                             .clip(RoundedCornerShape(50))
-                            .background(exAccent)
+                            .background(LocalExAccent.current)
                     )
                 }
             }
         }
+    }
     }
 }
 
@@ -472,9 +541,9 @@ private fun ExSection(title: String, meta: String? = null) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Text(title, color = exAccent, fontSize = 19.sp, fontWeight = FontWeight.Bold, fontFamily = AppFontCache.thmanyah)
+        Text(title, color = LocalExAccent.current, fontSize = 19.sp, fontWeight = FontWeight.Bold, fontFamily = AppFontCache.thmanyah)
         if (meta != null) {
-            Text(meta, color = exMuted, fontSize = 14.sp, fontFamily = AppFontCache.notoNaskh)
+            Text(meta, color = exMuted, fontSize = 14.sp, fontFamily = AppFontCache.thmanyah)
         }
     }
 }
@@ -492,7 +561,7 @@ private fun ExTable(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
-        color = Color(0x22161C2A)
+        color = LocalExGlass.current
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
             // header
@@ -518,13 +587,13 @@ private fun ExTable(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .then(if (highlight) Modifier.background(exAccent.copy(alpha = 0.12f)) else Modifier)
+                        .then(if (highlight) Modifier.background(LocalExAccent.current.copy(alpha = 0.12f)) else Modifier)
                         .padding(horizontal = 12.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     cells.forEachIndexed { i, c ->
                         val col = rowColors.getOrNull(r)?.getOrNull(i)
-                            ?: if (highlight) exAccent else exText
+                            ?: if (highlight) LocalExAccent.current else exText
                         Text(
                             c,
                             color = col,
@@ -533,7 +602,7 @@ private fun ExTable(
                             textAlign = if (i == nameIndex) TextAlign.Right else TextAlign.Center,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            fontFamily = AppFontCache.notoNaskh,
+                            fontFamily = AppFontCache.thmanyah,
                             modifier = Modifier.weight(weights.getOrElse(i) { 1f })
                         )
                     }
@@ -549,49 +618,24 @@ private fun ExSummaryTile(title: String, value: String, accent: Color) {
     Surface(
         modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
         shape = RoundedCornerShape(12.dp),
-        color = exCardBg,
-        border = BorderStroke(1.dp, exBorder)
+        color = LocalExGlass.current,
+        border = BorderStroke(1.dp, LocalExBorder.current)
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Text(title, color = accent, fontSize = 13.sp, fontWeight = FontWeight.Bold, fontFamily = AppFontCache.thmanyah)
             Spacer(Modifier.height(2.dp))
-            Text(value, color = exText, fontSize = 16.sp, fontFamily = AppFontCache.notoNaskh)
+            Text(value, color = exText, fontSize = 16.sp, fontFamily = AppFontCache.thmanyah)
         }
     }
 }
-
-@Composable
-private fun ExQuoteCard(text: String, source: String? = null, big: Boolean = true) {
-    Surface(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-        shape = RoundedCornerShape(14.dp),
-        color = exCardBg,
-        border = BorderStroke(1.dp, exBorder)
-    ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 20.dp)) {
-            Text(
-                text,
-                color = exText,
-                fontSize = if (big) 26.sp else 20.sp,
-                textAlign = TextAlign.Center,
-                fontFamily = AppFontCache.notoNaskh,
-                modifier = Modifier.fillMaxWidth()
-            )
-            if (!source.isNullOrBlank()) {
-                Spacer(Modifier.height(10.dp))
-                Text(source, color = exAccent, fontSize = 16.sp, textAlign = TextAlign.Center, fontFamily = AppFontCache.thmanyah, modifier = Modifier.fillMaxWidth())
-            }
-        }
-    }
-}
-
 
 @Composable
 fun PrayerExpandedDialog(
     prayerInfo: PalestineData.PrayerDisplay,
     config: LauncherConfig,
     onDismiss: () -> Unit,
-    onNavigate: (String) -> Unit = {}
+    onNavigate: (String) -> Unit = {},
+    dominantColor: Color = exBaseAccent
 ) {
     val prayers = listOf(
         "الفجر" to prayerInfo.fajr,
@@ -631,10 +675,29 @@ fun PrayerExpandedDialog(
     val midnightText = PalestineData.toArabicDigits(fmtClock(midnightMin))
     val lastThirdText = PalestineData.toArabicDigits(fmtClock(lastThirdMin))
 
-    ExpandedScaffold("prayer", onNavigate, onDismiss, config.expansionFlipMode, config.tabAutoRotateIntervalMinutes) {
+    //الوقت المتبقي (ساعة/دقيقة) بصيغة مختصرة
+    fun exDur(mins: Int): String {
+        val h = mins / 60; val m = mins % 60
+        return if (h > 0) "${h}س ${m}د" else "${m}د"
+    }
+    val nowCal = Calendar.getInstance(TimeZone.getTimeZone(config.cityTimeZone))
+    val nowMin = nowCal.get(Calendar.HOUR_OF_DAY) * 60 + nowCal.get(Calendar.MINUTE)
+    val hijriMonths = listOf(
+        "محرم", "صفر", "ربيع الأول", "ربيع الآخر", "جمادى الأولى", "جمادى الآخرة",
+        "رجب", "شعبان", "رمضان", "شوال", "ذو القعدة", "ذو الحجة"
+    )
+    fun hijriOf(c: Calendar): String {
+        val ic = android.icu.util.ICUCalendar.getInstance(android.icu.util.ULocale("ar_SA@calendar=islamic"))
+        ic.time = c.time
+        val d = ic.get(android.icu.util.ICUCalendar.DAY_OF_MONTH)
+        val mo = ic.get(android.icu.util.ICUCalendar.MONTH)
+        return PalestineData.toArabicDigits("$d ${hijriMonths.getOrElse(mo) { "" }}")
+    }
+
+    ExpandedScaffold("prayer", onNavigate, onDismiss, config.expansionFlipMode, config.tabAutoRotateIntervalMinutes, dominantColor) {
         Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             ExSection("اليوم", config.cityName)
-            val header = listOf("الصلاة", "الأذان", "الإقامة")
+            val header = listOf("الصلاة", "الأذان", "الإقامة", "المتبقي")
             val rows = prayers.map { (name, time) ->
                 val iqama = iqamaOffsets[name] ?: 15
                 val parts = time.replace('٠', '0').replace('١', '1').replace('٢', '2')
@@ -647,25 +710,36 @@ fun PrayerExpandedDialog(
                     val total = h * 60 + m + iqama
                     String.format("%02d:%02d", total / 60, total % 60)
                 } else "--:--"
-                listOf(PalestineData.toArabicDigits(name), PalestineData.toArabicDigits(time), PalestineData.toArabicDigits(iqamaTime))
+                val isNext = name == prayerInfo.nextPrayerName
+                val note = if (isNext) {
+                    val aim = toMin(time) + iqama
+                    val diff = if (aim >= nowMin) aim - nowMin else aim + 1440 - nowMin
+                    "الإقامة بعد " + PalestineData.toArabicDigits(exDur(diff))
+                } else ""
+                listOf(
+                    PalestineData.toArabicDigits(name),
+                    PalestineData.toArabicDigits(time),
+                    PalestineData.toArabicDigits(iqamaTime),
+                    note
+                )
             }
             val highlight = prayers.map { it.first == prayerInfo.nextPrayerName }
             ExTable(
                 header = header,
                 rows = rows,
-                weights = listOf(1.2f, 1f, 1.4f),
+                weights = listOf(1.1f, 1f, 1.3f, 1.7f),
                 highlightRows = highlight
             )
             ExSection("منتصف الليل والثلث الأخير")
-            ExSummaryTile("منتصف الليل", midnightText, exAccent)
+            ExSummaryTile("منتصف الليل", midnightText, LocalExAccent.current)
             ExSummaryTile("الثلث الأخير من الليل", lastThirdText, exHot)
             ExSection("الاتجاه نحو الكعبة")
-            ExSummaryTile("الاتجاه التقريبي", qiblaDirection, exAccent)
+            ExSummaryTile("الاتجاه التقريبي", qiblaDirection, LocalExAccent.current)
             Text(
                 "ملاحظة: الاتجاه تقريبي، يرجى التحقق من تطبيق بوصلة دقيق",
                 color = exMuted,
                 fontSize = 12.sp,
-                fontFamily = AppFontCache.notoNaskh,
+                fontFamily = AppFontCache.thmanyah,
                 modifier = Modifier.padding(top = 4.dp)
             )
             ExSection("الأيام السبعة القادمة")
@@ -686,13 +760,14 @@ fun PrayerExpandedDialog(
                     PalestineData.toArabicDigits(m["Dhuhr"] ?: "--:--"),
                     PalestineData.toArabicDigits(m["Asr"] ?: "--:--"),
                     PalestineData.toArabicDigits(m["Maghrib"] ?: "--:--"),
-                    PalestineData.toArabicDigits(m["Isha"] ?: "--:--")
+                    PalestineData.toArabicDigits(m["Isha"] ?: "--:--"),
+                    hijriOf(c)
                 )
             }
             ExTable(
-                header = listOf("اليوم", "الفجر", "الظهر", "العصر", "المغرب", "العشاء"),
+                header = listOf("اليوم", "الفجر", "الظهر", "العصر", "المغرب", "العشاء", "الهجري"),
                 rows = weekRows,
-                weights = listOf(1.1f, 1f, 1f, 1f, 1f, 1f),
+                weights = listOf(1.1f, 1f, 1f, 1f, 1f, 1f, 1.2f),
                 nameIndex = 0
             )
             Spacer(Modifier.height(8.dp))
@@ -700,7 +775,7 @@ fun PrayerExpandedDialog(
                 "المدينة: ${config.cityName}  |  المنطقة الزمنية: ${config.cityTimeZone}",
                 color = exMuted,
                 fontSize = 12.sp,
-                fontFamily = AppFontCache.notoNaskh
+                fontFamily = AppFontCache.thmanyah
             )
         }
     }
@@ -711,12 +786,13 @@ fun WeatherExpandedDialog(
     weatherDetail: WeatherDetail?,
     config: LauncherConfig,
     onDismiss: () -> Unit,
-    onNavigate: (String) -> Unit = {}
+    onNavigate: (String) -> Unit = {},
+    dominantColor: Color = exBaseAccent
 ) {
-    ExpandedScaffold("weather", onNavigate, onDismiss, config.expansionFlipMode, config.tabAutoRotateIntervalMinutes) {
+    ExpandedScaffold("weather", onNavigate, onDismiss, config.expansionFlipMode, config.tabAutoRotateIntervalMinutes, dominantColor) {
         if (weatherDetail == null) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("جاري تحميل تفاصيل الطقس...", color = exAccent, fontSize = 18.sp, fontFamily = AppFontCache.thmanyah)
+                Text("جاري تحميل تفاصيل الطقس...", color = LocalExAccent.current, fontSize = 18.sp, fontFamily = AppFontCache.thmanyah)
             }
         } else {
             val detail = weatherDetail
@@ -724,93 +800,86 @@ fun WeatherExpandedDialog(
             val sunriseText = sunTimes["Sunrise"] ?: "--:--"
             val sunsetText = sunTimes["Maghrib"] ?: "--:--"
             Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                ExSection("الحالة الحالية", config.cityName)
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    color = exCardBg,
-                    border = BorderStroke(1.dp, exBorder)
+                //رأس درجة الحرارة الكبير (مستوحى من dv-now)
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column {
-                                Text("الحالة الآن", color = exAccent, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                                Text(
-                                    PalestineData.toArabicDigits("${detail.currentTemp}°"),
-                                    color = exText,
-                                    fontSize = 40.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                if (detail.feelsLike.isNotBlank()) {
-                                    Text(
-                                        PalestineData.toArabicDigits("المحسوسة ${detail.feelsLike}"),
-                                        color = exMuted,
-                                        fontSize = 14.sp
-                                    )
-                                }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                        Text(
+                            PalestineData.toArabicDigits("${detail.currentTemp}°"),
+                            color = exText,
+                            fontSize = 64.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = AppFontCache.thmanyahBold
+                        )
+                        Column {
+                            Text(
+                                PalestineData.toArabicDigits(exCond(detail.precipitationProbability)),
+                                color = LocalExAccent.current,
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = AppFontCache.thmanyah
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            val meta = buildList {
+                                if (detail.feelsLike.isNotBlank()) add("الإحساس ${detail.feelsLike}")
+                                add("الرطوبة ${detail.humidity}")
+                                add("الرياح ${detail.wind}")
                             }
-                            Column(horizontalAlignment = Alignment.End) {
-                                Text(PalestineData.toArabicDigits("العظمى ${detail.daily.firstOrNull()?.max ?: "--"}°"), color = exBad, fontSize = 16.sp)
-                                Text(PalestineData.toArabicDigits("الصغرى ${detail.daily.firstOrNull()?.min ?: "--"}°"), color = exGood, fontSize = 16.sp)
-                            }
+                            Text(
+                                PalestineData.toArabicDigits(meta.joinToString("  •  ")),
+                                color = exMuted,
+                                fontSize = 14.sp,
+                                fontFamily = AppFontCache.thmanyah
+                            )
                         }
-                        Spacer(Modifier.height(10.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
-                            WeatherInfoItem("الرطوبة", detail.humidity)
-                            WeatherInfoItem("الرياح", detail.wind)
-                            WeatherInfoItem("احتمالية المطر", "${detail.precipitationProbability}%")
-                        }
-                        Spacer(Modifier.height(10.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
-                            WeatherInfoItem("الشروق", sunriseText)
-                            WeatherInfoItem("الغروب", sunsetText)
-                        }
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(PalestineData.toArabicDigits("العظمى ${detail.daily.firstOrNull()?.max ?: "--"}°"), color = exBad, fontSize = 16.sp, fontFamily = AppFontCache.thmanyah)
+                        Text(PalestineData.toArabicDigits("الصغرى ${detail.daily.firstOrNull()?.min ?: "--"}°"), color = exGood, fontSize = 16.sp, fontFamily = AppFontCache.thmanyah)
                     }
                 }
 
                 ExSection("الساعات القادمة")
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth().height(118.dp)
-                ) {
-                    items(detail.hourly.take(12)) { hour ->
+                //شبكة 12 ساعة (مستوحى من dv-hours)
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    detail.hourly.take(12).forEach { hour ->
                         val time = hour.time.substringAfterLast("T").take(5)
-                        Surface(
-                            modifier = Modifier.width(84.dp).fillMaxHeight(),
-                            shape = RoundedCornerShape(12.dp),
-                            color = exCardBg,
-                            border = BorderStroke(1.dp, exBorder)
+                        Column(
+                            modifier = Modifier.weight(1f).padding(horizontal = 2.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Column(
-                                modifier = Modifier.fillMaxSize().padding(8.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Text(PalestineData.toArabicDigits(time), color = exMuted, fontSize = 12.sp)
-                                Text(PalestineData.toArabicDigits("${hour.temp}°"), color = exAccent, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                                Text("مطر ${hour.precipProb}%", color = Color(0xFF64B5F6), fontSize = 11.sp)
-                            }
+                            Text(PalestineData.toArabicDigits(time), color = exMuted, fontSize = 12.sp, fontFamily = AppFontCache.thmanyah, maxLines = 1)
+                            Text(PalestineData.toArabicDigits("${hour.temp}°"), color = LocalExAccent.current, fontSize = 18.sp, fontWeight = FontWeight.Bold, fontFamily = AppFontCache.thmanyah, maxLines = 1)
+                            Text(PalestineData.toArabicDigits("${hour.precipProb}%"), color = Color(0xFF64B5F6), fontSize = 11.sp, fontFamily = AppFontCache.thmanyah, maxLines = 1)
                         }
                     }
                 }
 
                 ExSection("الأيام القادمة")
+                //5 أعمدة: اليوم / الحالة / العظمى-الصغرى / المطر / الشروق-الغروب
                 ExTable(
-                    header = listOf("اليوم", "الحالة", "العظمى / الصغرى", "المطر"),
-                    rows = detail.daily.map { day ->
+                    header = listOf("اليوم", "الحالة", "العظمى / الصغرى", "المطر", "الشروق / الغروب"),
+                    rows = detail.daily.mapIndexed { i, day ->
+                        val st = PrayerMath.computeForOffset(config.cityLat, config.cityLon, config.cityTimeZone, i)
                         listOf(
                             PalestineData.toArabicDigits(day.date),
-                            "",
+                            PalestineData.toArabicDigits(exCond(day.precipProb)),
                             PalestineData.toArabicDigits("${day.max}° / ${day.min}°"),
-                            PalestineData.toArabicDigits("${day.precipProb}%")
+                            PalestineData.toArabicDigits("${day.precipProb}%"),
+                            PalestineData.toArabicDigits("${st["Sunrise"] ?: "--:--"} / ${st["Maghrib"] ?: "--:--"}")
                         )
                     },
-                    weights = listOf(1.2f, 1.4f, 1.4f, 0.8f)
+                    weights = listOf(1.2f, 1.2f, 1.4f, 0.8f, 1.6f)
                 )
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+                    WeatherInfoItem("الشروق", sunriseText)
+                    WeatherInfoItem("الغروب", sunsetText)
+                }
             }
         }
     }
@@ -820,7 +889,7 @@ fun WeatherExpandedDialog(
 fun WeatherInfoItem(label: String, value: String) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(label, color = exMuted, fontSize = 12.sp, fontFamily = AppFontCache.thmanyah)
-        Text(PalestineData.toArabicDigits(value), color = exText, fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = AppFontCache.notoNaskh)
+        Text(PalestineData.toArabicDigits(value), color = exText, fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = AppFontCache.thmanyah)
     }
 }
 
@@ -830,30 +899,71 @@ fun MatchesExpandedDialog(
     espnStandings: List<EspnStanding>,
     config: LauncherConfig,
     onDismiss: () -> Unit,
-    onNavigate: (String) -> Unit = {}
+    onNavigate: (String) -> Unit = {},
+    dominantColor: Color = exBaseAccent
 ) {
-    ExpandedScaffold("matches", onNavigate, onDismiss, config.expansionFlipMode, config.tabAutoRotateIntervalMinutes) {
+    ExpandedScaffold("matches", onNavigate, onDismiss, config.expansionFlipMode, config.tabAutoRotateIntervalMinutes, dominantColor) {
         Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             if (config.favoriteTeam.isNotBlank()) {
                 ExSection("الفريق المفضل", config.favoriteTeam)
             }
             ExSection("مباريات اليوم")
             if (espnMatches.isNotEmpty()) {
-                ExTable(
-                    header = listOf("الموعد", "المباراة", "البطولة"),
-                    rows = espnMatches.map { m ->
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    espnMatches.forEach { m ->
                         val whenText = m.utcDate?.substringAfterLast("T")?.take(5) ?: m.status
-                        listOf(
-                            PalestineData.toArabicDigits(whenText),
-                            "${m.homeTeam} × ${m.awayTeam}  (${m.homeScore ?: "-"} - ${m.awayScore ?: "-"})",
-                            m.league
-                        )
-                    },
-                    weights = listOf(0.8f, 2.4f, 1.2f),
-                    nameIndex = 1
-                )
+                        val st = m.status ?: ""
+                        val isLive = st.contains("live", true) || st.contains("progress", true)
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            color = LocalExGlass.current,
+                            border = BorderStroke(1.dp, LocalExBorder.current)
+                        ) {
+                            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(PalestineData.toArabicDigits(whenText), color = exMuted, fontSize = 14.sp, fontFamily = AppFontCache.thmanyah, maxLines = 1)
+                                    Text(
+                                        "${m.homeTeam} × ${m.awayTeam}  (${m.homeScore ?: "-"} - ${m.awayScore ?: "-"})",
+                                        color = exText,
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        fontFamily = AppFontCache.thmanyah,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.weight(1f).padding(horizontal = 8.dp)
+                                    )
+                                    Text(m.league, color = exMuted, fontSize = 13.sp, fontFamily = AppFontCache.thmanyah, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                val hasExtra = isLive || !m.channel.isNullOrBlank() || !m.commentator.isNullOrBlank()
+                                if (hasExtra) {
+                                    Spacer(Modifier.height(6.dp))
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                                    ) {
+                                        if (isLive) {
+                                            Text("● مباشر", color = exBad, fontSize = 13.sp, fontWeight = FontWeight.Bold, fontFamily = AppFontCache.thmanyah)
+                                        }
+                                        if (!m.channel.isNullOrBlank()) {
+                                            Text("القناة: ${m.channel}", color = LocalExAccent.current, fontSize = 13.sp, fontFamily = AppFontCache.thmanyah, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                        if (!m.commentator.isNullOrBlank()) {
+                                            Text("المعلّق: ${m.commentator}", color = exMuted, fontSize = 13.sp, fontFamily = AppFontCache.thmanyah, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             } else {
-                Text("لا توجد مباريات في الوقت الحالي", color = exMuted, fontSize = 15.sp, fontFamily = AppFontCache.notoNaskh)
+                Text("لا توجد مباريات في الوقت الحالي", color = exMuted, fontSize = 15.sp, fontFamily = AppFontCache.thmanyah)
             }
 
             ExSection("جدول الترتيب")
@@ -879,7 +989,11 @@ fun MatchesExpandedDialog(
                         PalestineData.toArabicDigits("${s.points}")
                     )
                 }
-                val highlights = espnStandings.take(20).map { it.position <= 4 }
+                //تمييز الفرق المتابعة (الفريق المفضل) باللون السائد المتكيّف، وإلا أعلى 4
+                val highlights = espnStandings.take(20).map { s ->
+                    if (config.favoriteTeam.isNotBlank()) s.team.contains(config.favoriteTeam, ignoreCase = true)
+                    else s.position <= 4
+                }
                 ExTable(
                     header = header,
                     rows = rows,
@@ -889,7 +1003,7 @@ fun MatchesExpandedDialog(
                     boldLastIndex = 9
                 )
             } else {
-                Text("لا يوجد جدول ترتيب متاح", color = exMuted, fontSize = 15.sp, fontFamily = AppFontCache.notoNaskh)
+                Text("لا يوجد جدول ترتيب متاح", color = exMuted, fontSize = 15.sp, fontFamily = AppFontCache.thmanyah)
             }
         }
     }
@@ -900,20 +1014,26 @@ fun NewsExpandedDialog(
     newsArticles: List<NewsArticle>,
     config: LauncherConfig,
     onDismiss: () -> Unit,
-    onNavigate: (String) -> Unit = {}
+    onNavigate: (String) -> Unit = {},
+    dominantColor: Color = exBaseAccent
 ) {
     val countryName = when (config.countryCode) {
         "PS" -> "فلسطين"; "JO" -> "الأردن"; "SA" -> "السعودية"; "EG" -> "مصر"; else -> config.countryCode
     }
     val context = LocalContext.current
     var selected by remember(newsArticles) { mutableIntStateOf(0) }
-    ExpandedScaffold("news", onNavigate, onDismiss, config.expansionFlipMode, config.tabAutoRotateIntervalMinutes) {
+    fun openLink(link: String) {
+        if (link.isNotBlank()) runCatching {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)))
+        }
+    }
+    ExpandedScaffold("news", onNavigate, onDismiss, config.expansionFlipMode, config.tabAutoRotateIntervalMinutes, dominantColor) {
         if (newsArticles.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("تعذّر تحميل الأخبار من RSS", color = exAccent, fontSize = 18.sp, fontFamily = AppFontCache.thmanyahBold)
+                    Text("تعذّر تحميل الأخبار من RSS", color = LocalExAccent.current, fontSize = 18.sp, fontFamily = AppFontCache.thmanyahBold)
                     Spacer(Modifier.height(6.dp))
-                    Text("تتم تجربة مصدر Bing News تلقائياً...", color = exMuted, fontSize = 14.sp, fontFamily = AppFontCache.notoNaskh)
+                    Text("تتم تجربة مصدر Bing News تلقائياً...", color = exMuted, fontSize = 14.sp, fontFamily = AppFontCache.thmanyah)
                 }
             }
         } else {
@@ -922,32 +1042,32 @@ fun NewsExpandedDialog(
             val current = list[sel]
             Row(
                 modifier = Modifier.fillMaxSize(),
-                horizontalArrangement = Arrangement.spacedBy(16.dp)
+                horizontalArrangement = Arrangement.spacedBy(28.dp)
             ) {
                 // قائمة العناوين — يميناً بنسبة 55%
                 Column(
                     modifier = Modifier
                         .weight(0.55f)
                         .fillMaxHeight()
-                        .verticalScroll(rememberScrollState())
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     list.forEachIndexed { i, article ->
                         val focused = i == sel
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 4.dp)
                                 .focusable()
                                 .onFocusChanged { if (it.isFocused) selected = i }
                                 .clickable { selected = i },
                             shape = RoundedCornerShape(10.dp),
-                            color = if (focused) exAccent.copy(alpha = 0.16f) else exCardBg,
-                            border = BorderStroke(2.dp, if (focused) exAccent else exBorder)
+                            color = if (focused) LocalExAccent.current.copy(alpha = 0.16f) else LocalExGlass.current,
+                            border = BorderStroke(2.dp, if (focused) LocalExAccent.current else LocalExBorder.current)
                         ) {
                             Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                                 Text(
                                     exStripHtml(article.title),
-                                    color = if (focused) exAccent else exText,
+                                    color = if (focused) LocalExAccent.current else exText,
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.Bold,
                                     fontFamily = AppFontCache.thmanyah,
@@ -956,10 +1076,10 @@ fun NewsExpandedDialog(
                                 )
                                 Spacer(Modifier.height(2.dp))
                                 Text(
-                                    "${article.source}  •  ${article.pubDate.take(10)}",
+                                    "${article.source}  •  ${exPubAgo(article.pubDate)}",
                                     color = exMuted,
                                     fontSize = 12.sp,
-                                    fontFamily = AppFontCache.notoNaskh,
+                                    fontFamily = AppFontCache.thmanyah,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -967,44 +1087,71 @@ fun NewsExpandedDialog(
                         }
                     }
                 }
-                // لوحة القراءة الجانبية — يساراً بنسبة 45%
+                // لوحة المعاينة الجانبية — يساراً بنسبة 45%
                 Surface(
                     modifier = Modifier
                         .weight(0.45f)
                         .fillMaxHeight(),
                     shape = RoundedCornerShape(12.dp),
-                    color = exCardBg,
-                    border = BorderStroke(1.dp, exBorder)
+                    color = LocalExGlass.current,
+                    border = BorderStroke(1.dp, LocalExBorder.current)
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 24.dp, vertical = 20.dp)
+                            .padding(horizontal = 26.dp, vertical = 22.dp)
                     ) {
-                        Text(
-                            exStripHtml(current.title),
-                            color = exAccent,
-                            fontSize = 24.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = AppFontCache.thmanyahBold
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        val cleanDesc = exStripHtml(current.description)
-                        Text(
-                            if (cleanDesc.isNotBlank()) cleanDesc else "لا يوجد ملخّص متاح لهذا الخبر.",
-                            color = exText,
-                            fontSize = 17.sp,
-                            fontFamily = AppFontCache.notoNaskh
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        Text("المصدر: ${current.source}  •  $countryName", color = exMuted, fontSize = 13.sp, fontFamily = AppFontCache.thmanyah)
-                        Spacer(Modifier.height(16.dp))
-                        Button(onClick = {
-                            runCatching {
-                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(current.link)))
-                            }
-                        }) { Text("OK — فتح الرابط") }
+                        Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                            Text(
+                                exStripHtml(current.title),
+                                color = LocalExAccent.current,
+                                fontSize = 24.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = AppFontCache.thmanyahBold,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                "${current.source}  •  ${exPubAgo(current.pubDate)}  •  $countryName",
+                                color = exMuted,
+                                fontSize = 14.sp,
+                                fontFamily = AppFontCache.thmanyah,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            val cleanDesc = exStripHtml(current.description)
+                            Text(
+                                if (cleanDesc.isNotBlank()) cleanDesc else "لا يوجد ملخّص متاح لهذا الخبر.",
+                                color = if (cleanDesc.isNotBlank()) exText else exMuted,
+                                fontSize = 17.sp,
+                                fontFamily = AppFontCache.thmanyah,
+                                maxLines = 8,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        //تلميح نصي واضح — الضغط على OK يفتح الخبر كاملاً
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusable()
+                                .clickable { openLink(current.link) },
+                            shape = RoundedCornerShape(10.dp),
+                            color = LocalExAccent.current.copy(alpha = 0.14f),
+                            border = BorderStroke(1.dp, LocalExAccent.current.copy(alpha = 0.5f))
+                        ) {
+                            Text(
+                                "OK لقراءة الخبر كاملاً",
+                                color = LocalExAccent.current,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = AppFontCache.thmanyah,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -1018,12 +1165,13 @@ fun MarketExpandedDialog(
     cryptoPrices: List<Triple<String, String, String>>,
     config: LauncherConfig,
     onDismiss: () -> Unit,
-    onNavigate: (String) -> Unit = {}
+    onNavigate: (String) -> Unit = {},
+    dominantColor: Color = exBaseAccent
 ) {
     val selected: (String) -> Boolean = { key ->
         config.forexPairs.isEmpty() || config.forexPairs.contains(key)
     }
-    ExpandedScaffold("prices", onNavigate, onDismiss, config.expansionFlipMode, config.tabAutoRotateIntervalMinutes) {
+    ExpandedScaffold("prices", onNavigate, onDismiss, config.expansionFlipMode, config.tabAutoRotateIntervalMinutes, dominantColor) {
         Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             val currencyPairs = listOf(
                 "USD/ILS", "EUR/USD", "GBP/USD", "USD/JPY", "USD/CHF", "AUD/USD", "USD/CAD", "NZD/USD",
@@ -1122,7 +1270,7 @@ fun QuranRadiosExpandedDialog(
     ExpandedScaffold("quran_radios", onNavigate, onDismiss, config.expansionFlipMode, config.tabAutoRotateIntervalMinutes) {
         if (quranRadios.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("لا توجد إذاعات متاحة", color = exMuted, fontSize = 16.sp, fontFamily = AppFontCache.notoNaskh)
+                Text("لا توجد إذاعات متاحة", color = exMuted, fontSize = 16.sp, fontFamily = AppFontCache.thmanyah)
             }
         } else {
             Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
@@ -1132,8 +1280,8 @@ fun QuranRadiosExpandedDialog(
                     Surface(
                         modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
                         shape = RoundedCornerShape(12.dp),
-                        color = if (isSelected) exAccent.copy(alpha = 0.18f) else exCardBg,
-                        border = BorderStroke(1.dp, if (isSelected) exAccent else exBorder)
+                        color = if (isSelected) LocalExAccent.current.copy(alpha = 0.18f) else LocalExGlass.current,
+                        border = BorderStroke(1.dp, if (isSelected) LocalExAccent.current else LocalExBorder.current)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(16.dp, 12.dp),
@@ -1141,8 +1289,8 @@ fun QuranRadiosExpandedDialog(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.GraphicEq, contentDescription = null, tint = if (isSelected) exAccent else exMuted, modifier = Modifier.size(24.dp))
-                                Text(radio.name, color = if (isSelected) exAccent else exText, fontSize = 16.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium, fontFamily = AppFontCache.thmanyah)
+                                Icon(Icons.Default.GraphicEq, contentDescription = null, tint = if (isSelected) LocalExAccent.current else exMuted, modifier = Modifier.size(24.dp))
+                                Text(radio.name, color = if (isSelected) LocalExAccent.current else exText, fontSize = 16.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium, fontFamily = AppFontCache.thmanyah)
                             }
                             if (isSelected) {
                                 Text("✓ نشط", color = exGood, fontSize = 13.sp, fontWeight = FontWeight.Bold, fontFamily = AppFontCache.thmanyah)
@@ -1175,13 +1323,13 @@ fun AllExpandedDialog(
             ExSummaryTile(
                 "الطقس الآن",
                 if (w != null) PalestineData.toArabicDigits("${config.cityName}: ${w.currentTemp}  •  رطوبة ${w.humidity}") else liveFeed.currentTemp.ifBlank { "جاري تحميل الطقس..." },
-                exAccent
+                LocalExAccent.current
             )
             espnMatches.firstOrNull()?.let { m ->
                 ExSummaryTile("أهم مباراة", "${m.homeTeam} × ${m.awayTeam}  (${m.homeScore ?: "-"} - ${m.awayScore ?: "-"})", exGood)
             }
             newsArticles.firstOrNull()?.let { a ->
-                ExSummaryTile("أهم خبر", a.title, exAccent)
+                ExSummaryTile("أهم خبر", a.title, LocalExAccent.current)
             }
             ExSummaryTile("التاريخ", "$hijriDate  |  $gregorianDate", exText)
         }
@@ -1220,7 +1368,7 @@ fun DeviceExpandedDialog(config: LauncherConfig, onDismiss: () -> Unit, onNaviga
     } catch (_: Exception) {}
     ExpandedScaffold("device", onNavigate, onDismiss, config.expansionFlipMode, config.tabAutoRotateIntervalMinutes) {
         Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-            ExSummaryTile("الذاكرة المتاحة", PalestineData.toArabicDigits("$avail MB من $total MB"), exAccent)
+            ExSummaryTile("الذاكرة المتاحة", PalestineData.toArabicDigits("$avail MB من $total MB"), LocalExAccent.current)
             ExSummaryTile("المساحة الحرة", PalestineData.toArabicDigits("$freeGb GB"), exGood)
             ExSummaryTile("المدينة", config.cityName, exMuted)
         }
@@ -1231,7 +1379,7 @@ fun DeviceExpandedDialog(config: LauncherConfig, onDismiss: () -> Unit, onNaviga
 fun DateExpandedDialog(hijriDate: String, gregorianDate: String, config: LauncherConfig, onDismiss: () -> Unit, onNavigate: (String) -> Unit = {}) {
     ExpandedScaffold("date", onNavigate, onDismiss, config.expansionFlipMode, config.tabAutoRotateIntervalMinutes) {
         Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-            ExSummaryTile("التقويم الهجري", hijriDate, exAccent)
+            ExSummaryTile("التقويم الهجري", hijriDate, LocalExAccent.current)
             ExSummaryTile("التقويم الميلادي", gregorianDate, exGood)
             ExSummaryTile("المدينة", config.cityName, exMuted)
         }
@@ -1239,38 +1387,147 @@ fun DateExpandedDialog(hijriDate: String, gregorianDate: String, config: Launche
 }
 
 @Composable
-fun VerseExpandedDialog(config: LauncherConfig, onDismiss: () -> Unit, onNavigate: (String) -> Unit = {}) {
-    ExpandedScaffold("verse", onNavigate, onDismiss, config.expansionFlipMode, config.tabAutoRotateIntervalMinutes) {
-        Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-            ExQuoteCard("﴿وَلَقَدْ يَسَّرْنَا الْقُرْآنَ لِلذِّكْرِ فَهَلْ مِنْ مُدَّكِرٍ﴾", "سورة القمر - الآية 17")
+private fun ExBigQuote(text: String, source: String?, quran: Boolean) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = LocalExGlass.current,
+        border = BorderStroke(1.dp, LocalExBorder.current)
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 40.dp, vertical = 28.dp)) {
+            Text(
+                text,
+                color = exText,
+                fontSize = if (quran) 38.sp else 30.sp,
+                lineHeight = if (quran) 68.sp else 52.sp,
+                textAlign = TextAlign.Center,
+                fontFamily = if (quran) AppFontCache.amiriQuran else AppFontCache.thmanyah,
+                modifier = Modifier.fillMaxWidth()
+            )
+            if (!source.isNullOrBlank()) {
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    source,
+                    color = LocalExAccent.current,
+                    fontSize = 22.sp,
+                    textAlign = TextAlign.Center,
+                    fontFamily = AppFontCache.thmanyah,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         }
     }
 }
 
 @Composable
-fun HadithExpandedDialog(config: LauncherConfig, onDismiss: () -> Unit, onNavigate: (String) -> Unit = {}) {
+private fun ExExplainCard(sections: List<Pair<String, String>>) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = LocalExGlass.current,
+        border = BorderStroke(1.dp, LocalExBorder.current)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 40.dp, vertical = 22.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            sections.forEach { (title, body) ->
+                Text(title, color = LocalExAccent.current, fontSize = 22.sp, fontWeight = FontWeight.Bold, fontFamily = AppFontCache.thmanyah)
+                Text(body, color = exText, fontSize = 26.sp, fontFamily = AppFontCache.thmanyah)
+            }
+        }
+    }
+}
+
+@Composable
+fun VerseExpandedDialog(
+    config: LauncherConfig,
+    onDismiss: () -> Unit,
+    onNavigate: (String) -> Unit = {},
+    dominantColor: Color = exBaseAccent,
+    onOpenQuran: (Int, Int) -> Unit = { _, _ -> }
+) {
+    val context = LocalContext.current
+    var verse by remember(config.cityTimeZone) { mutableStateOf<DailyVerse?>(null) }
+    LaunchedEffect(config.cityTimeZone) {
+        verse = withContext(Dispatchers.IO) { LiveRepository.dailyVerse(context, config.cityTimeZone) }
+    }
+    //فتح المصحف الداخلي المدمج على السورة والآية المعروضة
+    fun openQuran() {
+        val v = verse ?: return
+        onOpenQuran(v.surahNumber, v.ayahNumber)
+    }
+    ExpandedScaffold("verse", onNavigate, onDismiss, config.expansionFlipMode, config.tabAutoRotateIntervalMinutes, dominantColor) {
+        val v = verse
+        if (v == null) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text("جاري تحميل آية اليوم...", color = exMuted, fontSize = 16.sp, fontFamily = AppFontCache.thmanyah)
+            }
+        } else {
+            Column(
+                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                ExBigQuote("﴿${v.text}﴾", "سورة ${v.surahName} - الآية ${v.ayahNumber}", quran = true)
+                //تلميح فتح المصحف — الضغط على OK يفتح الآية في المصحف
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusable()
+                        .clickable { openQuran() },
+                    shape = RoundedCornerShape(10.dp),
+                    color = LocalExAccent.current.copy(alpha = 0.14f),
+                    border = BorderStroke(1.dp, LocalExAccent.current.copy(alpha = 0.5f))
+                ) {
+                    Text(
+                        "OK للفتح في المصحف",
+                        color = LocalExAccent.current,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = AppFontCache.thmanyah,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp)
+                    )
+                }
+                ExExplainCard(
+                    listOf(
+                        "التفسير الميسر" to "لقراءة التفسير الميسر الكامل للآية، اضغط OK لفتحها في المصحف."
+                    )
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun HadithExpandedDialog(
+    config: LauncherConfig,
+    onDismiss: () -> Unit,
+    onNavigate: (String) -> Unit = {},
+    dominantColor: Color = exBaseAccent
+) {
     val context = LocalContext.current
     var hadith by remember(config.cityTimeZone) { mutableStateOf<HadithItem?>(null) }
     LaunchedEffect(config.cityTimeZone) {
         hadith = withContext(Dispatchers.IO) { HadithRepository.daily(context, config.cityTimeZone) }
     }
-    ExpandedScaffold("hadith", onNavigate, onDismiss, config.expansionFlipMode, config.tabAutoRotateIntervalMinutes) {
+    ExpandedScaffold("hadith", onNavigate, onDismiss, config.expansionFlipMode, config.tabAutoRotateIntervalMinutes, dominantColor) {
         val h = hadith
         if (h != null) {
-            Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                ExQuoteCard(h.text, "المصدر: ${h.source}", big = false)
-                if (h.explanation.isNotBlank()) {
-                    ExSection("الشرح")
-                    Text(h.explanation, color = Color(0xFFCBD5E1), fontSize = 15.sp)
-                }
-                if (h.benefits.isNotBlank()) {
-                    ExSection("من فوائد الحديث")
-                    Text(h.benefits, color = Color(0xFFE1BEE7), fontSize = 15.sp)
-                }
+            val sections = buildList {
+                if (h.explanation.isNotBlank()) add("الشرح" to h.explanation)
+                if (h.benefits.isNotBlank()) add("من فوائد الحديث" to h.benefits)
+            }
+            Column(
+                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                ExBigQuote(h.text, "المصدر: ${h.source}", quran = false)
+                if (sections.isNotEmpty()) ExExplainCard(sections)
             }
         } else {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("جاري تحميل الحديث الشريف...", color = exMuted, fontSize = 16.sp, fontFamily = AppFontCache.notoNaskh)
+                Text("جاري تحميل الحديث الشريف...", color = exMuted, fontSize = 16.sp, fontFamily = AppFontCache.thmanyah)
             }
         }
     }
@@ -1321,13 +1578,13 @@ fun TasksRemindersExpandedDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("✓ $t", color = exText, fontSize = 15.sp, fontFamily = AppFontCache.notoNaskh)
+                    Text("✓ $t", color = exText, fontSize = 15.sp, fontFamily = AppFontCache.thmanyah)
                     TextButton(onClick = { onRemoveTask(t) }) { Text("حذف", color = exBad) }
                 }
                 Box(Modifier.fillMaxWidth().height(1.dp).background(exLine))
             }
             if (config.tasks.isEmpty()) {
-                Text("لا توجد مهام بعد", color = exMuted, fontSize = 14.sp, fontFamily = AppFontCache.notoNaskh)
+                Text("لا توجد مهام بعد", color = exMuted, fontSize = 14.sp, fontFamily = AppFontCache.thmanyah)
             }
 
             ExSection("التذكيرات العائلية")
@@ -1349,11 +1606,11 @@ fun TasksRemindersExpandedDialog(
             Spacer(Modifier.height(8.dp))
             config.reminders.forEach { r ->
                 val left = calculateDaysUntilDate(r.month, r.day)
-                Text(PalestineData.toArabicDigits("🎂 ${r.name} (${r.day}/${r.month}) - متبقي $left يوم"), color = exText, fontSize = 15.sp, fontFamily = AppFontCache.notoNaskh)
+                Text(PalestineData.toArabicDigits("🎂 ${r.name} (${r.day}/${r.month}) - متبقي $left يوم"), color = exText, fontSize = 15.sp, fontFamily = AppFontCache.thmanyah)
                 Box(Modifier.fillMaxWidth().height(1.dp).background(exLine))
             }
             if (config.reminders.isEmpty()) {
-                Text("لا توجد تذكيرات بعد", color = exMuted, fontSize = 14.sp, fontFamily = AppFontCache.notoNaskh)
+                Text("لا توجد تذكيرات بعد", color = exMuted, fontSize = 14.sp, fontFamily = AppFontCache.thmanyah)
             }
 
             ExSection("العدّ التنازلي")

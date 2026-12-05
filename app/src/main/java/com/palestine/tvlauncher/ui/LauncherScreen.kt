@@ -1527,27 +1527,32 @@ val mediaPlayer = remember { MediaPlayer() }
                         "prayer" -> PrayerExpandedDialog(
                             prayerInfo = prayerInfo, config = config,
                             onDismiss = { expandedDialog = null },
-                            onNavigate = { expandedDialog = it }
+                            onNavigate = { expandedDialog = it },
+                            dominantColor = wallpaperDominant
                         )
                         "weather" -> WeatherExpandedDialog(
                             weatherDetail = weatherDetail, config = config,
                             onDismiss = { expandedDialog = null },
-                            onNavigate = { expandedDialog = it }
+                            onNavigate = { expandedDialog = it },
+                            dominantColor = wallpaperDominant
                         )
                         "matches" -> MatchesExpandedDialog(
                             espnMatches = espnMatches, espnStandings = espnStandings,
                             config = config, onDismiss = { expandedDialog = null },
-                            onNavigate = { expandedDialog = it }
+                            onNavigate = { expandedDialog = it },
+                            dominantColor = wallpaperDominant
                         )
                         "news" -> NewsExpandedDialog(
                             newsArticles = newsArticles, config = config,
                             onDismiss = { expandedDialog = null },
-                            onNavigate = { expandedDialog = it }
+                            onNavigate = { expandedDialog = it },
+                            dominantColor = wallpaperDominant
                         )
                         "prices" -> MarketExpandedDialog(
                             forexRates = forexRates, cryptoPrices = cryptoPrices, config = config,
                             onDismiss = { expandedDialog = null },
-                            onNavigate = { expandedDialog = it }
+                            onNavigate = { expandedDialog = it },
+                            dominantColor = wallpaperDominant
                         )
                         "all" -> AllExpandedDialog(
                             prayerInfo = prayerInfo, weatherDetail = weatherDetail,
@@ -1580,11 +1585,20 @@ val mediaPlayer = remember { MediaPlayer() }
                         "verse" -> VerseExpandedDialog(
                             config = config,
                             onDismiss = { expandedDialog = null },
-                            onNavigate = { expandedDialog = it }
+                            onNavigate = { expandedDialog = it },
+                            dominantColor = wallpaperDominant,
+                            onOpenQuran = { surah, _ ->
+                                runCatching {
+                                    context.getSharedPreferences("quran_cache", 0)
+                                        .edit().putInt("last_surah", surah).apply()
+                                }
+                                showQuranDialog = true
+                            }
                         )
                         "hadith" -> HadithExpandedDialog(
                             config = config, onDismiss = { expandedDialog = null },
-                            onNavigate = { expandedDialog = it }
+                            onNavigate = { expandedDialog = it },
+                            dominantColor = wallpaperDominant
                         )
                         "adhkar" -> AdhkarExpandedDialog(
                             onDismiss = { expandedDialog = null }
