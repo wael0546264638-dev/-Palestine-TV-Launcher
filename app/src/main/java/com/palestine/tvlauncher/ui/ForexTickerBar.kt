@@ -269,9 +269,9 @@ fun ForexTickerBar(
         buildAnnotatedString { repeat(repeatCount) { append(segmentText) } }
     }
 
-    // خلفية داكنة عميقة أصلية Base(0xFF070B12) ممزوجة بنسبة 18% هادئة فقط من اللون السائد
+    // خلفية داكنة عميقة أصلية Base(0xFF070B12) ممزوجة بنسبة 27% هادئة من اللون السائد
     val adaptiveBg = remember(dominantColor) {
-        val mix = 0.18f
+        val mix = 0.27f
         val base = Color(0xFF070B12)
         Color(
             (base.red * (1f - mix) + dominantColor.red * mix).coerceIn(0f, 1f),

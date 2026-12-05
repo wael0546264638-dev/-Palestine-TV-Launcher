@@ -380,14 +380,14 @@ fun BottomEventsBar(
         .mapNotNull { key -> elements[key]?.takeIf { it.first } }
 
     val barFontSize = config.bottomBarFontSize.sp
-    val titleFontSize = (barFontSize.value * 0.85f).sp
+    val titleFontSize = (barFontSize.value * 0.78f).sp
     val barOpacity = config.bottomBarOpacity
 
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(46.dp),
+                .height(34.dp),
             shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
             color = Color.Black.copy(alpha = barOpacity),
             border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.1f))
@@ -421,7 +421,7 @@ fun BottomEventsBar(
                                 text = title,
                                 color = Color(0xFF38BDF8),
                                 fontSize = titleFontSize,
-                                fontFamily = AppFontCache.notoNaskh,
+                                fontFamily = AppFontCache.thmanyah,
                                 fontWeight = FontWeight.Bold,
                                 lineHeight = (barFontSize.value * 0.95f).sp,
                                 maxLines = 1,
@@ -434,7 +434,7 @@ fun BottomEventsBar(
                                 fontSize = barFontSize,
                                 fontFamily = AppFontCache.notoNaskh,
                                 fontWeight = FontWeight.Bold,
-                                lineHeight = (barFontSize.value * 1.05f).sp,
+                                lineHeight = (barFontSize.value * 1.0f).sp,
                                 maxLines = 1,
                                 softWrap = false,
                                 overflow = TextOverflow.Ellipsis

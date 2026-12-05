@@ -396,7 +396,7 @@ private fun RowScope.MainCardSlot(
     if (!config.showMainCard) return
     InteractiveTabsCard(
         modifier = Modifier
-            .weight(0.54f)
+            .fillMaxWidth(0.54f)
             .wrapContentHeight()
             .padding(horizontal = 24.dp)
             .graphicsLayer {

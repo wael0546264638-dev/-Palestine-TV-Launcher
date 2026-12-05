@@ -1108,7 +1108,6 @@ object LiveRepository {
             }
 
             // أزواج العملات (لا بيانات تغيّر متاحة → افتراضياً للأعلى)
-            perUsd("ILS")?.let { out["USD/ILS"] = it to true }
             usdPer("EUR")?.let { out["EUR/USD"] = it to true }
             usdPer("GBP")?.let { out["GBP/USD"] = it to true }
             perUsd("JPY")?.let { out["USD/JPY"] = it to true }
@@ -1121,6 +1120,7 @@ object LiveRepository {
             // (عدد الشيكلات لكل وحدة من العملة = rate[ILS] / rate[X])
             val ilsPerUsd = usd["ILS"]
             if (ilsPerUsd != null && ilsPerUsd > 0.0) {
+                out["USD/ILS"] = ilsPerUsd to true
                 listOf("JOD", "EUR", "GBP", "SAR", "AED", "EGP", "KWD", "TRY").forEach { code ->
                     val perUsdCode = usd[code]
                     if (perUsdCode != null && perUsdCode > 0.0) {
